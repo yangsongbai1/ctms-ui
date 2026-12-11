@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 立项配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "setup", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["立项配置"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/plan.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  /* 步骤条：7 步都可直接点击切换，没有完成态；副标题显示该步骤的配置摘要 */
+  .ps-steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;padding:14px 8px 12px;margin:var(--section-gap) 0}
+  .ps-step{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 6px;border:0;background:transparent;cursor:pointer;text-align:center;color:var(--muted-foreground)}
+  .ps-step:before{content:"";position:absolute;top:14px;left:calc(-50% + 18px);right:calc(50% + 18px);height:2px;background:var(--gray-150)}
+  .ps-step:first-child:before{display:none}
+  .ps-step .n{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--font-num);background:var(--card);border:1.5px solid var(--gray-300);color:var(--gray-600);transition:all var(--dur-2)}
+  .ps-step .l{font-size:13px;font-weight:500;color:var(--gray-700);white-space:nowrap}
+  .ps-step .s{font-size:11px;color:var(--subtle-foreground);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .ps-step:hover .n{border-color:var(--primary);color:var(--primary-text)}
+  .ps-step.on .n{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 0 0 4px var(--primary-ring)}
+  .ps-step.on .l{color:var(--primary-text);font-weight:600}
+  .ps-body{display:flex;flex-direction:column;gap:var(--section-gap)}
+  .ps-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 32px}
+  .ps-kv .it{display:grid;grid-template-columns:128px minmax(0,1fr);gap:12px;font-size:13px;line-height:1.6}
+  .ps-kv .it .k{color:var(--muted-foreground)}
+  .ps-kv .it .v{color:var(--foreground);white-space:pre-wrap;overflow-wrap:anywhere}
+  .ps-kv .it .v.nil{color:var(--gray-400)}
+  .ps-kv .full{grid-column:1/-1}
+  .ps-sub{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--gray-800);margin:0 0 12px}
+  .ps-sub:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal-500)}
+  .ps-sub+*{margin-bottom:20px}
+  .ps-sub~.ps-sub{margin-top:4px}
+  .ps-hd-tools{display:flex;gap:8px}
+  .ps-note{font-size:12px;color:var(--subtle-foreground)}
+  .ps-row-tools{display:flex;align-items:center;gap:8px}
+  .ps-cond{border:1px solid var(--border);border-radius:var(--radius);padding:12px;background:var(--sub-surface)}
+  .ps-cond+.ps-join{margin:8px 0}
+  .ps-cg{border:1px solid var(--border);border-radius:var(--radius);background:var(--card);padding:10px 12px}
+  .ps-cg-hd{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;font-weight:600;color:var(--gray-700)}
+  .ps-cr{display:grid;grid-template-columns:110px 150px minmax(0,1fr) 32px;gap:8px;align-items:center;margin-bottom:8px}
+  .ps-cr .vals{display:flex;align-items:center;gap:6px}
+  .ps-cr .vals .select{flex:none;width:118px}
+  .ps-cr .vals .input{flex:1;min-width:72px}
+  .ps-join{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground)}
+  .ps-join:before,.ps-join:after{content:"";flex:1;height:1px;background:var(--divider)}
+  .ps-msp{display:flex;align-items:center;gap:8px;width:100%;height:var(--ctl-h);padding:0 10px;border:1px solid var(--input);border-radius:var(--radius);background:var(--card);cursor:pointer;font-size:var(--ctl-font);color:var(--foreground);text-align:left}
+  .ps-msp>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ps-msp .ph{color:var(--placeholder)}
+  .ps-msp:hover{border-color:var(--input-hover)}
+  .ps-msp.invalid{border-color:var(--destructive)}
+  .ps-mspop .tabs{padding:0 6px}
+  .ps-mspop .lst{max-height:260px;overflow:auto;padding:4px}
+  .ps-cat{display:inline-flex;align-items:center;gap:6px}
+  .ps-set{max-width:640px}
+  .ps-cb-err{margin-left:8px;font-size:12px;font-weight:400;color:var(--danger-text)}
+  @media (max-width:1100px){.ps-steps{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:16px}.ps-step:before{display:none}.ps-kv{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我知道你当前在立项配置的哪一步。可以从方案文件中提取项目信息与方案摘要、按方案时间表生成里程碑，或按中心数量拆分入组计划；保存后本步骤数据会自动刷新。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="scan-text" data-s="15"></i>从方案 V2.0 提取方案摘要</button>
+    <button><i data-i="target" data-s="15"></i>按 III 期肿瘤模板生成项目里程碑</button>
+    <button><i data-i="chart-column" data-s="15"></i>把 480 例按月份平均拆分入组计划</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, PL = window.PLAN, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var IS_OPEN = 0;   /* 本项目为非开放性（盲态）项目：中心里程碑显示盲态页签、CRA 分盲态 / 非盲态 */
+  var USERS = ["陈静 (chenjing@1001)", "李娜 (lina@1001)", "王芳 (wangfang@1001)", "张伟 (zhangwei@1001)", "周敏 (zhoumin@1001)", "孙丽 (sunli@1001)"];
+  var CRA_B = ["李娜", "王芳", "张伟"], CRA_U = ["周敏", "孙丽"];
+
+  /* ================= 数据 ================= */
+  /* 第 1 步 · 项目信息（studyUpdate 字段）*/
+  var INFO = {
+    study_name: "XG-102 联合化疗治疗晚期非小细胞肺癌 III 期研究", study_no: "XG102-301", start_time: "2025-09-01", create_time: "2025-07-14 10:12:33", nmpa_no: "2025LP01234",
+    register_type: "1", study_level: "1", study_scope: "1", product_type: "2", link_pm_id: "陈静 (chenjing@1001)", is_test: "0", is_open: "0", status: "1",
+    phase: "III期", therapy_area: "肺癌", control_product: "安慰剂 + 含铂双药化疗", study_population: "patient", study_type: "0", study_design_category: "0", is_minor: "0",
+    protocol_no: "XG102-301-P", protocol_name: "一项评估 XG-102 联合含铂化疗对比安慰剂联合含铂化疗一线治疗晚期非鳞状非小细胞肺癌的随机、双盲、多中心 III 期临床研究", version: "V2.0", version_time: "2025-11-20",
+    link_sponsor_id: "星光生物医药有限公司", link_product_id: "XG-102 注射液",
+    indication: "EGFR/ALK 阴性的局部晚期或转移性非鳞状非小细胞肺癌（IIIB–IV 期）",
+    purpose: "比较 XG-102 联合含铂化疗与安慰剂联合含铂化疗一线治疗的无进展生存期（PFS）。",
+    design: "随机、双盲、安慰剂对照、多中心 III 期研究；受试者按 2:1 随机分配。",
+    dosage: "XG-102 10 mg/kg 静脉输注，每 3 周一次，联合培美曲塞 + 卡铂 4 个周期后进入维持治疗。",
+    inclusion: "1. 年龄 18–75 岁；2. 组织学确诊的非鳞状 NSCLC；3. ECOG 0–1；4. 至少一个可测量病灶（RECIST 1.1）。",
+    exclusion: "1. 既往接受过系统性抗肿瘤治疗；2. 活动性脑转移；3. 严重心血管疾病。",
+    withdrawal: "受试者撤回知情同意、发生不可耐受毒性或研究者判断不宜继续。",
+    endpoint: "主要终点：独立影像评估委员会评估的 PFS。", secondary: "OS、ORR、DoR、安全性。", period: "预计入组 18 个月，随访至末例入组后 24 个月。",
+    flow: "筛选期（-28~-1 天）→ 治疗期（每 3 周一个周期）→ 安全性随访（末次给药后 30 天）→ 生存随访（每 12 周）", remark: ""
+  };
+  var OPT = {
+    register_type: [["创新药", "1"], ["改良型新药", "2"], ["仿制药", "3"], ["境外已上市境内未上市", "4"], ["境外已上市境内已上市", "5"]],
+    study_level: [["一级", "1"], ["二级", "2"], ["三级", "3"]], study_scope: [["国内", "1"], ["国际", "2"], ["全球多中心", "3"]],
+    product_type: [["化学药品", "1"], ["生物制品", "2"], ["中药", "3"], ["天然药物", "4"]], is_test: [["是", "1"], ["否", "0"]], is_open: [["开放性", "1"], ["非开放性", "0"]],
+    status: [["筹备中", "0"], ["进行中", "1"], ["已完成", "2"], ["已终止", "3"]], phase: [["I期", "I期"], ["II期", "II期"], ["III期", "III期"], ["IV期", "IV期"]],
+    therapy_area: [["肿瘤 / 肺癌", "肺癌"], ["肿瘤 / 乳腺癌", "乳腺癌"], ["肿瘤 / 结直肠癌", "结直肠癌"], ["心血管 / 高血压", "高血压"], ["内分泌 / 2 型糖尿病", "2 型糖尿病"]],
+    study_population: [["健康志愿者", "healthy"], ["患者", "patient"], ["特殊人群（老年人/儿童/孕妇）", "special"]], study_type: [["干预性", "0"], ["非干预性", "1"]],
+    study_design_category: [["常规", "0"], ["SAD/MAD", "1"]], is_minor: [["是", "1"], ["否", "0"]],
+    link_sponsor_id: [["星光生物医药有限公司", "星光生物医药有限公司"], ["恒瑞康达药业", "恒瑞康达药业"], ["博越生物科技", "博越生物科技"]],
+    link_product_id: [["XG-102 注射液", "XG-102 注射液"], ["XG-215 片", "XG-215 片"]], link_pm_id: USERS.map(function (u) { return [u, u]; })
+  };
+  var o2 = function (k) { return (OPT[k] || []).map(function (x) { return { label: x[0], value: x[1] }; }); };
+  var lab = function (k, v) { var m = (OPT[k] || []).filter(function (x) { return x[1] === String(v); })[0]; return m ? m[0] : v; };
+
+  /* 第 2 步 · 项目里程碑 */
+  var MS_P = [
+    { id: 1, pid: 0, ord: 0, name: "项目立项与准备", stage: 0, w: 0.2, days: 120, ps: "2025-09-01", pe: "2025-12-31" },
+    { id: 2, pid: 1, ord: 0, name: "方案定稿", stage: 0, w: 0.08, days: 45, ps: "2025-09-01", pe: "2025-10-15", as: "2025-09-01", ae: "2025-11-20", remark: "V2.0 定稿" },
+    { id: 3, pid: 1, ord: 1, name: "获得IND批件", stage: 0, w: 0.05, days: 60, ps: "2025-09-15", pe: "2025-11-15" },
+    { id: 4, pid: 1, ord: 2, name: "获得组长单位伦理批件", stage: 0, w: 0.07, days: 30, ps: "2025-11-16", pe: "2025-12-15", as: "2025-11-25", ae: "2026-01-10" },
+    { id: 5, pid: 0, ord: 1, name: "中心启动", stage: 1, w: 0.25, days: 150, ps: "2026-01-01", pe: "2026-05-31" },
+    { id: 6, pid: 5, ord: 0, name: "首家中心启动", stage: 1, w: 0.1, days: 30, ps: "2026-01-01", pe: "2026-01-31", as: "2026-02-01", ae: "2026-03-05" },
+    { id: 7, pid: 5, ord: 1, name: "全部中心启动", stage: 1, w: 0.15, days: 120, ps: "2026-02-01", pe: "2026-05-31" },
+    { id: 8, pid: 0, ord: 2, name: "入组执行", stage: 2, w: 0.35, days: 540, ps: "2026-03-01", pe: "2027-08-31" },
+    { id: 9, pid: 8, ord: 0, name: "首例患者入组(FPI)", stage: 2, w: 0.1, days: 30, ps: "2026-03-01", pe: "2026-03-31", as: "2026-03-15", ae: "2026-04-15" },
+    { id: 10, pid: 8, ord: 1, name: "50% 患者入组", stage: 2, w: 0.1, days: 270, ps: "2026-04-01", pe: "2026-12-31" },
+    { id: 11, pid: 8, ord: 2, name: "末例患者入组(LPI)", stage: 2, w: 0.15, days: 240, ps: "2027-01-01", pe: "2027-08-31" },
+    { id: 12, pid: 0, ord: 3, name: "收尾", stage: 3, w: 0.2, days: 300, ps: "2027-09-01", pe: "2028-06-30" },
+    { id: 13, pid: 12, ord: 0, name: "末例患者末次访视(LPLV)", stage: 3, w: 0.05, days: 90, ps: "2027-09-01", pe: "2027-11-30" },
+    { id: 14, pid: 12, ord: 1, name: "数据库锁定", stage: 3, w: 0.1, days: 60, ps: "2027-12-01", pe: "2028-01-31" },
+    { id: 15, pid: 12, ord: 2, name: "临床研究总结报告定稿", stage: 3, w: 0.05, days: 120, ps: "2028-02-01", pe: "2028-06-30" }
+  ];
+  /* 第 5 步 · 中心里程碑（非盲态 / 盲态两套）*/
+  var MS_S = {
+    0: [
+      { id: 1, pid: 0, ord: 0, name: "中心筛选访视", stage: 0, w: 0.05, days: 14 }, { id: 2, pid: 0, ord: 1, name: "中心立项", stage: 0, w: 0.1, days: 21 },
+      { id: 3, pid: 0, ord: 2, name: "伦理审查", stage: 0, w: 0.15, days: 45 }, { id: 4, pid: 3, ord: 0, name: "伦理递交", stage: 0, w: 0.05, days: 7 },
+      { id: 5, pid: 3, ord: 1, name: "伦理上会", stage: 0, w: 0.05, days: 30 }, { id: 6, pid: 3, ord: 2, name: "获得伦理批件", stage: 0, w: 0.05, days: 8 },
+      { id: 7, pid: 0, ord: 3, name: "合同签署", stage: 1, w: 0.1, days: 30 }, { id: 8, pid: 0, ord: 4, name: "遗传办备案", stage: 1, w: 0.05, days: 20 },
+      { id: 9, pid: 0, ord: 5, name: "启动会", stage: 1, w: 0.15, days: 7 }, { id: 10, pid: 0, ord: 6, name: "首例入组", stage: 2, w: 0.15, days: 30 },
+      { id: 11, pid: 0, ord: 7, name: "末例出组", stage: 2, w: 0.1, days: 360 }, { id: 12, pid: 0, ord: 8, name: "中心关闭", stage: 3, w: 0.15, days: 60, remark: "完成关闭访视与文件归档" }
+    ],
+    1: [
+      { id: 1, pid: 0, ord: 0, name: "药品接收与盲态管理", stage: 1, w: 0.3, days: 14 }, { id: 2, pid: 0, ord: 1, name: "盲态核查", stage: 2, w: 0.3, days: 30 },
+      { id: 3, pid: 0, ord: 2, name: "揭盲准备", stage: 3, w: 0.4, days: 30 }
+    ]
+  };
+  var TPL_P = [
+    { id: 1, name: "III 期肿瘤标准里程碑", rows: [{ id: 1, pid: 0, ord: 0, name: "方案定稿", stage: 0, w: 0.1, days: 45 }, { id: 2, pid: 0, ord: 1, name: "伦理批件", stage: 0, w: 0.1, days: 30 }, { id: 3, pid: 0, ord: 2, name: "首家中心启动", stage: 1, w: 0.2, days: 60 }, { id: 4, pid: 0, ord: 3, name: "FPI", stage: 2, w: 0.2, days: 30 }, { id: 5, pid: 0, ord: 4, name: "LPI", stage: 2, w: 0.2, days: 360 }, { id: 6, pid: 0, ord: 5, name: "数据库锁定", stage: 3, w: 0.2, days: 60 }] },
+    { id: 2, name: "II 期探索性研究里程碑", rows: [{ id: 1, pid: 0, ord: 0, name: "方案定稿", stage: 0, w: 0.2, days: 30 }, { id: 2, pid: 0, ord: 1, name: "首例入组", stage: 2, w: 0.4, days: 30 }, { id: 3, pid: 0, ord: 2, name: "中期分析", stage: 2, w: 0.2, days: 90 }, { id: 4, pid: 0, ord: 3, name: "总结报告", stage: 3, w: 0.2, days: 90 }] }
+  ];
+  var TPL_S = [
+    { id: 11, name: "中心启动标准流程", rows: [{ id: 1, pid: 0, ord: 0, name: "中心立项", stage: 0, w: 0.2, days: 21 }, { id: 2, pid: 0, ord: 1, name: "伦理批件", stage: 0, w: 0.3, days: 45 }, { id: 3, pid: 0, ord: 2, name: "合同签署", stage: 1, w: 0.2, days: 30 }, { id: 4, pid: 0, ord: 3, name: "启动会", stage: 1, w: 0.3, days: 7 }] },
+    { id: 12, name: "中心关闭流程", rows: [{ id: 1, pid: 0, ord: 0, name: "关闭访视", stage: 3, w: 0.5, days: 14 }, { id: 2, pid: 0, ord: 1, name: "文件归档", stage: 3, w: 0.5, days: 30 }] }
+  ];
+  /* 第 3 步 · 项目入组计划 */
+  var ENROLL = { range: ["2026-03-01", "2027-08-31"], unit: 2, total: 480, plan: { "2026-M3": 8, "2026-M4": 15, "2026-M5": 20, "2026-M6": 24, "2026-M7": 26, "2026-M8": 28, "2026-M9": 30, "2026-M10": 30 } };
+
+  /* 第 4 步 · 中心确认（CenterStatusEnum：0 推荐 1 备选调研中 2 选中 3 未选中 4 退出 5 暂停 6 已启动）*/
+  var CST = { 0: ["", "推荐"], 1: ["", "备选调研中", "dashed"], 2: ["info", "选中"], 3: ["danger", "未选中"], 4: ["", "退出"], 5: ["warning", "暂停"], 6: ["success", "已启动"] };
+  var DEPTS = { "华东医科大学附属第一医院": ["肿瘤内科", "呼吸与危重症医学科"], "北方肿瘤医院": ["胸部肿瘤内科", "肿瘤内科"], "南江市人民医院": ["呼吸与危重症医学科", "胸部肿瘤科"], "西岭大学华西临床中心": ["肺癌中心", "内科"], "东海省肿瘤医院": ["肿瘤内科"], "齐鲁医科大学附属医院": ["胸部肿瘤内科"], "长白大学第一医院": ["肿瘤科"], "湘江省肿瘤医院": ["胸部内一科"], "北疆医科大学附属肿瘤医院": ["内科"], "津门医科大学肿瘤医院": ["肺部肿瘤科"], "岭南省人民医院": ["肺癌研究所"], "中原省肿瘤医院": ["呼吸科"], "江南省人民医院": ["肿瘤科"], "巴渝大学附属肿瘤医院": ["胸部肿瘤科"] };
+  var SITES = [
+    { id: 1, no: "01", name: "华东医科大学附属第一医院", dept: "肿瘤内科", pi: "王建国", bcra: "李娜", ucra: "周敏", plan: 60, st: 6, lead: 1, feat: "组长单位；伦理每月两次上会，入组能力强", start: "2026-02-01", cdate: "2025-12-20" },
+    { id: 2, no: "02", name: "北方肿瘤医院", dept: "胸部肿瘤内科", pi: "王磊", bcra: "王芳", ucra: "周敏", plan: 50, st: 6, lead: 0, feat: "PI 经验丰富，配合度高", start: "2026-02-18", cdate: "2025-12-22" },
+    { id: 3, no: "03", name: "南江市人民医院", dept: "呼吸与危重症医学科", pi: "刘洋", bcra: "张伟", ucra: "孙丽", plan: 50, st: 6, lead: 0, feat: "西南区域患者资源丰富", start: "2026-03-02", cdate: "2025-12-28" },
+    { id: 4, no: "04", name: "西岭大学华西临床中心", dept: "肺癌中心", pi: "黄志强", bcra: "李娜", ucra: "孙丽", plan: 45, st: 2, lead: 0, feat: "合同审核周期较长（约 6 周）", start: "", cdate: "2026-01-05" },
+    { id: 5, no: "05", name: "东海省肿瘤医院", dept: "肿瘤内科", pi: "徐明", bcra: "王芳", ucra: "", plan: 40, st: 2, lead: 0, feat: "", start: "", cdate: "2026-01-08" },
+    { id: 6, no: "06", name: "齐鲁医科大学附属医院", dept: "胸部肿瘤内科", pi: "赵磊", bcra: "张伟", ucra: "周敏", plan: 40, st: 5, lead: 0, feat: "PI 出国交流期间暂停入组", start: "2026-03-20", cdate: "2026-01-10", pauseReason: "PI 出国交流 3 个月", pauseDate: "2026-10-15" },
+    { id: 7, no: "07", name: "长白大学第一医院", dept: "肿瘤科", pi: "孙涛", bcra: "", ucra: "", plan: 35, st: 1, lead: 0, feat: "调研中，等待立项材料", start: "", cdate: "2026-02-12" },
+    { id: 8, no: "08", name: "湘江省肿瘤医院", dept: "胸部内一科", pi: "邓华", bcra: "李娜", ucra: "孙丽", plan: 35, st: 6, lead: 0, feat: "", start: "2026-04-10", cdate: "2026-01-15" },
+    { id: 9, no: "09", name: "北疆医科大学附属肿瘤医院", dept: "内科", pi: "高峰", bcra: "", ucra: "", plan: 30, st: 0, lead: 0, feat: "申办方推荐", start: "", cdate: "2026-03-01" },
+    { id: 10, no: "10", name: "津门医科大学肿瘤医院", dept: "肺部肿瘤科", pi: "马丽", bcra: "", ucra: "", plan: 30, st: 3, lead: 0, feat: "竞争性试验过多，未选中", start: "2026-02-01", cdate: "2026-02-20" },
+    { id: 11, no: "11", name: "岭南省人民医院", dept: "肺癌研究所", pi: "林海", bcra: "王芳", ucra: "周敏", plan: 30, st: 4, lead: 0, feat: "", start: "2026-03-10", cdate: "2026-01-18", exitDate: "2026-09-30" },
+    { id: 12, no: "12", name: "中原省肿瘤医院", dept: "呼吸科", pi: "郑凯", bcra: "张伟", ucra: "", plan: 25, st: 2, lead: 0, feat: "", start: "", cdate: "2026-02-25" }
+  ];
+  /* 中心关联信息：同一中心在 CTMS / DMS / DCAP 中的名称映射 */
+  var LINKS = SITES.slice(0, 8).map(function (s, i) { return [s.no, s.name, s.name, i === 3 ? "西岭大学附属肿瘤医院" : s.name, i === 5 ? "—" : s.name]; });
+  /* 第 6 步 · 中心入组计划设置 */
+  var SITE_PLAN = { req: 1, days: 14, unit: 1 };
+  /* 第 7 步 · 监查计划（监查类型 1~5；监查次数 0 不限次数 / 1 1次 / 2 固定次数）*/
+  var MT = { 1: "研究中心筛选访视", 2: "研究中心启动访视", 3: "计划外访视", 4: "监查访视", 5: "研究中心关闭访视" };
+  var MC = { 0: "不限次数", 1: "1次", 2: "固定次数" };
+  var DURATION = 2;
+  var PLANS = [
+    { id: 1, type: 1, cnt: 1, s: ["p", "获得组长单位伦理批件"], e: ["s", "中心立项"], upd: "2025-12-02 10:12:40", first: { j: "and", g: [{ l: "and", c: [{ cat: "ms", f: "site", ms: "中心筛选访视" }] }] } },
+    { id: 2, type: 2, cnt: 1, s: ["s", "合同签署"], e: ["s", "启动会"], upd: "2025-12-02 10:20:05", first: { j: "and", g: [{ l: "and", c: [{ cat: "ms", f: "site", ms: "获得伦理批件" }, { cat: "ms", f: "site", ms: "合同签署" }] }] } },
+    { id: 3, type: 4, cnt: 0, s: ["s", "首例入组"], e: ["s", "末例出组"], upd: "2026-01-12 16:41:22",
+      first: { j: "and", g: [{ l: "or", c: [{ cat: "data", f: "enroll", op: "gte", v: 1 }, { cat: "time", f: "start", op: "gte", v: 30 }] }] },
+      next: { j: "or", g: [{ l: "and", c: [{ cat: "time", f: "start", op: "gte", v: 42 }] }, { l: "or", c: [{ cat: "data", f: "sae", op: "gte", v: 1 }, { cat: "data", f: "pd", op: "between", v: 3, v2: 5 }] }] } },
+    { id: 4, type: 3, cnt: 2, fixed: 3, s: ["s", "启动会"], e: ["s", "中心关闭"], upd: "2026-02-03 09:05:37", first: { j: "and", g: [{ l: "and", c: [{ cat: "data", f: "issue", op: "gt", v: 10 }] }] }, next: { j: "and", g: [{ l: "and", c: [{ cat: "time", f: "start", op: "gte", v: 90 }] }] } },
+    { id: 5, type: 5, cnt: 1, s: ["s", "末例出组"], e: ["s", "中心关闭"], upd: "2026-02-03 09:12:10", first: { j: "and", g: [{ l: "and", c: [{ cat: "ms", f: "site", ms: "末例出组" }] }] } }
+  ];
+
+  /* ================= 步骤条 ================= */
+  var STEPS = ["项目信息", "项目里程碑", "项目入组计划", "中心确认", "中心里程碑", "中心入组计划", "监查计划"];
+  var step = 1;
+  function sumOf(o) { var s = 0; Object.keys(o).forEach(function (k) { s += +o[k] || 0; }); return s; }
+  function subs() {
+    return [
+      lab("status", INFO.status) + " · " + INFO.phase,
+      MS_P.length + " 个里程碑",
+      "已填写 " + sumOf(ENROLL.plan) + " / " + ENROLL.total,
+      SITES.length + " 家中心 · " + SITES.filter(function (s) { return s.st === 6; }).length + " 家已启动",
+      MS_S[0].length + MS_S[1].length + " 个里程碑",
+      SITE_PLAN.req ? "要求 CRA 制定 · " + SITE_PLAN.days + " 个" + (SITE_PLAN.unit ? "工作日" : "日历日") : "不要求 CRA 制定",
+      PLANS.length + " 条监查规则"
+    ];
+  }
+  function stepsHtml() {
+    var s = subs();
+    return '<div class="card ps-steps" role="tablist" aria-label="立项配置步骤">' + STEPS.map(function (t, i) {
+      return '<button type="button" role="tab" class="ps-step' + (i + 1 === step ? " on" : "") + '" data-step="' + (i + 1) + '" aria-selected="' + (i + 1 === step) + '"><span class="n">' + (i + 1) + '</span><span class="l">' + t + '</span><span class="s" data-sub="' + (i + 1) + '">' + esc(s[i]) + "</span></button>";
+    }).join("") + "</div>";
+  }
+  function refreshSubs() { var s = subs(); host.querySelectorAll("[data-sub]").forEach(function (el) { el.textContent = s[+el.getAttribute("data-sub") - 1]; }); }
+
+  /* ================= 第 1 步 · 项目信息 ================= */
+  var infoEdit = false;
+  var F_PROJ = [["study_name", "项目名称", "text", 1, "初始化来源于创建项目时的输入"], ["study_no", "项目编号", "text", 1], ["start_time", "项目开始时间", "date"], ["create_time", "项目创建时间", "readonly"], ["nmpa_no", "NMPA批件号", "text"],
+    ["register_type", "注册分类", "select"], ["study_level", "项目分级", "select"], ["study_scope", "项目范围", "select"], ["product_type", "产品类型", "select"], ["link_pm_id", "PM", "select"], ["is_test", "是否用于测试", "radio"], ["is_open", "项目开放性", "readonly"], ["status", "项目状态", "select"]];
+  var F_RES = [["phase", "研究分期", "select", 1], ["therapy_area", "治疗领域", "select"], ["control_product", "对照产品", "text"], ["study_population", "研究人群", "select"], ["study_type", "研究类型", "radio"], ["study_design_category", "研究设计分类", "radio"], ["is_minor", "是否未成年人参与", "radio"]];
+  var F_PROT = [["protocol_no", "方案编号", "text"], ["protocol_name", "方案名称", "text"], ["version", "方案版本", "text"], ["version_time", "版本日期", "date"], ["link_sponsor_id", "申办方", "select", 1], ["link_product_id", "研究产品", "select", 1]];
+  var F_TXT = [["indication", "适应症", "自输入或从疾病库选择，支持多个适应症"], ["purpose", "研究目的"], ["design", "研究设计"], ["dosage", "剂量方法"], ["inclusion", "入选标准"], ["exclusion", "排除标准"], ["withdrawal", "退出标准"], ["endpoint", "研究终点"], ["secondary", "次要指标"], ["period", "研究时间"], ["flow", "观察流程", "自输入或上传访视流程表"], ["remark", "备注"]];
+  function kvOf(list, full) {
+    return '<div class="ps-kv">' + list.map(function (f) {
+      var v = INFO[f[0]], d = f[2] === "select" || f[2] === "radio" || f[0] === "is_open" ? lab(f[0], v) : v;
+      if (f[0] === "therapy_area") d = lab(f[0], v).replace("肿瘤 / ", "");
+      return '<div class="it' + (full ? " full" : "") + '"><span class="k">' + f[1] + '</span><span class="v' + (d ? "" : " nil") + '">' + esc(d || "—") + "</span></div>";
+    }).join("") + "</div>";
+  }
+  function fieldsOf(list) {
+    return F.group(list.map(function (f) {
+      var t = f[0] === "is_open" ? "readonly" : f[2], c = { field_name: f[0], field_label: f[1], field_type: t, value: t === "readonly" ? (f[0] === "is_open" ? lab("is_open", INFO.is_open) : INFO[f[0]]) : INFO[f[0]], field_required: f[3] ? 1 : 0, placeholder: f[4] };
+      if (t === "select" || t === "radio") c.field_options = o2(f[0]);
+      if (f[0] === "link_product_id") c.hint = "选项随申办方变化";
+      return c;
+    }), { cols: 2, prefix: "pi" });
+  }
+  function viewInfo(b) {
+    var tools = infoEdit ? '<button type="button" class="btn" data-info="cancel">取消</button><button type="button" class="btn primary" data-info="save">' + I("save", 15) + "保存</button>" : '<button type="button" class="btn" data-info="edit">' + I("pencil", 15) + "编辑</button>";
+    b.innerHTML = '<div class="row between"><div class="ps-note">' + (infoEdit ? "编辑模式：带 * 的字段为必填；项目创建时间与项目开放性不可修改。" : "项目主数据，供各模块引用。") + '</div><div class="ps-hd-tools">' + tools + "</div></div>" +
+      K.section("基本信息", '<div class="ps-sub">项目信息</div>' + (infoEdit ? fieldsOf(F_PROJ) : kvOf(F_PROJ)) + '<div class="ps-sub">研究信息</div>' + (infoEdit ? fieldsOf(F_RES) : kvOf(F_RES))) +
+      K.section("方案摘要", (infoEdit ? fieldsOf(F_PROT) + '<div style="margin-top:var(--form-gap-y)">' + F.group(F_TXT.map(function (f) { return { field_name: f[0], field_label: f[1], field_type: "textarea", rows: 2, value: INFO[f[0]], placeholder: f[2] }; }), { cols: 1, prefix: "pi" }) + "</div>"
+        : kvOf(F_PROT) + '<div style="margin-top:16px">' + kvOf(F_TXT.map(function (f) { return [f[0], f[1], "text"]; }), true) + "</div>"));
+    K.R(b);
+  }
+  function infoClick(e, b) {
+    var t = e.target.closest("[data-info]"); if (!t) return;
+    var k = t.getAttribute("data-info");
+    if (k === "edit" || k === "cancel") { infoEdit = k === "edit"; viewInfo(b); return; }
+    var bad = F.validate(b);
+    if (bad) { var lbl = bad.querySelector(".label").childNodes[0].textContent.trim(); window.toast({ type: "danger", title: lbl + "不能为空" }); return; }
+    K.busy(t, 700).then(function () {
+      F_PROJ.concat(F_RES, F_PROT, F_TXT.map(function (f) { return [f[0]]; })).forEach(function (f) {
+        var el = document.getElementById("pi_" + f[0]); if (!el) return;
+        if (el.matches("textarea,input")) INFO[f[0]] = el.value.trim();
+        else if (el.matches(".choice-row")) { var c = el.querySelector("input:checked"); if (c) INFO[f[0]] = c.value; }
+        else if (el.matches("[data-select]")) { var lb = el.querySelector(".val").textContent, m = (OPT[f[0]] || []).filter(function (x) { return x[0] === lb; })[0]; if (m) INFO[f[0]] = m[1]; }
+      });
+      infoEdit = false; viewInfo(b); refreshSubs(); window.toast({ type: "success", title: "项目信息已保存", desc: INFO.study_no });
+    });
+  }
+
+  /* ================= 第 2 步 · 项目里程碑 / 第 5 步 · 中心里程碑（同一组件）================= */
+  function step2(b) {
+    b.innerHTML = "<div data-ms></div>";
+    PL.ms(b.querySelector("[data-ms]"), { mode: "setup", title: "项目里程碑", desc: "里程碑树：拖动左侧手柄调整同级顺序，权重用于项目概览中的完成度计算", rows: MS_P, templates: TPL_P, tplKind: "项目", prefix: "mp", onChange: refreshSubs });
+  }
+  var blindTab = 0;
+  function step5(b) {
+    b.innerHTML = "<div data-ms></div>";
+    function draw() {
+      var tabs = IS_OPEN ? "" : '<div class="pl-sub" style="border-top:1px solid var(--divider)"><div class="tabs" role="tablist" style="border-bottom:0">' + ["非盲态", "盲态"].map(function (t, i) { return '<button type="button" role="tab" class="' + (i === blindTab ? "on" : "") + '" data-bt="' + i + '">' + t + ' <span class="tag-count">' + MS_S[i].length + "</span></button>"; }).join("") + '</div><span class="ps-note" style="margin-left:auto">非开放性项目：盲态与非盲态人员分别维护各自的中心里程碑</span></div>';
+      var el = b.querySelector("[data-ms]"), nel = el.cloneNode(false); el.replaceWith(nel);
+      PL.ms(nel, { mode: "setup", title: "中心里程碑", desc: "作为各中心里程碑的初始化来源；中心概览中继承的里程碑不可删除", rows: MS_S[blindTab], templates: TPL_S, tplKind: "中心", prefix: "msx", above: tabs, onChange: refreshSubs });
+    }
+    draw();
+    b.onclick = function (e) { var t = e.target.closest("[data-bt]"); if (t && +t.getAttribute("data-bt") !== blindTab) { blindTab = +t.getAttribute("data-bt"); draw(); } };
+  }
+
+  /* ================= 第 3 步 · 项目入组计划 ================= */
+  function step3(b) {
+    b.innerHTML = K.section("项目入组计划", "<div data-en></div>", { desc: "设定项目总入组目标并按周期拆分；已填写合计不能超过计划入组数" });
+    PL.enroll(b.querySelector("[data-en]"), { mode: "setup", range: ENROLL.range, unit: ENROLL.unit, total: ENROLL.total, plan: ENROLL.plan, prefix: "ep",
+      onSave: function (s) { ENROLL.range = s.range; ENROLL.unit = s.unit; ENROLL.total = s.total; ENROLL.plan = Object.assign({}, s.plan); refreshSubs(); } });
+    K.R(b);
+  }
+
+  /* ================= 第 6 步 · 中心入组计划（是否要求 CRA 制定各中心入组计划）================= */
+  function step6(b) {
+    function draw() {
+      b.innerHTML = K.section("中心入组计划", '<div class="ps-set">' + F.group([
+        { field_name: "req", field_label: "是否要求CRA制定入组计划", field_type: "select", value: String(SITE_PLAN.req), field_options: [{ label: "否", value: "0" }, { label: "是", value: "1" }], hint: "选择「是」后，CRA 需在中心概览 › 入组进度 › 入组计划中为负责的中心制定入组计划" }
+      ], { cols: 1, prefix: "sp" }) +
+        (SITE_PLAN.req ? '<div class="field" style="margin-top:var(--form-gap-y)"><label class="label" for="sp_days">要求CRA制定入组计划时限</label><div class="row" style="gap:8px"><div class="input" style="width:160px"><input id="sp_days" class="num" inputmode="numeric" value="' + SITE_PLAN.days + '"><span class="affix">天</span></div>' +
+          F.control({ field_type: "select", value: String(SITE_PLAN.unit), field_options: [{ label: "日历日", value: "0" }, { label: "工作日", value: "1" }] }, "sp_unit").replace('class="select"', 'class="select" style="width:120px"') + '</div><span class="hint">自中心启动之日起计算</span></div>' : "") +
+        '<div style="margin-top:16px"><button type="button" class="btn primary" data-sp-ok>' + I("check", 15) + "确认</button></div></div>", { desc: "决定 CRA 是否需要为负责的中心单独制定入组计划" });
+      K.R(b);
+    }
+    var draft = { req: SITE_PLAN.req, unit: SITE_PLAN.unit };
+    draw();
+    b.onchange = function (e) {
+      if (e.target.id === "sp_req" && e.detail) { SITE_PLAN.req = +e.detail.value; draw(); }
+      if (e.target.id === "sp_unit" && e.detail) draft.unit = +e.detail.value;
+    };
+    b.onclick = function (e) {
+      var t = e.target.closest("[data-sp-ok]"); if (!t) return;
+      K.busy(t, 600).then(function () {
+        var d = document.getElementById("sp_days");
+        if (SITE_PLAN.req) { SITE_PLAN.days = +(d && d.value) || 0; SITE_PLAN.unit = draft.unit; } else SITE_PLAN.days = 0;
+        refreshSubs(); window.toast({ type: "success", title: "中心入组计划设置已保存", desc: SITE_PLAN.req ? "CRA 需在 " + SITE_PLAN.days + " 个" + (SITE_PLAN.unit ? "工作日" : "日历日") + "内制定入组计划" : "不要求 CRA 制定入组计划" });
+      });
+    };
+  }
+
+  /* ================= 第 4 步 · 中心确认 ================= */
+  function siteDlg(s, onDone) {
+    var isE = !!s, v = s || { st: "", lead: 0 }, P = "sc", cur = { site: v.name || "", st: v.st !== "" && v.st != null ? +v.st : "" };
+    var siteOpts = Object.keys(DEPTS).map(function (n) { return { label: n, value: n }; });
+    function deptHtml() { return F.field({ field_name: "dept", field_label: "科室", field_type: "select", field_required: 1, value: v.dept && cur.site === v.name ? v.dept : "", field_options: (DEPTS[cur.site] || []).map(function (d) { return { label: d, value: d }; }), disabled: !cur.site, placeholder: cur.site ? "请选择科室" : "请先选择中心" }, { prefix: P }); }
+    function condHtml() {
+      var st = cur.st, f = [];
+      if (st === 4) f.push({ field_name: "exit", field_label: "退出日期", field_type: "date", field_required: 1, value: v.exitDate || "" });
+      if (st === 5) f.push({ field_name: "preason", field_label: "暂停原因", field_type: "text", field_required: 1, value: v.pauseReason || "" }, { field_name: "pdate", field_label: "暂停日期", field_type: "date", field_required: 1, value: v.pauseDate || "" });
+      if (st !== "" && st >= 2) f.push({ field_name: "start", field_label: "启动日期", field_type: "date", field_required: st === 6 ? 1 : 0, value: v.start || "", hint: st === 6 ? "已启动的中心必须填写启动日期" : "" });
+      return f.length ? F.group(f, { cols: 2, prefix: P }) : "";
+    }
+    var body = F.group([
+      { field_name: "no", field_label: "中心编号", field_type: "text", value: v.no || "", placeholder: "项目内中心编号，如 13" },
+      { field_name: "site", field_label: "中心名称", field_type: "select", field_required: 1, value: v.name || "", field_options: siteOpts, disabled: isE, placeholder: "搜索并选择中心", hint: isE ? "编辑时不可修改中心" : "" }
+    ], { cols: 2, prefix: P }) +
+      '<div class="form-grid" style="--cols:2;margin-top:var(--form-gap-y)"><div data-dept>' + deptHtml() + "</div>" + F.field({ field_name: "st", field_label: "中心状态", field_type: "select", field_required: 1, value: v.st, field_options: Object.keys(CST).map(function (k) { return { label: CST[k][1], value: k }; }) }, { prefix: P }) + "</div>" +
+      '<div data-cond style="margin-top:var(--form-gap-y)">' + condHtml() + "</div>" +
+      '<div style="margin-top:var(--form-gap-y)">' + F.group((IS_OPEN ? [{ field_name: "cra", field_label: "主CRA", field_type: "select", value: v.bcra || "", field_options: CRA_B.concat(CRA_U).map(function (n) { return { label: n, value: n }; }) }] :
+        [{ field_name: "bcra", field_label: "盲态主CRA", field_type: "select", value: v.bcra || "", field_options: CRA_B.map(function (n) { return { label: n + " (" + PINYIN[n] + "@1001)", value: n }; }), hint: "仅可选择盲态 CRA" },
+         { field_name: "ucra", field_label: "非盲态主CRA", field_type: "select", value: v.ucra || "", field_options: CRA_U.map(function (n) { return { label: n + " (" + PINYIN[n] + "@1001)", value: n }; }), hint: "仅可选择非盲态 CRA" }]).concat([
+        { field_name: "cdate", field_label: "确认中心状态日期", field_type: "date", field_required: 1, value: v.cdate || "" },
+        { field_name: "plan", field_label: "计划入组数", field_type: "number", value: v.plan != null ? v.plan : "", suffix: "人" },
+        { field_name: "lead", field_label: "研究牵头", field_type: "radio", value: String(v.lead || 0), field_options: [{ label: "否", value: "0" }, { label: "是", value: "1" }] },
+        { field_name: "feat", field_label: "合作特点", field_type: "textarea", rows: 2, value: v.feat || "" }
+      ]), { cols: 2, prefix: P }) + "</div>";
+    var api = K.dialog({ title: isE ? "编辑中心" : "新增中心", desc: isE ? esc(v.no + " · " + v.name) : "将企业中心库中的中心加入本项目", icon: "hospital", size: "lg", body: body, okText: "提交",
+      onOk: function () {
+        var g = function (n) { var el = document.getElementById(P + "_" + n); return el ? (el.matches("[data-select]") ? (el.querySelector(".val.placeholder") ? "" : el.querySelector(".val").textContent.replace(/ \(.*\)$/, "")) : el.value.trim()) : ""; };
+        var pl = g("plan"); if (pl !== "" && +pl < 0) { window.toast({ type: "danger", title: "计划入组数必须大于等于0" }); return true; }
+        var lead = api.el.querySelector('input[name="sc_lead"]:checked');
+        var rec = { no: g("no"), name: cur.site, dept: g("dept"), st: cur.st, bcra: IS_OPEN ? g("cra") : g("bcra"), ucra: IS_OPEN ? "" : g("ucra"), cdate: g("cdate"), plan: pl === "" ? 0 : +pl, lead: lead ? +lead.value : 0, feat: g("feat"), start: g("start"), exitDate: g("exit"), pauseReason: g("preason"), pauseDate: g("pdate") };
+        if (isE) Object.assign(s, rec); else { rec.id = Math.max.apply(null, SITES.map(function (x) { return x.id; })) + 1; rec.pi = "—"; SITES.push(rec); s = rec; }
+        onDone(s); window.toast({ type: "success", title: isE ? "保存成功" : "新增成功", desc: s.name + " · " + CST[s.st][1] });
+      } });
+    api.el.addEventListener("change", function (e) {
+      if (e.target.id === P + "_site" && e.detail) { cur.site = e.detail.value; var d = api.el.querySelector("[data-dept]"); d.innerHTML = deptHtml(); K.R(d); }
+      if (e.target.id === P + "_st" && e.detail) { cur.st = +e.detail.value; var c = api.el.querySelector("[data-cond]"); c.innerHTML = condHtml(); K.R(c); }
+    });
+  }
+  var PINYIN = { "李娜": "lina", "王芳": "wangfang", "张伟": "zhangwei", "周敏": "zhoumin", "孙丽": "sunli" };
+  function step4(b) {
+    function draw(hl) {
+      var tot = 0, cnt = {}; SITES.forEach(function (s) { if (s.st !== 3 && s.st !== 4) tot += +s.plan || 0; cnt[s.st] = (cnt[s.st] || 0) + 1; });
+      var above = '<div class="row" style="gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted-foreground)">' + [6, 2, 5, 1, 0, 3, 4].filter(function (k) { return cnt[k]; }).map(function (k) { return K.status(CST, k) + '<span class="num" style="margin-right:6px">' + cnt[k] + "</span>"; }).join("") +
+        '<span style="margin-left:auto">有效中心计划入组合计 <b class="num" style="color:var(--foreground)">' + tot + "</b> / 项目计划入组数 <b class=\"num\" style=\"color:var(--foreground)\">" + ENROLL.total + "</b>" + (tot < ENROLL.total ? '<span style="color:var(--warning-text)">（差 ' + (ENROLL.total - tot) + " 人）</span>" : "") + "</span></div>";
+      b.innerHTML = "<div data-lst></div>";
+      var cols = [
+        { label: "中心编号", render: function (s) { return '<span class="num">' + esc(s.no || "—") + "</span>"; } },
+        { label: "中心名称", w: 180, render: function (s) { return esc(s.name); } },
+        { label: "科室", render: function (s) { return esc(s.dept || "—"); } },
+        { label: "PI", render: function (s) { return esc(s.pi || "-"); } }
+      ].concat(IS_OPEN ? [{ label: "主CRA", render: function (s) { return s.bcra ? K.avatar(s.bcra) : '<span class="subtle">—</span>'; } }] :
+        [{ label: "盲态主CRA", render: function (s) { return s.bcra ? K.avatar(s.bcra) : '<span class="subtle">—</span>'; } }, { label: "非盲态主CRA", render: function (s) { return s.ucra ? K.avatar(s.ucra) : '<span class="subtle">—</span>'; } }]).concat([
+        { label: "计划入组数", align: "r", render: function (s) { return String(s.plan || 0); } },
+        { label: "状态", render: function (s) { return K.status(CST, s.st) + (s.st === 5 && s.pauseReason ? '<span class="subtle" style="display:block;font-size:12px;margin-top:2px">' + esc(s.pauseReason) + "</span>" : "") + (s.st === 4 && s.exitDate ? '<span class="subtle num" style="display:block;font-size:12px;margin-top:2px">退出 ' + s.exitDate + "</span>" : ""); } },
+        { label: "研究牵头", align: "c", render: function (s) { return s.lead ? '<span class="badge sq brand">是</span>' : '<span class="subtle">否</span>'; } },
+        { label: "合作特点", w: 200, wrap: true, render: function (s) { return '<span class="subtle">' + esc(s.feat || "—") + "</span>"; } }
+      ]);
+      var L = K.list(b.querySelector("[data-lst]"), {
+        title: "中心确认", key: "id", rows: SITES, search: false, colsBtn: false, above: above,
+        tools: '<button type="button" class="btn" data-sc-link>' + I("link-2", 15) + '中心关联</button><button type="button" class="btn primary" data-sc-add>' + I("plus", 15) + "新增中心</button>",
+        cols: cols,
+        actions: function (s) { return [
+          { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { siteDlg(s, function (r) { draw(r.id); refreshSubs(); }); } },
+          { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？<br><span class=\"subtle\">" + esc(s.no + " " + s.name) + "</span>", onOk: function () { SITES.splice(SITES.indexOf(s), 1); draw(); refreshSubs(); window.toast({ type: "success", title: "删除成功", desc: s.name }); } }); } }
+        ]; },
+        onRow: function (s) { siteDlg(s, function (r) { draw(r.id); refreshSubs(); }); }
+      });
+      if (hl) { var tr = b.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+      return L;
+    }
+    draw();
+    b.onclick = function (e) {
+      if (e.target.closest("[data-sc-add]")) siteDlg(null, function (r) { draw(r.id); refreshSubs(); });
+      else if (e.target.closest("[data-sc-link]")) K.dialog({ title: "中心关联信息", desc: "同一中心在 CTMS、DMS、DCAP 等外部系统中的名称映射（只读）", icon: "link-2", size: "lg", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+        body: '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>中心编号</th><th>ctms中心名称</th><th>dms中心名称</th><th>dcap中心名称</th><th>dcap2.0中心名称</th></tr></thead><tbody>' + LINKS.map(function (r) { return "<tr>" + r.map(function (c, i) { return "<td" + (i === 0 ? ' class="num"' : "") + ">" + (c === "—" ? '<span class="subtle">未关联</span>' : esc(c)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>" });
+    };
+  }
+
+  /* ================= 第 7 步 · 监查计划（监查访视生成规则 + 条件构建器）================= */
+  var CB_CATS = { time: ["时间", { start: "项目开始的时间" }], ms: ["里程碑", { site: "中心里程碑", proj: "项目里程碑" }], data: ["数据量", { enroll: "入组数", sae: "SAE数", pd: "PD数", issue: "问题数" }] };
+  var CB_OPS = { eq: "等于", gt: "大于", gte: "大于等于", lt: "小于", lte: "小于等于", between: "介于" };
+  var NODE = { p: "项目里程碑", s: "中心里程碑" };
+  function condText(c) {
+    if (!c.cat || !c.f) return "（未完成）";
+    var f = CB_CATS[c.cat][1][c.f];
+    if (c.cat === "ms") return f + "「" + (c.ms || "?") + "」";
+    return f + " " + (CB_OPS[c.op] || "?") + " " + (c.v != null && c.v !== "" ? c.v : "?") + (c.op === "between" ? " 至 " + (c.v2 != null && c.v2 !== "" ? c.v2 : "?") : "") + (c.cat === "time" ? " 天" : "");
+  }
+  function ruleText(r) { if (!r || !r.g.length) return ""; return r.g.map(function (g) { var t = g.c.map(condText).join(g.l === "and" ? " 并 " : " 或 "); return r.g.length > 1 ? "（" + t + "）" : t; }).join(r.j === "and" ? " 并 " : " 或 "); }
+  function planDlg(p, onDone) {
+    var isE = !!p, v = p ? JSON.parse(JSON.stringify(p)) : { type: "", cnt: 0, s: null, e: null, first: { j: "and", g: [{ l: "and", c: [{}] }] }, next: { j: "and", g: [{ l: "and", c: [{}] }] } };
+    if (!v.next) v.next = { j: "and", g: [{ l: "and", c: [{}] }] };
+    var P = "mpl";
+    function msOpts(f) { return (f === "proj" ? MS_P : MS_S[0]).map(function (m) { return { label: m.name, value: m.name }; }); }
+    function seg(kind, key, val) { return '<div class="seg" style="height:26px" role="group" aria-label="条件关系">' + [["and", "并"], ["or", "或"]].map(function (x) { return '<button type="button" class="' + (val === x[0] ? "on" : "") + '" data-seg="' + kind + '" data-key="' + key + '" data-val="' + x[0] + '" aria-pressed="' + (val === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>"; }
+    function rowHtml(key, gi, ci, c) {
+      var id = P + "-" + key + "-" + gi + "-" + ci, fOpts = c.cat ? Object.keys(CB_CATS[c.cat][1]).map(function (k) { return { label: CB_CATS[c.cat][1][k], value: k }; }) : [];
+      var tail;
+      if (c.cat === "ms") tail = F.control({ field_type: "select", value: c.ms || "", field_options: c.f ? msOpts(c.f) : [], placeholder: "请选择里程碑", disabled: !c.f }, id + "-ms");
+      else tail = '<div class="vals">' + F.control({ field_type: "select", value: c.op || "", field_options: Object.keys(CB_OPS).map(function (k) { return { label: CB_OPS[k], value: k }; }), placeholder: "操作符", disabled: !c.f }, id + "-op") +
+        '<div class="input"><input class="num" inputmode="decimal" placeholder="值" data-cbv="' + key + ":" + gi + ":" + ci + ':v" value="' + (c.v != null ? c.v : "") + '"' + (c.f ? "" : " disabled") + ">" + (c.cat === "time" ? '<span class="affix">天</span>' : "") + "</div>" +
+        (c.op === "between" ? '<span class="subtle">至</span><div class="input"><input class="num" inputmode="decimal" placeholder="值" data-cbv="' + key + ":" + gi + ":" + ci + ':v2" value="' + (c.v2 != null ? c.v2 : "") + '">' + (c.cat === "time" ? '<span class="affix">天</span>' : "") + "</div>" : "") + "</div>";
+      return '<div class="ps-cr">' + F.control({ field_type: "select", value: c.cat || "", field_options: Object.keys(CB_CATS).map(function (k) { return { label: CB_CATS[k][0], value: k }; }), placeholder: "分类" }, id + "-cat") +
+        F.control({ field_type: "select", value: c.f || "", field_options: fOpts, placeholder: "字段", disabled: !c.cat }, id + "-f") + tail +
+        '<button type="button" class="btn ghost icon sm" data-cb-delc="' + key + ":" + gi + ":" + ci + '" title="删除条件" aria-label="删除条件">' + I("trash-2", 14) + "</button></div>";
+    }
+    function cbHtml(key, title, req) {
+      var r = v[key];
+      return '<div class="ps-cbf"><div class="row between" style="margin-bottom:6px"><span class="label" style="margin:0">' + title + (req ? '<span class="req" aria-hidden="true">*</span>' : "") + '<span class="ps-cb-err" data-cb-err="' + key + '" role="alert" style="display:none"></span></span><button type="button" class="btn ghost sm" data-cb-addg="' + key + '"' + (r.g.length >= 2 ? " disabled" : "") + ">" + I("plus", 13) + "新增条件组</button></div>" +
+        '<div class="ps-cond">' + r.g.map(function (g, gi) {
+          return (gi ? '<div class="ps-join">' + seg("j", key, r.j) + "</div>" : "") +
+            '<div class="ps-cg"><div class="ps-cg-hd">条件组 ' + (gi + 1) + '<span class="subtle" style="font-weight:400">组内关系</span>' + seg("l", key + ":" + gi, g.l) + (r.g.length > 1 ? '<button type="button" class="btn ghost sm" style="margin-left:auto;color:var(--danger-text)" data-cb-delg="' + key + ":" + gi + '">删除条件组</button>' : "") + "</div>" +
+            g.c.map(function (c, ci) { return rowHtml(key, gi, ci, c); }).join("") +
+            '<button type="button" class="btn sm" style="width:100%;border-style:dashed" data-cb-addc="' + key + ":" + gi + '">' + I("plus", 13) + "新增条件</button></div>";
+        }).join("") + '</div><span class="hint" style="margin-top:6px">' + esc(ruleText(r) ? "当前规则：" + ruleText(r) : "选择分类、字段与条件；时间类条件的值单位为天") + "</span></div>";
+    }
+    function nodeBtn(k) { var n = v[k]; return '<button type="button" class="ps-msp" data-node="' + k + '" id="' + P + "_" + k + '">' + I("target", 15) + (n ? "<span>" + NODE[n[0]] + ": " + esc(n[1]) + "</span>" : '<span class="ph">请选择' + (k === "s" ? "开始" : "结束") + "节点</span>") + I("chevron-down", 15, "chev") + "</button>"; }
+    function cntHtml() {
+      return (v.cnt === 2 ? F.group([{ field_name: "fixed", field_label: "固定监查次数", field_type: "number", field_required: 1, value: v.fixed || "", suffix: "次" }], { cols: 2, prefix: P }) : "");
+    }
+    function bodyHtml() {
+      return F.group((IS_OPEN ? [] : [{ field_name: "blind", field_label: "盲态属性", field_type: "radio", value: "1", disabled: true, field_options: [{ label: "盲态", value: "1" }, { label: "非盲态", value: "0" }], hint: "默认为当前用户的盲态属性，不可修改" }]).concat([
+        { field_name: "type", field_label: "监查类型", field_type: "select", field_required: 1, value: v.type, field_options: Object.keys(MT).map(function (k) { return { label: MT[k], value: k }; }) },
+        { field_name: "cnt", field_label: "监查次数", field_type: "radio", field_required: 1, value: String(v.cnt), field_options: Object.keys(MC).map(function (k) { return { label: MC[k], value: k }; }) }
+      ]), { cols: 2, prefix: P }) +
+        '<div data-cnt style="margin-top:var(--form-gap-y)">' + cntHtml() + "</div>" +
+        '<div class="field full" style="margin-top:var(--form-gap-y)"><span class="label">监查时期</span><div class="form-grid" style="--cols:2"><div class="field"><span class="label">开始节点<span class="req">*</span></span>' + nodeBtn("s") + '</div><div class="field"><span class="label">结束节点<span class="req">*</span></span>' + nodeBtn("e") + "</div></div></div>" +
+        '<div data-cb-wrap="first" style="margin-top:var(--form-gap-y)">' + cbHtml("first", "首次监查时间", true) + "</div>" +
+        '<div data-cb-wrap="next" style="margin-top:var(--form-gap-y)"' + (v.cnt === 1 ? " hidden" : "") + ">" + cbHtml("next", "后续监查间隔时间", false) + "</div>";
+    }
+    var api = K.dialog({ title: isE ? "编辑" : "新增", desc: isE ? MT[v.type] + " · 监查访视生成规则" : "按里程碑与条件自动生成监查访视", icon: "calendar-clock", size: "lg", body: bodyHtml(), okText: "提交", validate: false,
+      onOk: function () {
+        var bad = F.validate(api.el.querySelector(".dlg-bd"));
+        ["s", "e"].forEach(function (k) { var b2 = document.getElementById(P + "_" + k); var old = b2.parentNode.querySelector(".err-msg"); if (old) old.remove(); if (!v[k]) { b2.classList.add("invalid"); b2.insertAdjacentHTML("afterend", '<span class="err-msg">' + I("circle-alert", 13) + (k === "s" ? "开始节点" : "结束节点") + "为必填项</span>"); bad = bad || b2; } else b2.classList.remove("invalid"); });
+        if (v.cnt === 2) { var fx = document.getElementById(P + "_fixed"), n = Number(fx && fx.value); if (fx && fx.value && (!(n >= 1) || n % 1)) { window.toast({ type: "danger", title: n % 1 ? "监查次数必须为整数" : "监查次数至少为1次" }); return true; } v.fixed = n; }
+        function chk(key, req) {
+          var r = v[key], el = api.el.querySelector('[data-cb-err="' + key + '"]'), msg = "";
+          r.g.forEach(function (g) { g.c.forEach(function (c) {
+            var done = c.cat && c.f && (c.cat === "ms" ? c.ms : c.op && c.v !== "" && c.v != null && (c.op !== "between" || (c.v2 !== "" && c.v2 != null)));
+            if (!done && !msg) msg = req ? "首次监查时间为必填项，请完整填写配置" : "请完整填写后续监查间隔时间";
+            if (done && c.op === "between" && +c.v2 <= +c.v && !msg) msg = CB_CATS[c.cat][1][c.f] + "的最大值必须大于最小值";
+          }); });
+          el.textContent = msg; el.style.display = msg ? "" : "none"; return msg;
+        }
+        var m1 = chk("first", true), m2 = v.cnt !== 1 ? chk("next", false) : "";
+        K.R(api.el);
+        if (bad || m1 || m2) { window.toast({ type: "danger", title: m1 || m2 || "请检查必填项" }); return true; }
+        var rec = { type: +v.type, cnt: v.cnt, fixed: v.fixed, s: v.s, e: v.e, first: v.first, next: v.cnt === 1 ? null : v.next, upd: "2026-11-27 10:24:36" };
+        if (isE) Object.assign(p, rec); else { rec.id = Math.max.apply(null, PLANS.map(function (x) { return x.id; })) + 1; PLANS.push(rec); p = rec; }
+        onDone(p); window.toast({ type: "success", title: isE ? "保存成功" : "新增成功", desc: MT[p.type] });
+      } });
+    function redraw(key) { var w = api.el.querySelector('[data-cb-wrap="' + key + '"]'); w.innerHTML = cbHtml(key, key === "first" ? "首次监查时间" : "后续监查间隔时间", key === "first"); K.R(w); }
+    var ref = function (s) { var a = s.split(":"); return { key: a[0], gi: +a[1], ci: +a[2], fld: a[3] }; };
+    api.el.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.id === P + "_type" && e.detail) v.type = e.detail.value;
+      if (t.name === P + "_cnt") { v.cnt = +t.value; var c = api.el.querySelector("[data-cnt]"); c.innerHTML = cntHtml(); K.R(c); api.el.querySelector('[data-cb-wrap="next"]').hidden = v.cnt === 1; }
+      var m = (t.id || "").match(new RegExp("^" + P + "-(first|next)-(\\d+)-(\\d+)-(cat|f|op|ms)$"));
+      if (m && e.detail) {
+        var cnd = v[m[1]].g[+m[2]].c[+m[3]], val = e.detail.value;
+        if (m[4] === "cat") { cnd.cat = val; cnd.f = ""; cnd.op = ""; cnd.ms = ""; cnd.v = ""; cnd.v2 = ""; if (Object.keys(CB_CATS[val][1]).length === 1) cnd.f = Object.keys(CB_CATS[val][1])[0]; }
+        else if (m[4] === "f") { cnd.f = val; cnd.ms = ""; } else cnd[m[4]] = val;
+        redraw(m[1]);
+      }
+    });
+    api.el.addEventListener("input", function (e) { var a = e.target.getAttribute && e.target.getAttribute("data-cbv"); if (!a) return; var r = ref(a); v[r.key].g[r.gi].c[r.ci][r.fld] = e.target.value.replace(/[^\d.]/g, ""); });
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-cb-addg]")) && !t.disabled) { var k = t.getAttribute("data-cb-addg"); v[k].g.push({ l: "and", c: [{}] }); redraw(k); return; }
+      if ((t = e.target.closest("[data-cb-addc]"))) { var r1 = ref(t.getAttribute("data-cb-addc")); v[r1.key].g[r1.gi].c.push({}); redraw(r1.key); return; }
+      if ((t = e.target.closest("[data-cb-delc]"))) {
+        var r2 = ref(t.getAttribute("data-cb-delc"));
+        K.confirm({ title: "删除条件", desc: "确认删除该条件吗？", okText: "删除", danger: true, onOk: function () { var g = v[r2.key].g[r2.gi]; g.c.splice(r2.ci, 1); if (!g.c.length) g.c.push({}); redraw(r2.key); } }); return;
+      }
+      if ((t = e.target.closest("[data-cb-delg]"))) { var r3 = ref(t.getAttribute("data-cb-delg")); K.confirm({ title: "删除条件组", desc: "确认删除该条件组吗？", okText: "删除", danger: true, onOk: function () { v[r3.key].g.splice(r3.gi, 1); redraw(r3.key); } }); return; }
+      if ((t = e.target.closest("[data-seg]"))) {
+        var kd = t.getAttribute("data-seg"), ky = t.getAttribute("data-key"), vl = t.getAttribute("data-val");
+        if (kd === "l") { var r4 = ref(ky); v[r4.key].g[r4.gi].l = vl; redraw(r4.key); } else { v[ky].j = vl; redraw(ky); }
+        return;
+      }
+      if ((t = e.target.closest("[data-node]"))) {
+        var nk = t.getAttribute("data-node"), other = v[nk === "s" ? "e" : "s"], tab = v[nk] ? v[nk][0] : other ? other[0] : "p";   /* 默认沿用另一个节点所在的页签 */
+        var drawPop = function () {
+          var list = tab === "p" ? MS_P : MS_S[0];
+          return '<div class="ps-mspop"><div class="tabs" style="border-bottom:1px solid var(--divider)">' + [["p", "项目里程碑"], ["s", "中心里程碑"]].map(function (x) { return '<button type="button" class="' + (tab === x[0] ? "on" : "") + '" data-ntab="' + x[0] + '">' + x[1] + "</button>"; }).join("") + '</div><div class="lst">' +
+            (list.length ? list.slice().sort(function (a, b) { return (a.pid ? 1 : 0) - (b.pid ? 1 : 0) || a.id - b.id; }).filter(function (x) { return !x.pid; }).map(function (top) { return [top].concat(list.filter(function (c) { return c.pid === top.id; })); }).reduce(function (a, b) { return a.concat(b); }, []).map(function (m) { var on = v[nk] && v[nk][0] === tab && v[nk][1] === m.name; return '<button type="button" class="menu-i' + (on ? " on" : "") + '" data-nsel="' + esc(m.name) + '" style="padding-left:' + (m.pid ? 28 : 10) + 'px">' + esc(m.name) + (on ? I("check", 14, "check-ic") : "") + "</button>"; }).join("") : '<div class="subtle" style="padding:10px;font-size:12px">' + (tab === "p" ? "暂无项目里程碑" : "暂无中心里程碑") + "</div>") + "</div></div>";
+        };
+        var pop = window.pop(t, drawPop(), { width: Math.max(280, t.offsetWidth) });
+        if (pop) pop.addEventListener("click", function (ev) {
+          var nt = ev.target.closest("[data-ntab]"); if (nt) { ev.stopPropagation(); tab = nt.getAttribute("data-ntab"); pop.innerHTML = drawPop(); K.R(pop); return; }
+          var ns = ev.target.closest("[data-nsel]"); if (!ns) return;
+          v[nk] = [tab, ns.getAttribute("data-nsel")]; window.closePop();
+          t.outerHTML = nodeBtn(nk); var nb = document.getElementById(P + "_" + nk); K.R(nb.parentNode); var er = nb.parentNode.querySelector(".err-msg"); if (er) er.remove();
+        });
+      }
+    });
+  }
+  function step7(b) {
+    function draw(hl) {
+      b.innerHTML = '<div class="card" style="padding:12px var(--card-pad)"><div class="row" style="gap:12px;flex-wrap:wrap"><span class="label" style="margin:0">监查时长（天）</span><div class="input" style="width:120px"><input id="mpl_dur" class="num" inputmode="numeric" value="' + DURATION + '"><span class="affix">天</span></div><button type="button" class="btn" data-dur>' + I("save", 15) + '保存</button><span class="ps-note">生成监查访视时默认的单次监查时长；监查计划中的预计监查时长 = 天数 × 8 小时</span></div></div><div data-lst></div>';
+      K.list(b.querySelector("[data-lst]"), {
+        title: "监查计划", key: "id", rows: PLANS, search: false, colsBtn: false,
+        tools: '<button type="button" class="btn primary" data-pl-add>' + I("plus", 15) + "新增计划</button>",
+        cols: [
+          { label: "监查类型", w: 150, render: function (p) { return esc(MT[p.type]); } },
+          { label: "监查时期", w: 230, render: function (p) { return '<div class="pl-tree"><div class="two"><span><span class="k">开始节点：</span>' + NODE[p.s[0]] + ": " + esc(p.s[1]) + '</span><span><span class="k">结束节点：</span>' + NODE[p.e[0]] + ": " + esc(p.e[1]) + "</span></div></div>"; } },
+          { label: "监查次数", render: function (p) { return p.cnt === 2 ? "固定次数（" + p.fixed + " 次）" : MC[p.cnt]; } },
+          { label: "触发规则", w: 300, wrap: true, render: function (p) { return '<div style="font-size:12px;line-height:1.6"><span class="subtle">首次：</span>' + esc(ruleText(p.first)) + (p.next ? '<br><span class="subtle">间隔：</span>' + esc(ruleText(p.next)) : "") + "</div>"; } },
+          { label: "更新时间", render: function (p) { return '<span class="num">' + p.upd + "</span>"; } }
+        ],
+        actions: function (p) { return [
+          { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { planDlg(p, function (r) { draw(r.id); }); } },
+          { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除监查计划", danger: true, okText: "确定", desc: "确认删除「" + esc(MT[p.type]) + "」的监查计划吗？", onOk: function () { PLANS.splice(PLANS.indexOf(p), 1); draw(); refreshSubs(); window.toast({ type: "success", title: "删除成功" }); } }); } }
+        ]; },
+        onRow: function (p) { planDlg(p, function (r) { draw(r.id); }); }
+      });
+      if (hl) { var tr = b.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+      K.R(b);
+    }
+    draw();
+    b.onclick = function (e) {
+      if (e.target.closest("[data-pl-add]")) planDlg(null, function (r) { draw(r.id); refreshSubs(); });
+      var d = e.target.closest("[data-dur]");
+      if (d) { var n = Number(document.getElementById("mpl_dur").value); if (!(n >= 0)) { window.toast({ type: "danger", title: "监查时长必须大于等于0" }); return; } K.busy(d, 600).then(function () { DURATION = n; window.toast({ type: "success", title: "监查时长已保存", desc: n + " 天" }); }); }
+    };
+  }
+
+  /* ================= 页面与路由（#step-1 … #step-7）================= */
+  function render() {
+    host.innerHTML = K.header({ title: "立项配置", desc: "XG102-301 · 按步骤维护项目信息、里程碑、入组计划、中心与监查计划。七个步骤可任意切换，各步骤分别保存。" }) + stepsHtml() + '<div class="ps-body" data-body></div>';
+    K.R(host); body();
+  }
+  function body() {
+    var b = host.querySelector("[data-body]");
+    b.onclick = b.onchange = b.oninput = null;
+    if (step === 1) { viewInfo(b); b.onclick = function (e) { infoClick(e, b); }; }
+    else if (step === 2) step2(b);
+    else if (step === 3) step3(b);
+    else if (step === 4) step4(b);
+    else if (step === 5) step5(b);
+    else if (step === 6) step6(b);
+    else step7(b);
+  }
+  function go(n) {
+    step = n; infoEdit = false;
+    host.querySelectorAll("[data-step]").forEach(function (x) { var on = +x.getAttribute("data-step") === n; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
+    var b = host.querySelector("[data-body]"), nb = b.cloneNode(false); b.replaceWith(nb); body();
+    try { history.replaceState(null, "", location.pathname + location.search + "#step-" + n); } catch (er) { /* file:// */ }
+  }
+  host.addEventListener("click", function (e) { var t = e.target.closest("[data-step]"); if (t) go(+t.getAttribute("data-step")); });
+  var m = location.hash.match(/^#step-([1-7])$/); if (m) step = +m[1];
+  render();
+});
+</script>
+</body>
+</html>

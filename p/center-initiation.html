@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 中心启动</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "site_init", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["中心追踪"], ["中心启动"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/reports.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .ci-wrap{display:flex;flex-direction:column;gap:var(--section-gap);margin-top:var(--section-gap)}
+  .ci-role{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground)}
+  .ci-tbl{width:100%;border-collapse:collapse;font-size:13px}
+  .ci-tbl th{background:var(--table-head);font-weight:500;color:var(--gray-700);text-align:left;padding:8px 10px;white-space:nowrap;border-bottom:1px solid var(--border)}
+  .ci-tbl td{padding:10px;border-bottom:1px solid var(--divider);vertical-align:top}
+  .ci-tbl tr.bad td{background:var(--danger-bg)}
+  .ci-tbl .seq{width:44px;text-align:center;font:500 12px var(--font-num);color:var(--subtle-foreground);padding-top:16px}
+  .ci-tbl .title{font-weight:500;padding-top:14px}
+  .ci-tri{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  .ci-tri button{width:42px;height:30px;border:0;background:var(--card);font-weight:600;cursor:pointer;color:var(--gray-500);border-left:1px solid var(--divider)}
+  .ci-tri button:first-child{border-left:0}
+  .ci-tri button.on.y{background:var(--success);color:#fff}.ci-tri button.on.n{background:var(--destructive);color:#fff}.ci-tri button.on.na{background:var(--gray-600);color:#fff}
+  .ci-tri button:disabled{cursor:default}
+  .ci-files{display:flex;flex-direction:column;gap:4px;min-width:150px}
+  .ci-files a{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+  .ci-tbl textarea{width:100%;min-height:52px;border:1px solid var(--input);border-radius:var(--radius);padding:6px 8px;font:inherit;font-size:13px;resize:vertical;background:var(--card);color:var(--foreground)}
+  .ci-tbl textarea:disabled{background:var(--sub-surface);color:var(--gray-700)}
+  .ci-tbl input.it{width:100%;height:32px;border:1px solid var(--input);border-radius:var(--radius);padding:0 8px;font:inherit;font-weight:500}
+  .ci-add{display:flex;gap:8px;margin-top:12px}
+  .ci-sign{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:end}
+  .ci-decl{padding:12px 14px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);font-size:13px;line-height:1.7;margin-bottom:14px}
+  .ci-sigbox{height:var(--ctl-h);display:flex;align-items:center;gap:8px;padding:0 10px;border:1px dashed var(--border-strong);border-radius:var(--radius);font-size:13px;color:var(--subtle-foreground)}
+  .ci-sigbox.done{border-style:solid;border-color:var(--success-bd);background:var(--success-bg);color:var(--success-text);font-weight:500}
+  .ci-sum{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted-foreground)}
+  .ci-sum .seg-bar{width:180px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以根据审查备案、合同与设备校准记录，自动判断启动前事项的完成情况并附上支持性文件，你确认后再提交。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="list-checks" data-s="15"></i>根据已有记录预填核查表</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, A = window.APPR, R = window.REP, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), role = "cra";
+  var ST = { 0: ["", "草稿"], 1: ["info", "审批中"], 2: ["success", "已批准"], 3: ["danger", "已驳回"] };
+  var PRESET = ["伦理批件已获取（含最新版方案与知情同意书）", "临床试验协议（合同）已签署", "人类遗传资源审批 / 备案已完成", "研究者授权分工表已签署", "研究团队 GCP 与方案培训已完成", "试验用药品已到中心并完成验收", "中心实验室及检查设备已校准", "EDC / IWRS 账号已开通并完成培训"];
+  var PH = ["请注明伦理批件编号与日期", "请注明合同编号", "请注明审批或备案号", "", "请上传培训签到表", "请注明药品批号与验收日期", "请上传校准证书", ""];
+  var FORMS = {};
+  function formOf(i) {
+    if (FORMS[i]) return FORMS[i];
+    var st = [2, 1, 3, 0, 0, 2, 0, 0][i] || 0, fill = [8, 8, 8, 5, 2, 8, 0, 0][i];
+    var items = PRESET.map(function (t, k) { var v = k < fill ? (i === 2 && k === 6 ? "N" : k === 2 && i === 0 ? "NA" : "Y") : ""; return { seq: k + 1, title: t, v: v, note: k < fill ? (k === 0 ? "伦理批件 EC-2025-118，2025-12-22" : k === 5 ? "批号 XG102-2511，2026-01-28 验收" : "") : "", files: k < fill && [0, 4, 6].indexOf(k) > -1 ? [{ n: ["伦理批件.pdf", "培训签到表.pdf", "离心机校准证书.pdf"][[0, 4, 6].indexOf(k)] }] : [], preset: true, ph: PH[k] }; });
+    if (i === 0) items.push({ seq: 9, title: "中心药房温控设备验证", v: "Y", note: "已完成 72 小时温度验证", files: [{ n: "温控验证报告.pdf" }], preset: false });
+    var f = { st: st, items: items, ex: i === 2 ? "第 7 项：离心机校准证书过期，已联系厂家，预计 2026-12-05 前完成校准；在此之前样本由中心实验室代处理。" : "", date: st ? ["2026-02-01", "2026-02-18", "2026-03-02"][i] || "2026-12-10" : i === 3 ? "2026-12-10" : "", craSign: st ? { n: S(i).cra, d: ["2026-01-25", "2026-02-10", "2026-02-20"][i] || "2026-11-20" } : null };
+    if (st === 2) f.pm = { ok: 1, c: "同意启动。", n: "陈静", d: ["2026-01-27", "", "", "", "", "2026-03-18"][i] || "2026-02-12" };
+    if (st === 3) f.pm = { ok: 0, c: "第 7 项未完成且无替代方案说明，请补充后重新提交。", n: "陈静", d: "2026-02-22" };
+    return (FORMS[i] = f);
+  }
+  function S(i) { var s = C.SITES[i]; return { no: s.no, name: s.name, pi: s.pi, cra: ["李娜", "王芳", "张伟", "李娜", "王芳", "张伟", "张伟", "李娜"][i] }; }
+  var editable = function (f) { return role === "cra" && (f.st === 0 || f.st === 3); };
+  function render() {
+    var i = C.siteIndex(), s = S(i), f = formOf(i), ed = editable(f);
+    var done = f.items.filter(function (x) { return x.v; }).length, y = f.items.filter(function (x) { return x.v === "Y"; }).length, n = f.items.filter(function (x) { return x.v === "N"; }).length, na = f.items.filter(function (x) { return x.v === "NA"; }).length;
+    var acts = (ed ? '<button type="button" class="btn" data-draft>' + I("save", 15) + '保存草稿</button><button type="button" class="btn primary" data-submit>' + I("send", 15) + "提交审批</button>" : "") +
+      (f.st === 1 && role === "pm" ? '<button type="button" class="btn primary" data-appr>' + I("file-check", 15) + "审批</button>" : "") +
+      (f.st === 2 ? '<button type="button" class="btn" data-dl>' + I("download", 15) + "下载</button>" : "");
+    host.innerHTML = K.header({ title: "研究中心启动访视申请表", badge: '<span style="margin-left:10px">' + K.status(ST, f.st) + "</span>", desc: '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) + " · 每个中心一份；CRA 提交后由项目经理审批，批准后中心方可开展启动访视",
+      actions: '<span class="ci-role">查看身份<span class="seg" style="height:28px"><button type="button" class="' + (role === "cra" ? "on" : "") + '" data-role="cra">CRA</button><button type="button" class="' + (role === "pm" ? "on" : "") + '" data-role="pm">项目经理</button></span></span>' + acts }) +
+      (f.st === 1 && role === "cra" ? '<div class="alert" style="margin-top:var(--section-gap)">' + I("clock-3", 15) + "<span>申请表已提交，等待项目经理审批；审批期间不可修改。切换到「项目经理」身份可查看审批操作。</span></div>" : "") +
+      (f.st === 3 ? '<div class="alert danger" style="margin-top:var(--section-gap)">' + I("circle-x", 15) + "<span>项目经理已驳回：" + esc(f.pm.c) + " 修改后可重新提交。</span></div>" : "") +
+      '<div class="ci-wrap">' +
+      K.section("一、项目基本信息", K.dl([{ field_label: "项目名称", value: "XG-102 联合化疗治疗晚期非小细胞肺癌 III 期研究" }, { field_label: "方案编号", value: "XG102-301-P" }, { field_label: "研究中心编号", value: s.no }, { field_label: "研究中心名称", value: s.name }, { field_label: "主要研究者", value: s.pi }, { field_label: "CRA", value: s.cra }], 2)) +
+      K.section("二、启动前事项完成情况核查", '<p class="subtle" style="margin:0 0 10px;font-size:12px">请在对应的方框中打“√”表示已完成，打“×”表示未完成，NA 表示不适用，并提供备注。</p><div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="ci-tbl"><thead><tr><th style="text-align:center">序号</th><th>事项</th><th>完成情况</th><th style="width:30%">备注 / 支持性文件</th><th>文件上传</th>' + (ed ? "<th></th>" : "") + "</tr></thead><tbody>" +
+        f.items.map(function (x, k) {
+          return '<tr data-k="' + k + '"><td class="seq">' + x.seq + '</td><td class="title">' + (x.preset || !ed ? esc(x.title) : '<input class="it" data-title value="' + esc(x.title) + '">') + '</td><td><span class="ci-tri" role="radiogroup" aria-label="完成情况">' + [["Y", "√", "y"], ["N", "×", "n"], ["NA", "NA", "na"]].map(function (o) { return '<button type="button" class="' + o[2] + (x.v === o[0] ? " on" : "") + '" data-v="' + o[0] + '"' + (ed ? "" : " disabled") + ' aria-pressed="' + (x.v === o[0]) + '">' + o[1] + "</button>"; }).join("") + "</span></td>" +
+            '<td><textarea data-note placeholder="' + esc(x.ph || "请输入备注") + '"' + (ed ? "" : " disabled") + ">" + esc(x.note) + '</textarea></td><td><div class="ci-files">' + x.files.map(function (fl, j) { return '<a href="#" data-pv>' + I("paperclip", 12) + esc(fl.n) + (ed ? ' <span class="subtle" role="button" data-rmf="' + j + '" aria-label="移除">' + I("x", 11) + "</span>" : "") + "</a>"; }).join("") + (ed ? '<button type="button" class="btn ghost sm" data-up>' + I("cloud-upload", 13) + "上传</button>" : x.files.length ? "" : '<span class="subtle" style="font-size:12px">-</span>') + "</div></td>" +
+            (ed ? '<td style="padding-top:14px">' + (x.preset ? "" : '<button type="button" class="btn ghost icon sm" data-del title="删除该条目" aria-label="删除该条目">' + I("trash-2", 14) + "</button>") + "</td>" : "") + "</tr>";
+        }).join("") + "</tbody></table></div>" +
+        '<div class="row between" style="margin-top:10px;flex-wrap:wrap;gap:10px"><span class="subtle" style="font-size:12px">注：以上文件需提供扫描件审核</span><span class="ci-sum">已填写 <b class="num" style="color:var(--foreground)">' + done + "/" + f.items.length + '</b><span class="seg-bar"><i style="flex:' + y + ';background:var(--success)"></i><i style="flex:' + n + ';background:var(--destructive)"></i><i style="flex:' + na + ';background:var(--gray-400)"></i><i style="flex:' + (f.items.length - done) + ';background:var(--gray-150)"></i></span>√ ' + y + " · × " + n + " · NA " + na + "</span></div>" +
+        (ed ? '<div class="ci-add"><div class="input" style="flex:1"><input data-newitem placeholder="输入新条目内容"></div><button type="button" class="btn" data-additem disabled>' + I("plus", 15) + "添加条目</button></div>" : ""), { tools: "" }) +
+      K.section("三、待完成 / 例外事项说明", '<p class="subtle" style="margin:0 0 8px;font-size:12px">请详细说明任何未完成或偏离原计划的事项，并提供计划的完成日期和补救措施。</p><div class="textarea' + (ed ? "" : " disabled") + '"><textarea id="ci_ex" rows="5" placeholder="事项：……&#10;原因：……&#10;计划完成日期：……&#10;补救措施：……"' + (ed ? "" : " disabled") + ">" + esc(f.ex) + "</textarea></div>") +
+      K.section("四、CRA 声明", '<div class="ci-decl">本人在确认、上述信息准确无误，并且研究中心已为启动临床试验做好充分准备。</div><div class="ci-sign">' + F.field({ field_name: "date", field_label: "预计启动日期", field_type: "date", field_required: 1, value: f.date, placeholder: "选择启动日期", disabled: !ed }, { prefix: "ci" }) +
+        '<div class="field"><span class="label">CRA签名</span><div class="ci-sigbox' + (f.craSign ? " done" : "") + '">' + (f.craSign ? I("signature", 15) + esc(f.craSign.n) : "提交后自动生成") + '</div></div><div class="field"><span class="label">日期</span><div class="ci-sigbox' + (f.craSign ? " done" : "") + '">' + (f.craSign ? f.craSign.d : "提交后自动生成") + "</div></div></div>") +
+      (f.st === 2 || f.st === 3 ? K.section("五、项目经理审核意见", '<div class="choice-row" style="margin-bottom:12px"><label class="check radio"><input type="radio" disabled' + (f.pm.ok ? " checked" : "") + '><span class="box"></span>批准启动</label><label class="check radio"><input type="radio" disabled' + (f.pm.ok ? "" : " checked") + '><span class="box"></span>驳回，需补充信息 / 完成事项</label></div>' +
+        K.dl([{ field_label: "审核意见", value: f.pm.c || "无" }, { field_label: "项目经理签名", value: f.pm.n }, { field_label: "日期", value: f.pm.d }], 3)) : "") + "</div>";
+    K.R(host);
+  }
+  function grab(f) {
+    host.querySelectorAll("tr[data-k]").forEach(function (tr) { var x = f.items[+tr.getAttribute("data-k")], ta = tr.querySelector("[data-note]"), ti = tr.querySelector("[data-title]"); if (ta) x.note = ta.value; if (ti) x.title = ti.value; });
+    var ex = document.getElementById("ci_ex"); if (ex) f.ex = ex.value; var d = document.getElementById("ci_date"); if (d) f.date = d.value;
+  }
+  host.addEventListener("click", function (e) {
+    var t, i = C.siteIndex(), f = formOf(i), tr = e.target.closest("tr[data-k]"), x = tr && f.items[+tr.getAttribute("data-k")];
+    if ((t = e.target.closest("[data-role]"))) { grab(f); role = t.getAttribute("data-role"); render(); return; }
+    if (x && (t = e.target.closest("[data-v]")) && !t.disabled) { grab(f); x.v = x.v === t.getAttribute("data-v") ? "" : t.getAttribute("data-v"); render(); return; }
+    if (x && e.target.closest("[data-up]")) { grab(f); x.files.push({ n: "支持性文件-" + x.seq + "-" + (x.files.length + 1) + ".pdf" }); render(); return; }
+    if (x && (t = e.target.closest("[data-rmf]"))) { e.preventDefault(); grab(f); x.files.splice(+t.getAttribute("data-rmf"), 1); render(); return; }
+    if (e.target.closest("[data-pv]")) { e.preventDefault(); window.toast({ type: "info", title: "预览文件", desc: e.target.closest("[data-pv]").textContent.trim() }); return; }
+    if (x && e.target.closest("[data-del]")) { grab(f); f.items.splice(f.items.indexOf(x), 1); f.items.forEach(function (y, k) { y.seq = k + 1; }); render(); return; }
+    if ((t = e.target.closest("[data-additem]")) && !t.disabled) { grab(f); var inp = host.querySelector("[data-newitem]"); f.items.push({ seq: f.items.length + 1, title: inp.value.trim(), v: "", note: "", files: [], preset: false }); render(); return; }
+    if ((t = e.target.closest("[data-draft]"))) { grab(f); K.busy(t, 600).then(function () { window.toast({ type: "success", title: "草稿已保存", desc: C.site().name }); }); return; }
+    if (e.target.closest("[data-submit]")) {
+      grab(f);
+      if (!f.date) { window.toast({ type: "danger", title: "请填写预计启动日期" }); var b = document.getElementById("ci_date").closest(".input"); b.classList.add("invalid"); b.classList.add("shake"); return; }
+      var miss = f.items.filter(function (y) { return !y.v; })[0];
+      if (miss) { window.toast({ type: "danger", title: "请完成第 " + miss.seq + " 项「" + miss.title + "」的完成情况" }); var r = host.querySelector('tr[data-k="' + f.items.indexOf(miss) + '"]'); r.classList.add("bad"); r.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+      var api = K.dialog({ title: "提交审批", desc: "提交后由项目经理 陈静 审批，需电子签名确认", icon: "send", okText: "提交",
+        body: '<div class="form-grid" style="--cols:1"><div class="field"><label class="label" for="cs_pwd">签名密码<span class="req">*</span></label><div class="input">' + I("lock", 15) + '<input id="cs_pwd" type="password" placeholder="请输入签名密码"></div></div><div class="field"><label class="label" for="cs_code">邮箱验证码<span class="req">*</span></label><div class="ap-code"><div class="input">' + I("mail", 15) + '<input id="cs_code" class="num" placeholder="请输入邮箱验证码"></div><button type="button" class="btn" data-code>发送验证码</button></div></div></div>',
+        onOk: function () { f.st = 1; f.craSign = { n: S(i).cra, d: "2026-11-27" }; render(); window.toast({ type: "success", title: "已提交审批", desc: "等待项目经理审批" }); } });
+      return;
+    }
+    if (e.target.closest("[data-appr]")) {
+      A.approve({ title: "审批", desc: C.site().no + " " + C.site().name + " · 启动访视申请", need: "reject", sign: true, onDone: function (a, rm) { f.st = a === "approve" ? 2 : 3; f.pm = { ok: a === "approve" ? 1 : 0, c: rm, n: "陈静", d: "2026-11-27" }; render(); } });
+      return;
+    }
+    if (e.target.closest("[data-dl]")) R.download("研究中心启动访视申请表_" + C.site().no);
+  });
+  host.addEventListener("input", function (e) { if (e.target.hasAttribute("data-newitem")) host.querySelector("[data-additem]").disabled = !e.target.value.trim(); });
+  host.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.hasAttribute && e.target.hasAttribute("data-newitem") && e.target.value.trim()) host.querySelector("[data-additem]").click(); });
+  document.addEventListener("site:change", render);
+  render();
+});
+</script>
+</body>
+</html>

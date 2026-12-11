@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS AI 助手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "", noSidebar: true, noAI: true, crumbs: [] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .main-scroll{display:flex;flex-direction:column}
+  #content{flex:1;min-height:0;display:flex}
+  .chat{display:grid;grid-template-columns:264px minmax(0,1fr);flex:1;min-height:0}
+  .hist{display:flex;flex-direction:column;border-right:1px solid var(--border);background:var(--card);min-height:0}
+  .hist-hd{padding:12px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--divider)}
+  .hist-bd{flex:1;overflow:auto;padding:6px 8px}
+  .h-i{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:8px;cursor:pointer;transition:background var(--dur-1)}
+  .h-i:hover{background:var(--accent)}
+  .h-i.on{background:var(--primary-soft)}
+  .h-i b{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .h-i.on b{color:var(--primary-text)}
+  .h-i small{font-size:11px;color:var(--subtle-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .conv{display:flex;flex-direction:column;min-height:0;background:var(--card)}
+  .conv-hd{display:flex;align-items:center;gap:10px;height:52px;padding:0 20px;border-bottom:1px solid var(--divider)}
+  .conv-bd{flex:1;overflow:auto}
+  .thread{max-width:780px;margin:0 auto;padding:28px 24px 24px;display:flex;flex-direction:column;gap:24px}
+  .thread .msg.user .bubble{max-width:80%}
+  .thread .msg.bot .content{font-size:14px;line-height:1.75}
+  .cite{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin:0 1px;border-radius:4px;background:var(--ai-bg);color:var(--ai-text);font:600 10px/1 var(--font-num);vertical-align:2px;cursor:pointer}
+  .cite:hover{background:var(--ai-text);color:#fff}
+  .sources{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .src{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--gray-700);background:var(--card);cursor:pointer}
+  .src:hover{border-color:var(--ai-bd);background:var(--ai-bg)}
+  .src .n{font:600 10px var(--font-num);color:var(--ai-text)}
+  .tool-run{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground);padding:6px 10px;border-radius:8px;background:var(--sub-surface);border:1px solid var(--divider);width:fit-content;cursor:pointer}
+  .tool-run .ic{color:var(--gray-500)}
+  .tool-run .ok{color:var(--success)}
+  .mini-tbl{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .mini-tbl th{background:var(--table-head);font-size:12px;font-weight:500;color:var(--muted-foreground);text-align:left;padding:7px 10px;border-bottom:1px solid var(--border)}
+  .mini-tbl td{padding:7px 10px;border-bottom:1px solid var(--divider);font-variant-numeric:tabular-nums}
+  .mini-tbl tr:last-child td{border-bottom:0}
+  .mini-tbl .r{text-align:right}
+  .hitl{border:1px solid var(--warning-bd);border-radius:var(--radius-lg);overflow:hidden;background:var(--card)}
+  .hitl-hd{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--warning-bg);color:var(--warning-text);font-size:13px;font-weight:500}
+  .hitl-bd{padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  .hitl-ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 12px;border-top:1px solid var(--divider);background:var(--sub-surface)}
+  .hitl.approved{border-color:var(--success-bd)}
+  .hitl.approved .hitl-hd{background:var(--success-bg);color:var(--success-text)}
+  .composer-wrap{padding:0 24px 16px}
+  .composer-wrap .composer{max-width:780px;margin:0 auto}
+  .composer-wrap .note{max-width:780px;margin:6px auto 0;text-align:center;font-size:11px;color:var(--subtle-foreground)}
+  .slash{max-width:780px;margin:0 auto 6px}
+  .empty-chat{max-width:680px;margin:0 auto;padding:12vh 24px 24px;text-align:center}
+  .empty-chat h2{font-size:22px;font-weight:600;letter-spacing:-.01em;margin-top:14px}
+  .starter{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px;text-align:left}
+  .starter button{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer;transition:border-color var(--dur-1),box-shadow var(--dur-1)}
+  .starter button:hover{border-color:var(--ai-bd);box-shadow:var(--ai-glow)}
+  .starter b{font-weight:500;display:flex;gap:6px;align-items:center}
+  .starter small{font-size:12px;color:var(--muted-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none">
+  <div class="chat">
+    <aside class="hist" aria-label="会话历史">
+      <div class="hist-hd">
+        <button class="btn primary block" id="new-chat"><i data-i="square-pen" data-s="15"></i>新会话<span class="kbd" style="margin-left:auto">⌘N</span></button>
+        <div class="input sm"><i data-i="search" data-s="14"></i><input placeholder="搜索会话"></div>
+      </div>
+      <div class="hist-bd">
+        <div class="sb-title"><span>今天</span></div>
+        <div class="h-i on"><b>03 中心入组滞后原因分析</b><small>XG102-301 · 3 个工具调用</small></div>
+        <div class="h-i"><b>生成 01 中心第 3 次监查报告</b><small>XG102-301 · 已生成文件</small></div>
+        <div class="sb-title"><span>昨天</span></div>
+        <div class="h-i"><b>本月费用按中心汇总</b><small>XG102-301</small></div>
+        <div class="h-i"><b>检查 eTMF 缺失文件</b><small>XG102-301 · 112 项</small></div>
+        <div class="sb-title"><span>过去 7 天</span></div>
+        <div class="h-i"><b>HY-2207 风险登记表更新</b><small>HY-2207</small></div>
+        <div class="h-i"><b>方案偏离分类规则说明</b><small>通用</small></div>
+        <div class="h-i"><b>伦理续期材料清单</b><small>XG102-301</small></div>
+      </div>
+    </aside>
+
+    <section class="conv">
+      <div class="conv-hd">
+        <span class="ai-logo"><i data-i="sparkles" data-s="14"></i></span>
+        <b style="font-weight:600">03 中心入组滞后原因分析</b>
+        <span class="chip"><i data-i="folder-kanban" data-s="12"></i>XG102-301</span>
+        <span class="grow"></span>
+        <button class="btn ghost sm"><i data-i="share-2" data-s="14"></i>分享</button>
+        <button class="btn ghost icon sm" aria-label="更多"><i data-i="ellipsis" data-s="15"></i></button>
+      </div>
+      <div class="conv-bd" id="conv-bd">
+        <div class="thread" id="thread">
+          <div class="msg user"><div class="bubble">03 中心为什么入组这么慢？和其他中心比一下</div></div>
+          <div class="msg bot">
+            <div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+            <div class="tool-run" data-expand><i data-i="check" data-s="13" class="ok"></i>调用了 3 个工具：查询入组数据 · 查询筛选日志 · 读取监查报告<i data-i="chevron-down" data-s="13"></i></div>
+            <div class="content">
+              <p>03 南江市人民医院近 3 周 <b>0 入组</b>，筛败率明显高于其他中心<span class="cite">1</span>：</p>
+              <table class="mini-tbl"><thead><tr><th>中心</th><th class="r">筛选</th><th class="r">入组</th><th class="r">筛败率</th><th>主要筛败原因</th></tr></thead><tbody>
+                <tr><td>01 华东医大一附院</td><td class="r">46</td><td class="r">38</td><td class="r">17.4%</td><td>ECOG 评分</td></tr>
+                <tr><td>02 北方肿瘤医院</td><td class="r">37</td><td class="r">22</td><td class="r">40.5%</td><td>既往治疗线数</td></tr>
+                <tr><td><b>03 南江市人民医院</b></td><td class="r"><b>18</b></td><td class="r"><b>4</b></td><td class="r" style="color:var(--danger-text)"><b>77.8%</b></td><td>EGFR 突变排除</td></tr>
+                <tr><td>04 西岭华西临床中心</td><td class="r">45</td><td class="r">29</td><td class="r">35.6%</td><td>脑转移</td></tr>
+              </tbody></table>
+              <p>结合监查报告<span class="cite">2</span>和人员变动记录<span class="cite">3</span>，原因主要有三点：</p>
+              <ul><li><b>人群不匹配</b>：该院胸外科转介患者 EGFR 突变比例高，大部分被排除标准 E4 筛掉；</li><li><b>人手断档</b>：CRC 于 11-04 离职，11-18 替补才到岗；</li><li><b>转介流程</b>：门诊到研究团队的转介流程尚未建立。</li></ul>
+            </div>
+            <div class="sources"><span class="src"><span class="n">1</span><i data-i="database" data-s="12"></i>入组数据 · 截至 11-27</span><span class="src"><span class="n">2</span><i data-i="file-text" data-s="12"></i>MV-002 监查报告 §4</span><span class="src"><span class="n">3</span><i data-i="users" data-s="12"></i>03 中心人员分配记录</span></div>
+            <div class="msg-acts" style="opacity:1"><button class="btn ghost icon sm" aria-label="复制"><i data-i="copy" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="有用"><i data-i="thumbs-up" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="没用"><i data-i="thumbs-down" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="重新生成"><i data-i="refresh-cw" data-s="14"></i></button></div>
+          </div>
+          <div class="msg user"><div class="bubble">把这个记到风险登记表里，等级改成高</div></div>
+          <div class="msg bot">
+            <div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+            <div class="content"><p>好的，下面的修改会写入正式记录，需要你确认：</p></div>
+            <div class="hitl" id="hitl">
+              <div class="hitl-hd"><i data-i="shield-alert" data-s="15"></i>需要你确认 · 更新风险登记 R-014</div>
+              <div class="hitl-bd">
+                <div class="row" style="gap:8px"><span class="subtle" style="width:72px">风险等级</span><span class="badge warning sq">中</span><i data-i="arrow-right" data-s="13" style="color:var(--gray-400)"></i><span class="badge danger sq">高</span></div>
+                <div class="row" style="gap:8px;align-items:flex-start"><span class="subtle" style="width:72px;flex-shrink:0">应对措施</span><span>补充门诊转介渠道；CRA 每周电话跟进；评估是否在 05 中心增加入组配额</span></div>
+                <div class="row" style="gap:8px"><span class="subtle" style="width:72px">责任人</span><span class="row" style="gap:6px"><span class="avatar sm t4">刘</span>刘洋（CRC）</span></div>
+              </div>
+              <div class="hitl-ft"><button class="btn sm">修改后再写入</button><button class="btn danger-ghost sm" data-deny>不写入</button><button class="btn primary sm" data-approve><i data-i="check" data-s="13"></i>确认写入</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="composer-wrap">
+        <div class="slash pop static" id="slash" hidden style="width:320px">
+          <div class="pop-hd">工具</div>
+          <button class="menu-i hl"><b style="font-weight:500">/报告</b><span class="subtle" style="margin-left:auto;font-size:12px">生成监查 / 沟通报告</span></button>
+          <button class="menu-i"><b style="font-weight:500">/风险</b><span class="subtle" style="margin-left:auto;font-size:12px">创建或更新风险登记</span></button>
+          <button class="menu-i"><b style="font-weight:500">/归档</b><span class="subtle" style="margin-left:auto;font-size:12px">归档文件到 eTMF</span></button>
+          <button class="menu-i"><b style="font-weight:500">/导出</b><span class="subtle" style="margin-left:auto;font-size:12px">导出表格数据</span></button>
+        </div>
+        <div class="composer"><textarea id="ta" rows="1" placeholder="继续提问，输入 / 调用工具，@ 引用中心、文件或人员" aria-label="输入消息"></textarea><div class="c-bar">
+          <button class="btn ghost icon sm" title="上传附件"><i data-i="paperclip" data-s="15"></i></button><button class="btn ghost icon sm" title="引用"><i data-i="at-sign" data-s="15"></i></button><button class="btn ghost icon sm" title="语音输入"><i data-i="mic" data-s="15"></i></button>
+          <span class="chip" style="margin-left:4px"><i data-i="folder-kanban" data-s="12"></i>XG102-301<span class="x"><i data-i="x" data-s="11"></i></span></span>
+          <button class="send" id="send" aria-label="发送"><i data-i="arrow-up" data-s="15"></i></button></div></div>
+        <div class="note">AI 生成内容仅供参考，写入正式记录前需人工确认 · <kbd>↵</kbd> 发送 · <kbd>⇧</kbd><kbd>↵</kbd> 换行</div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I, esc = window.CTMS.esc;
+  var slash = document.getElementById("slash");
+  var thread = document.getElementById("thread"), bd = document.getElementById("conv-bd");
+  bd.scrollTop = bd.scrollHeight;
+  var hitl = document.getElementById("hitl");
+  hitl.querySelector("[data-approve]").onclick = function () {
+    hitl.classList.add("approved");
+    hitl.querySelector(".hitl-hd").innerHTML = I("circle-check", 15) + "已写入风险登记 R-014 · 李娜 确认于 刚刚";
+    hitl.querySelector(".hitl-ft").innerHTML = '<a class="btn sm" href="#">' + I("external-link", 13) + '打开 R-014</a><button class="btn ghost sm">' + I("rotate-ccw", 13) + "撤销</button>";
+    window.renderIcons(hitl);
+  };
+  hitl.querySelector("[data-deny]").onclick = function () { hitl.style.opacity = .55; hitl.querySelector(".hitl-ft").innerHTML = '<span class="subtle" style="font-size:12px">已取消，未写入任何记录</span>'; };
+  var ta = document.getElementById("ta");
+  ta.addEventListener("input", function () { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight) + "px"; slash.hidden = ta.value !== "/"; });
+  ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  document.getElementById("send").onclick = send;
+  var streaming = false;
+  function send() {
+    var v = ta.value.trim(); if (!v || streaming) return;
+    slash.hidden = true;
+    thread.insertAdjacentHTML("beforeend", '<div class="msg user"><div class="bubble">' + esc(v) + "</div></div>");
+    ta.value = ""; ta.style.height = "auto";
+    var m = document.createElement("div"); m.className = "msg bot";
+    m.innerHTML = '<div class="who"><span class="ai-logo">' + I("sparkles", 11) + '</span>CTMS 助手</div><div class="tool-run">' + I("loader-circle", 13, "spin") + '<span class="shimmer-text">正在查询 03 中心近 30 天筛选日志…</span></div><div class="content"></div>';
+    thread.appendChild(m); window.renderIcons(m); bd.scrollTop = bd.scrollHeight;
+    var btn = document.getElementById("send"); btn.classList.add("stop"); btn.innerHTML = I("square", 12); window.renderIcons(btn); streaming = true;
+    var text = "已为 03 中心生成跟进计划草稿：本周三前与 PI 刘洋确认门诊转介流程；下周起每周一由 CRA 陈晨电话跟进筛选情况；12-03 监查访视时现场核查转介记录。需要我把它发给陈晨吗？";
+    setTimeout(function () {
+      var tr = m.querySelector(".tool-run"); tr.innerHTML = I("check", 13, "ok") + "查询了 03 中心筛选日志 · 18 条"; window.renderIcons(tr);
+      var c = m.querySelector(".content"), p = document.createElement("p"); c.appendChild(p);
+      var k = 0, caret = document.createElement("span"); caret.className = "caret";
+      var iv = setInterval(function () {
+        k += 2; p.textContent = text.slice(0, k); p.appendChild(caret); bd.scrollTop = bd.scrollHeight;
+        if (k >= text.length) { clearInterval(iv); p.textContent = text; streaming = false; btn.classList.remove("stop"); btn.innerHTML = I("arrow-up", 15); window.renderIcons(btn); m.insertAdjacentHTML("beforeend", '<div class="msg-acts" style="opacity:1"><button class="btn ghost icon sm">' + I("copy", 14) + '</button><button class="btn ghost icon sm">' + I("thumbs-up", 14) + '</button><button class="btn ghost icon sm">' + I("refresh-cw", 14) + "</button></div>"); window.renderIcons(m); }
+      }, 28);
+    }, 1400);
+  }
+  document.getElementById("new-chat").onclick = function () {
+    document.querySelectorAll(".h-i.on").forEach(function (x) { x.classList.remove("on"); });
+    document.querySelector(".conv-hd b").textContent = "新会话";
+    thread.outerHTML = '<div class="empty-chat" id="thread"><span class="ai-logo" style="width:48px;height:48px;border-radius:14px;margin:0 auto">' + I("sparkles", 24) + '</span><h2>今天想处理什么？</h2><p class="muted" style="margin-top:6px">我可以查询 XG102-301 的数据、起草报告和信函，或者整理文件。</p>' +
+      '<div class="starter"><button>' + '<b>' + I("file-text", 15) + "起草监查报告</b><small>根据 SDV 记录和访视笔记生成草稿</small></button><button><b>" + I("chart-column", 15) + "对比中心表现</b><small>入组、筛败、PD、问题关闭时长</small></button><button><b>" + I("archive", 15) + "检查 eTMF</b><small>列出缺失与即将过期的文件</small></button><button><b>" + I("mail", 15) + "写跟进函</b><small>按模板生成并附上问题清单</small></button></div></div>";
+    thread = document.getElementById("thread"); window.renderIcons(thread); ta.focus();
+  };
+  document.addEventListener("keydown", function (e) { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") { e.preventDefault(); document.getElementById("new-chat").click(); } });
+});
+</script>
+</body>
+</html>

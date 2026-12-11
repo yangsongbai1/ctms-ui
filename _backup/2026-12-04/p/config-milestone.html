@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 里程碑配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 项目里程碑 / 中心里程碑 共用本页：?type=project（template_type 0）或 ?type=site（template_type 1）*/
+window.MS_TYPE = new URLSearchParams(location.search).get("type") === "site" ? "site" : "project";
+window.PAGE = { ctx: "outer", top: "config", active: MS_TYPE === "site" ? "ms_site" : "ms_project", crumbs: [["通用配置"], ["里程碑配置"], [MS_TYPE === "site" ? "中心里程碑" : "项目里程碑"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/plan.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .cm-cnt{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:12px;color:var(--muted-foreground)}
+  .cm-stages{display:flex;gap:4px}
+  .cm-stages span{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;font-size:11px;background:var(--muted);color:var(--gray-700)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>里程碑模版是立项配置中「选择模版」的来源。我可以根据研究分期和治疗领域起草一套模版，或检查模版的一级权重是否合计为 1。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="wand-sparkles" data-s="15"></i>起草一套 II 期肿瘤研究里程碑模版</button>
+    <button><i data-i="list-checks" data-s="15"></i>检查所有模版的权重合计</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, PL = window.PLAN, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), TYPE = window.MS_TYPE, NAME = TYPE === "site" ? "中心里程碑" : "项目里程碑";
+  var r = function (id, pid, ord, name, stage, w, days, remark) { return { id: id, pid: pid, ord: ord, name: name, stage: stage, w: w, days: days, remark: remark || "" }; };
+  var DATA = {
+    project: [
+      { id: 1, name: "III 期肿瘤标准里程碑", user: "陈静", upd: "2026-10-12 15:20:31", rows: [
+        r(1, 0, 0, "项目立项与准备", 0, 0.2, 120), r(2, 1, 0, "方案定稿", 0, 0.08, 45, "以申办方签字版为准"), r(3, 1, 1, "获得IND批件", 0, 0.05, 60), r(4, 1, 2, "获得组长单位伦理批件", 0, 0.07, 30),
+        r(5, 0, 1, "中心启动", 1, 0.25, 150), r(6, 5, 0, "首家中心启动", 1, 0.1, 30), r(7, 5, 1, "全部中心启动", 1, 0.15, 120),
+        r(8, 0, 2, "入组执行", 2, 0.35, 540), r(9, 8, 0, "首例患者入组(FPI)", 2, 0.1, 30), r(10, 8, 1, "50% 患者入组", 2, 0.1, 270), r(11, 8, 2, "末例患者入组(LPI)", 2, 0.15, 240),
+        r(12, 0, 3, "收尾", 3, 0.2, 300), r(13, 12, 0, "数据库锁定", 3, 0.1, 60), r(14, 12, 1, "临床研究总结报告定稿", 3, 0.1, 120)] },
+      { id: 2, name: "II 期探索性研究里程碑", user: "李娜", upd: "2026-08-03 10:05:12", rows: [r(1, 0, 0, "方案定稿", 0, 0.2, 30), r(2, 0, 1, "首例入组", 2, 0.4, 30), r(3, 0, 2, "中期分析", 2, 0.2, 90), r(4, 0, 3, "总结报告", 3, 0.2, 90)] },
+      { id: 3, name: "I 期健康受试者里程碑", user: "王芳", upd: "2026-05-19 09:41:55", rows: [r(1, 0, 0, "伦理批件", 0, 0.2, 21), r(2, 0, 1, "SAD 首例给药", 2, 0.3, 14), r(3, 0, 2, "MAD 末例给药", 2, 0.3, 60), r(4, 0, 3, "PK 分析报告", 3, 0.2, 45)] },
+      { id: 4, name: "器械注册临床试验里程碑", user: "张伟", upd: "2026-03-02 17:12:08", rows: [r(1, 0, 0, "型式检验报告", 0, 0.2, 60), r(2, 0, 1, "首例入组", 2, 0.3, 30), r(3, 0, 2, "末例随访", 2, 0.3, 180), r(4, 0, 3, "注册申报资料提交", 3, 0.2, 60)] }
+    ],
+    site: [
+      { id: 11, name: "中心启动标准流程", user: "陈静", upd: "2026-10-12 15:32:09", rows: [
+        r(1, 0, 0, "中心筛选访视", 0, 0.05, 14), r(2, 0, 1, "中心立项", 0, 0.1, 21), r(3, 0, 2, "伦理审查", 0, 0.15, 45), r(4, 3, 0, "伦理递交", 0, 0.05, 7), r(5, 3, 1, "伦理上会", 0, 0.05, 30), r(6, 3, 2, "获得伦理批件", 0, 0.05, 8),
+        r(7, 0, 3, "合同签署", 1, 0.1, 30), r(8, 0, 4, "遗传办备案", 1, 0.05, 20), r(9, 0, 5, "启动会", 1, 0.15, 7), r(10, 0, 6, "首例入组", 2, 0.15, 30), r(11, 0, 7, "末例出组", 2, 0.1, 360), r(12, 0, 8, "中心关闭", 3, 0.15, 60)] },
+      { id: 12, name: "中心关闭流程", user: "李娜", upd: "2026-07-21 11:08:44", rows: [r(1, 0, 0, "关闭访视", 3, 0.4, 14), r(2, 0, 1, "文件归档", 3, 0.3, 30), r(3, 0, 2, "分中心小结盖章", 3, 0.3, 30)] },
+      { id: 13, name: "快速启动（伦理前置）", user: "王芳", upd: "2026-04-16 16:27:30", rows: [r(1, 0, 0, "伦理前置审查", 0, 0.3, 30), r(2, 0, 1, "立项与合同并行", 1, 0.3, 30), r(3, 0, 2, "启动会", 1, 0.4, 7)] }
+    ]
+  };
+  var LIST = DATA[TYPE === "site" ? "site" : "project"];
+  var tOf = function (id) { return LIST.filter(function (t) { return t.id === +id; })[0]; };
+
+  function nameDlg(t, after) {
+    K.dialog({ title: t ? "编辑模版" : "新增模版", desc: t ? esc(t.name) : "新建一套" + NAME + "模版，创建后进入模版添加里程碑", icon: "layers", okText: "提交",
+      body: F.group([{ field_name: "name", field_label: "模版名称", field_type: "text", field_required: 1, value: t ? t.name : "", placeholder: "请输入" }], { cols: 1, prefix: "tn" }),
+      onOk: function () {
+        var v = document.getElementById("tn_name").value.trim();
+        if (t) { t.name = v; t.upd = "2026-11-27 10:24:36"; t.user = "李娜"; }
+        else { t = { id: Math.max.apply(null, LIST.map(function (x) { return x.id; })) + 1, name: v, user: "李娜", upd: "2026-11-27 10:24:36", rows: [] }; LIST.unshift(t); }
+        window.toast({ type: "success", title: "保存成功", desc: v }); after(t);
+      } });
+  }
+  function viewList(hl) {
+    host.innerHTML = K.header({ title: NAME, desc: NAME + "模版用于立项配置中的「选择模版」，可一次导入一组带层级、阶段与权重的里程碑。" }) + "<div data-lst></div>";
+    K.list(host.querySelector("[data-lst]"), {
+      title: NAME, key: "id", rows: LIST, search: false, colsBtn: false,
+      tools: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>",
+      cols: [
+        { label: "模版名称", w: 300, render: function (t) { return '<b style="font-weight:500">' + esc(t.name) + '</b><span class="cm-cnt">' + I("target", 12) + t.rows.length + " 个里程碑</span>"; } },
+        { label: "阶段覆盖", render: function (t) { var st = {}; t.rows.forEach(function (x) { st[x.stage] = 1; }); return '<span class="cm-stages">' + Object.keys(st).map(function (k) { return "<span>" + PL.STAGE[k] + "</span>"; }).join("") + "</span>"; } },
+        { label: "更新人", render: function (t) { return K.avatar(t.user); } },
+        { label: "更新时间", render: function (t) { return '<span class="num">' + t.upd + "</span>"; } }
+      ],
+      actions: function (t) { return [
+        { key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { go(t.id); } },
+        { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { nameDlg(t, function () { viewList(t.id); }); } },
+        { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？<br><span class=\"subtle\">" + esc(t.name) + " · 已导入到项目中的里程碑不受影响</span>", onOk: function () { LIST.splice(LIST.indexOf(t), 1); viewList(); window.toast({ type: "success", title: "删除成功", desc: t.name }); } }); } }
+      ]; },
+      onRow: function (t) { go(t.id); }
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    host.onclick = function (e) { if (e.target.closest("[data-new]")) nameDlg(null, function (t) { go(t.id); }); };
+    K.R(host);
+  }
+  function viewDetail(t) {
+    host.innerHTML = K.header({ title: t.name, back: "#", backText: NAME, desc: NAME + "模版 · 更新人 " + esc(t.user) + " · " + t.upd }) + '<div data-ms style="margin-top:var(--section-gap)"></div>';
+    PL.ms(host.querySelector("[data-ms]"), { mode: "template", title: "模版里程碑", desc: "模版只定义名称、层级、阶段、权重与预计时长；计划日期在立项配置中填写", rows: t.rows, prefix: "tm", onChange: function () { t.upd = "2026-11-27 10:24:36"; t.user = "李娜"; } });
+    host.onclick = function (e) { var a = e.target.closest('a[href="#"]'); if (a) { e.preventDefault(); go(null); } };
+    K.R(host);
+  }
+  function show(id) { host.onclick = null; var t = id && tOf(id); if (t) viewDetail(t); else viewList(); var sc = document.querySelector(".main-scroll"); if (sc) sc.scrollTop = 0; return t ? id : null; }
+  function go(id) { var v = show(id); try { history.replaceState(null, "", location.pathname + location.search + (v ? "#tpl-" + v : "")); } catch (e) { /* file:// */ } }
+  function fromHash() { var m = location.hash.match(/^#tpl-(\d+)$/); show(m ? +m[1] : null); }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

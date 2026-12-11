@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 设备校准</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* EquipmentAlignPage：?scope=project 项目 › 物资设备管理 › 设备校准（全部中心）· ?scope=center 中心 › 资源 › 设备校准（当前中心，新增时不选中心）*/
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_eq_align", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["资源"], ["设备校准"]] }
+  : { ctx: "project", top: "project", active: "eq_align", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["物资设备管理"], ["设备校准"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .cb-own{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;white-space:nowrap;background:var(--info-bg);color:var(--info-text)}
+  .cb-own.site{background:var(--muted);color:var(--gray-700)}
+  .cb-own svg{width:13px;height:13px}
+  .cb-due{display:inline-flex;flex-direction:column;line-height:1.35}
+  .cb-due small{font-size:12px;color:var(--muted-foreground)}
+  .cb-due.warn small{color:var(--warning-text)}
+  .cb-due.bad small{color:var(--danger-text)}
+  .cb-dev{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);margin-bottom:14px}
+  .cb-dev .ic-box{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-text)}
+  .cb-dev b{display:block;font-weight:500}.cb-dev small{font-size:12px;color:var(--muted-foreground)}
+  .cb-cycle{display:flex;gap:8px}.cb-cycle .input{flex:1}.cb-cycle .select{width:110px}
+  .cb-hs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .cb-hs div{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .cb-hs small{display:block;font-size:12px;color:var(--muted-foreground)}
+  .cb-hs b{display:block;margin-top:2px;font:600 18px/26px var(--font-num)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以列出 30 天内到期需要校准的设备、识别校准证书中的日期和结果并帮你填入校准记录，或检查不合格设备是否仍在使用。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="calendar-clock" data-s="15"></i>列出 30 天内需要校准的设备</button>
+    <button><i data-i="scan-text" data-s="15"></i>从校准证书识别校准结果</button>
+  </div>
+</template>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc, SCOPE = window.SCOPE;
+  var host = document.getElementById("view"), TODAY = "2026-11-27", ME = "李娜";
+  var ST = { 1: ["success", "合格"], 2: ["danger", "不合格"], 3: ["warning", "即将到期"], 4: ["danger", "已过期", "outline"], 0: ["", "无校准记录", "dashed"] };
+  var UNIT = { m: "月", q: "季度", y: "年" };
+  var ymd = function (d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  var addCycle = function (s, c) { var d = new Date(s + "T00:00:00"); d.setMonth(d.getMonth() + c.n * (c.u === "y" ? 12 : c.u === "q" ? 3 : 1)); return ymd(d); };
+  var days = function (a, b) { return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5); };
+  /* own: 1 项目设备 2 中心自有；h: 校准历史 [日期, 方式, 结果 1合格/2不合格, 证书编号, 操作人, 备注] */
+  var DEV = [
+    { id: 1, name: "低温离心机", spec: "Eppendorf 5427R", sn: "5427R-24-0315", own: 1, si: 0, cy: { n: 1, u: "y" }, h: [["2025-12-10", "外部第三方校准", 1, "JZ-2025-11873", "李娜", "首次校准"]] },
+    { id: 2, name: "医用冷藏箱（2-8℃）", spec: "海尔 HYC-310", sn: "HYC310-A0927", own: 1, si: 0, cy: { n: 6, u: "m" }, h: [["2026-06-08", "外部第三方校准", 1, "JZ-2026-04412", "李娜", ""]] },
+    { id: 3, name: "温度记录仪", spec: "Elitech RC-5+", sn: "RC5-2408-1182", own: 1, si: 1, cy: { n: 1, u: "y" }, h: [["2025-11-20", "外部第三方校准", 1, "JZ-2025-10655", "王芳", ""]] },
+    { id: 4, name: "十二导联心电图机", spec: "光电 ECG-2350", sn: "ECG-2350-24-0817", own: 1, si: 3, cy: { n: 1, u: "y" }, h: [["2026-03-02", "外部第三方校准", 1, "JZ-2026-01290", "李娜", ""], ["2025-03-05", "外部第三方校准", 1, "JZ-2025-00871", "李娜", ""]] },
+    { id: 5, name: "电子血压计", spec: "欧姆龙 HBP-1320", sn: "HBP1320-7741", own: 2, si: 0, cy: { n: 1, u: "q" }, h: [["2026-09-15", "内部校准", 2, "", "周婷", "示值偏差 > 4 mmHg，已送修"]] },
+    { id: 6, name: "电子天平", spec: "梅特勒 ME204E", sn: "ME204E-B3312", own: 2, si: 1, cy: { n: 1, u: "y" }, h: [["2026-01-18", "外部第三方校准", 1, "JZ-2026-00233", "陈晓", ""]] },
+    { id: 7, name: "-80℃ 超低温冰箱", spec: "Thermo TSX600", sn: "TSX600-1907", own: 2, si: 2, cy: { n: 6, u: "m" }, h: [["2026-05-30", "外部第三方校准", 1, "JZ-2026-03981", "刘佳", ""]] },
+    { id: 8, name: "温度记录仪", spec: "Elitech RC-5+", sn: "RC5-2408-1190", own: 1, si: 2, cy: { n: 1, u: "y" }, h: [] },
+    { id: 9, name: "低温离心机", spec: "Eppendorf 5427R", sn: "5427R-24-0322", own: 1, si: 4, cy: { n: 1, u: "y" }, h: [["2026-02-11", "外部第三方校准", 1, "JZ-2026-00718", "王芳", ""]] },
+    { id: 10, name: "移液器", spec: "Eppendorf Research plus 100μl", sn: "RP100-K2291", own: 2, si: 0, cy: { n: 6, u: "m" }, h: [["2026-06-20", "内部校准", 1, "", "周婷", ""]] },
+    { id: 11, name: "医用冷藏箱（2-8℃）", spec: "海尔 HYC-310", sn: "HYC310-A0951", own: 1, si: 5, cy: { n: 6, u: "m" }, h: [["2026-05-02", "外部第三方校准", 1, "JZ-2026-03307", "王芳", ""]] }
+  ];
+  function calc(d) {
+    var last = d.h[0];
+    if (!last) { d.last = ""; d.next = ""; d.st = 0; return; }
+    d.last = last[0]; d.next = addCycle(last[0], d.cy);
+    var left = days(TODAY, d.next); d.left = left;
+    d.st = left < 0 ? 4 : last[2] === 2 ? 2 : left <= 30 ? 3 : 1;
+  }
+  var siteName = function (d) { var s = C.SITES[d.si]; return s.no + " " + s.name; };
+  var flt = { st: "" };
+
+  function addRecord(d) {
+    var api = K.dialog({ title: "添加校准记录", desc: "设备：" + esc(d.name) + "（" + esc(d.sn) + "）", icon: "gauge", okText: "保存",
+      body: F.group([
+        { field_name: "dt", field_label: "校准日期", field_type: "date", field_required: 1, value: TODAY },
+        { field_name: "way", field_label: "校准方式", field_type: "radio", field_required: 1, value: "外部第三方校准", field_options: ["外部第三方校准", "内部校准"] },
+        { field_name: "res", field_label: "校准结果", field_type: "radio", field_required: 1, field_options: [{ label: "合格", value: "1" }, { label: "不合格", value: "2" }] },
+        { field_name: "no", field_label: "校准证书编号", field_type: "text", placeholder: "如 JZ-2026-12001" },
+        { field_name: "cert", field_label: "校准证书", field_type: "file", accept: ".pdf / .jpg / .png，上传后 AI 自动识别日期与结果" },
+        { field_name: "rm", field_label: "备注", field_type: "textarea", rows: 2 }
+      ], { cols: 2, prefix: "cr" }) + '<p class="hint" data-nx style="margin-top:10px"></p>',
+      onOk: function () {
+        var dt = document.getElementById("cr_dt").value, res = +document.querySelector('input[name="cr_res"]:checked').value;
+        d.h.unshift([dt, document.querySelector('input[name="cr_way"]:checked').value, res, document.getElementById("cr_no").value.trim(), ME, document.getElementById("cr_rm").value.trim()]);
+        calc(d); render();
+        window.toast({ type: res === 1 ? "success" : "warning", title: "校准记录已保存", desc: d.name + " · " + (res === 1 ? "合格，下次校准 " + d.next : "不合格，请隔离设备并安排维修") });
+      } });
+    function nx() { var v = document.getElementById("cr_dt").value; api.el.querySelector("[data-nx]").innerHTML = v ? I("calendar-clock", 13) + " 按校准周期（" + d.cy.n + " " + UNIT[d.cy.u] + "/次），下次校准日期为 <b class=\"num\">" + addCycle(v, d.cy) + "</b>" : ""; K.R(api.el.querySelector("[data-nx]")); }
+    api.el.addEventListener("change", nx); nx();
+    api.el.addEventListener("click", function (e) {
+      if (e.target.closest(".dropzone")) { var z = e.target.closest(".dropzone"); z.outerHTML = '<div class="file-row"><span class="file-ic pdf">PDF</span><div class="fr-main"><span class="fr-name">校准证书_' + esc(d.sn) + '.pdf</span><span class="fr-meta num">412 KB · AI 已识别</span></div></div>';
+        document.getElementById("cr_no").value = "JZ-2026-12017"; var ok = document.querySelector('input[name="cr_res"][value="1"]'); ok.checked = true; ok.closest(".choice-row").classList.remove("invalid");
+        window.toast({ type: "info", title: "已从证书识别", desc: "证书编号 JZ-2026-12017 · 结果：合格" }); }
+    });
+  }
+  function devDialog(d) {
+    var site = SCOPE === "center";
+    K.dialog({ title: d ? "编辑校准设备" : "新增校准设备", desc: d ? esc(d.name) + "（" + esc(d.sn) + "）" : "录入新的校准设备，新增设备的归属默认为「中心自有」", icon: d ? "pencil" : "plus",
+      body: '<div class="alert" style="margin-bottom:14px">' + I("info", 15) + "<span>设备归属：<b>中心自有</b>。项目设备由库存管理入库后自动出现在此列表。</span></div>" +
+        F.group((site ? [] : [{ field_name: "si", field_label: "所属中心", field_type: "select", field_required: 1, value: d ? C.SITES[d.si].no : "", field_options: C.SITES.map(function (s) { return { label: s.no + " " + s.name, value: s.no }; }), full: true }]).concat([
+          { field_name: "name", field_label: "设备名称", field_type: "text", field_required: 1, value: d ? d.name : "" },
+          { field_name: "spec", field_label: "规格型号（无填写NA）", field_type: "text", field_required: 1, value: d ? d.spec : "" },
+          { field_name: "sn", field_label: "序列号", field_type: "text", field_required: 1, value: d ? d.sn : "" }
+        ]), { cols: 2, prefix: "dv" }) +
+        '<div class="field" style="margin-top:var(--form-gap-y)"><label class="label" for="dv_cn">校准周期<span class="req" aria-hidden="true">*</span></label><div class="cb-cycle"><div class="input"><input id="dv_cn" class="num" inputmode="numeric" value="' + (d ? d.cy.n : 1) + '"></div><div class="select" id="dv_cu" data-select data-opts="' + esc(JSON.stringify([{ label: "月", value: "m" }, { label: "季度", value: "q" }, { label: "年", value: "y" }])) + '"><span class="val">' + UNIT[d ? d.cy.u : "y"] + "</span>" + I("chevron-down", 15, "chev") + '</div></div><span class="hint">每 N 个周期校准一次，N ≥ 1</span></div>',
+      onOk: function () {
+        var n = +document.getElementById("dv_cn").value; if (!(n >= 1)) { window.toast({ type: "danger", title: "校准周期需为 ≥ 1 的整数" }); return true; }
+        var uLbl = document.querySelector("#dv_cu .val").textContent, u = { "月": "m", "季度": "q", "年": "y" }[uLbl];
+        var sn = document.getElementById("dv_sn").value.trim();
+        if (DEV.some(function (x) { return x.sn === sn && x !== d; })) { window.toast({ type: "danger", title: "序列号已存在", desc: sn }); return true; }
+        var si = site ? C.siteIndex() : C.SITES.findIndex(function (s) { return document.querySelector("#dv_si .val").textContent.indexOf(s.name) > -1; });
+        var o = d || { id: DEV.length + 20, own: 2, h: [] };
+        o.name = document.getElementById("dv_name").value.trim(); o.spec = document.getElementById("dv_spec").value.trim(); o.sn = sn; o.si = si; o.cy = { n: n, u: u };
+        if (!d) DEV.unshift(o); calc(o); render();
+        window.toast({ type: "success", title: d ? "保存成功" : "新增成功", desc: o.name + " · 中心自有" });
+      } });
+  }
+  function history(d) {
+    var ok = d.h.filter(function (x) { return x[2] === 1; }).length;
+    K.dialog({ size: "lg", title: "校准历史", desc: esc(d.name) + "（" + esc(d.sn) + "）", icon: "history", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: '<div class="cb-hs"><div><small>校准次数</small><b>' + d.h.length + "</b></div><div><small>合格次数</small><b>" + ok + "</b></div><div><small>校准周期</small><b>" + d.cy.n + " " + UNIT[d.cy.u] + "/次</b></div></div>" +
+        (d.h.length ? '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>校准日期</th><th>校准方式</th><th>校准结果</th><th>证书编号</th><th>下次校准日期</th><th>操作人</th><th>备注</th></tr></thead><tbody>' +
+          d.h.map(function (x) { return '<tr><td class="num">' + x[0] + "</td><td>" + x[1] + "</td><td>" + K.status(ST, x[2]) + '</td><td class="num">' + (x[3] ? '<a href="#" onclick="return false">' + x[3] + "</a>" : '<span class="subtle">-</span>') + '</td><td class="num">' + addCycle(x[0], d.cy) + "</td><td>" + K.avatar(x[4]) + '</td><td class="wrap subtle" style="max-width:200px">' + (esc(x[5]) || "-") + "</td></tr>"; }).join("") + "</tbody></table></div>"
+          : '<div class="empty" style="padding:28px 0"><span class="e-art">' + I("gauge", 22) + "</span><h4>暂无校准记录</h4><p>添加校准记录后会显示在这里。</p></div>") });
+  }
+
+  function render() {
+    DEV.forEach(calc);
+    var site = SCOPE === "center", si = C.siteIndex(), s = C.site();
+    var all = DEV.filter(function (d) { return !site || d.si === si; });
+    var rows = all.filter(function (d) { return flt.st === "" || String(d.st) === flt.st; });
+    var cnt = function (k) { return all.filter(function (d) { return d.st === k; }).length; };
+    host.innerHTML = K.header({ title: "设备校准", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>", desc: site ? '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) + " · 本中心在用设备的校准状态" : "所有中心在用设备的校准状态；到期前 30 天标记为「即将到期」" }) + '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    var api = K.list(host.querySelector("[data-lst]"), {
+      title: "校准设备", key: "id", rows: rows, searchPh: "搜索设备名称、序列号", searchKeys: ["name", "spec", "sn"],
+      notice: [(cnt(2) + cnt(4)) && { tone: "danger", icon: "circle-x", text: "不合格 / 已过期 <b>" + (cnt(2) + cnt(4)) + "</b> 台，不可出库使用" }, cnt(3) && { tone: "warning", icon: "calendar-clock", text: "30 天内到期 <b>" + cnt(3) + "</b> 台" }],
+      filters: (site ? [] : [{ name: "si", label: "中心", w: 200, options: C.SITES.map(function (x, i) { return { label: x.no + " " + x.name, value: i }; }) }]).concat([{ name: "own", label: "设备归属", w: 130, options: [{ label: "项目设备", value: 1 }, { label: "中心自有", value: 2 }] }, { name: "st", label: "校准状态", w: 130, options: [1, 3, 2, 4, 0].map(function (k) { return { label: ST[k][1], value: String(k) }; }) }]),
+      tools: '<button type="button" class="btn" data-export>' + I("download", 15) + '导出</button>',
+      cols: [
+        { label: "设备名称", render: function (d) { return '<div class="cell-2l"><b>' + esc(d.name) + "</b><small>" + esc(d.spec) + "</small></div>"; } },
+        { label: "序列号", render: function (d) { return '<span class="num">' + esc(d.sn) + "</span>"; } },
+        { label: "设备归属", render: function (d) { return d.own === 1 ? '<span class="cb-own">' + I("folder-kanban", 13) + "项目设备</span>" : '<span class="cb-own site">' + I("hospital", 13) + "中心自有</span>"; } }
+      ].concat(site ? [] : [{ label: "所在中心", render: function (d) { return '<span class="badge sq info num">' + C.SITES[d.si].no + "</span> " + esc(C.SITES[d.si].name); } }]).concat([
+        { label: "最近校准时间", render: function (d) { return d.last ? '<span class="num">' + d.last + "</span>" : '<span class="subtle">-</span>'; } },
+        { label: "下次校准日期", render: function (d) { if (!d.next) return '<span class="subtle">-</span>'; return '<span class="cb-due ' + (d.left < 0 ? "bad" : d.left <= 30 ? "warn" : "") + '"><span class="num">' + d.next + "</span><small>" + (d.left < 0 ? "已过期 " + -d.left + " 天" : "剩余 " + d.left + " 天") + "</small></span>"; } },
+        { label: "状态", render: function (d) { return K.status(ST, d.st); } }
+      ]),
+      actions: function (d) { return [
+        { key: "add", label: "添加校准记录", icon: "plus", inline: true, iconOnly: true, run: function () { addRecord(d); } },
+        { key: "hist", label: "校准历史", icon: "history", inline: true, iconOnly: true, run: function () { history(d); } },
+        { key: "edit", label: "编辑校准设备", icon: "pencil", hidden: d.own !== 2, run: function () { devDialog(d); } },
+        { key: "del", label: "删除", icon: "trash-2", danger: true, hidden: d.own !== 2, run: function () { K.confirm({ title: "删除校准设备", danger: true, desc: "确认删除该中心自有设备校准记录吗？此操作无法撤销。<br><span class=\"subtle\">" + esc(d.name) + "（" + esc(d.sn) + "）</span>", onOk: function () { DEV.splice(DEV.indexOf(d), 1); api.remove(d.id); window.toast({ type: "success", title: "删除成功" }); } }); } }
+      ]; },
+      emptyIcon: "gauge", emptyTitle: flt.st !== "" ? "没有该状态的设备" : "暂无校准设备", emptyDesc: flt.st !== "" ? "切换校准状态筛选后重试。" : "项目设备入库后自动出现；中心自有设备点击「新增」录入。"
+    });
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) {
+    if (e.target.closest("[data-new]")) devDialog(null);
+    else if (e.target.closest("[data-export]")) { var b = e.target.closest("[data-export]"); K.busy(b, 700).then(function () { window.toast({ type: "success", title: "导出成功", desc: "设备校准清单_" + TODAY + ".xlsx" }); }); }
+  });
+  host.addEventListener("change", function (e) { if (e.target.closest("[data-stf]") && e.detail) { flt.st = e.detail.value; render(); } });
+  document.addEventListener("site:change", function () { if (SCOPE === "center") render(); });
+  render();
+});
+</script>
+</body>
+</html>

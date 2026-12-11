@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 设备物资申请</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?scope=project（默认）项目 › 物资设备管理 › 设备物资申请：中心申请 / 项目申请 两个 Tab
+   ?scope=center 中心 › 资源 › 设备物资申请：只有中心申请，中心固定为当前中心（中心名称 / PI 只读）
+   视图：#list · #form-center-<type>[-id] · #form-project-<type>[-id] */
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_eq_apply", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["资源"], ["设备物资申请"]] }
+  : { ctx: "project", top: "project", active: "eq_apply", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["物资设备管理"], ["设备物资申请"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .ea-tabs{display:flex;align-items:center;gap:12px;margin-top:var(--section-gap)}
+  .ea-type{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;white-space:nowrap;background:var(--muted);color:var(--gray-700)}
+  .ea-type i,.ea-type svg{width:13px;height:13px}
+  .ea-type.t1{background:var(--info-bg);color:var(--info-text)}
+  .ea-type.t2{background:var(--success-bg);color:var(--success-text)}
+  .ea-type.t3{background:var(--warning-bg);color:var(--warning-text)}
+  .ea-type.t4{background:var(--ai-bg);color:var(--ai-text)}
+  .ea-yn{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:20px;padding:0 6px;border-radius:5px;font-size:12px;background:var(--muted);color:var(--gray-600)}
+  .ea-yn.y{background:var(--primary-soft);color:var(--primary-text)}
+  .ea-form{display:flex;flex-direction:column;gap:var(--section-gap);margin-top:var(--section-gap)}
+  .ea-items td.cell-edit{min-width:90px}
+  .ea-items .tot{font:600 13px var(--font-num);text-align:right;padding-right:12px}
+  .ea-items tfoot td{height:40px;background:var(--sub-surface);font-weight:500}
+  .ea-foot{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md)}
+  .ea-foot .sp{flex:1}
+  .ea-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .ea-sum div{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .ea-sum small{display:block;font-size:12px;color:var(--muted-foreground)}
+  .ea-sum b{display:block;margin-top:2px;font:600 18px/26px var(--font-num)}
+  .ea-sn{display:flex;flex-direction:column;gap:4px;padding:4px 0}
+  .ea-sn .input{height:26px}
+  .ea-hint{font-size:12px;color:var(--muted-foreground);margin-top:8px}
+  .ea-hint b{color:var(--foreground);font-family:var(--font-num)}
+  .ea-ai{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border-radius:var(--radius);border:1px solid var(--ai-bd);background:var(--ai-bg);margin-bottom:14px}
+  .ea-ai .q{grid-column:1/-1;font-size:12px;color:var(--gray-700);line-height:1.6;padding:8px 10px;border-radius:6px;background:var(--card)}
+  .ea-ai small{display:block;font-size:12px;color:var(--muted-foreground);margin-bottom:4px}
+  .ea-mail td .badge{white-space:nowrap}
+  .ea-split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--section-gap);align-items:start}
+  .ea-side .card-bd{display:flex;flex-direction:column;gap:12px}
+  .ea-side .kv{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+  .ea-side .kv span:first-child{color:var(--muted-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以汇总各中心的设备物资申请进度，读取申办方邮件回复并给出通过 / 拒绝判定，或检查待入库、待接收的申请。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="mail" data-s="15"></i>汇总申办方尚未回复的申请邮件</button>
+    <button><i data-i="package" data-s="15"></i>列出已采购但尚未入库的申请</button>
+  </div>
+</template>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, A = window.APPR, C = window.CTMS, I = C.I, esc = C.esc, SCOPE = window.SCOPE;
+  var host = document.getElementById("view"), ME = "李娜";
+  var TYPE = { 1: ["设备申请", "monitor-cog", "t1"], 2: ["物资申请", "package", "t2"], 3: ["低值易耗品申请", "test-tubes", "t3"], 4: ["重复使用物资申请", "recycle", "t4"] };
+  var typeTag = function (t) { return '<span class="ea-type ' + TYPE[t][2] + '">' + I(TYPE[t][1], 13) + TYPE[t][0] + "</span>"; };
+  /* 项目申请状态 */
+  var PS = { 1: ["", "草稿"], 2: ["warning", "申请中"], 3: ["success", "已通过"], 4: ["danger", "已驳回"], 5: ["warning", "申办方审批中", "outline"], 6: ["danger", "申办方驳回", "outline"], 7: ["info", "采购中"], 8: ["ai", "部分入库"], 9: ["brand", "已入库"], 10: ["", "已撤销", "outline"], 11: ["warning", "作废审批中", "outline"], 12: ["", "已作废", "dashed"] };
+  /* 中心申请状态 */
+  var CS = { 1: ["", "草稿"], 2: ["warning", "申请中"], 3: ["success", "已通过"], 4: ["danger", "已驳回"], 5: ["ai", "部分接收"], 6: ["brand", "已接收"], 7: ["warning", "申办方审批中", "outline"], 8: ["info", "采购中"], 9: ["info", "出库寄送", "outline"], 10: ["danger", "申办方驳回", "outline"], 11: ["info", "采购寄送中", "outline"], 12: ["", "已撤销", "outline"], 13: ["info", "寄送中", "outline"], 14: ["warning", "作废审批中", "outline"], 15: ["", "已作废", "dashed"] };
+  var UNITS = ["台", "个", "套", "箱", "包", "支", "盒", "瓶", "袋", "份", "本"];
+  var PRESET_EQ = [["低温离心机", "Eppendorf 5427R", "台", 38600], ["医用冷藏箱（2-8℃）", "海尔 HYC-310", "台", 9800], ["十二导联心电图机", "光电 ECG-2350", "台", 26500], ["温度记录仪", "Elitech RC-5+", "个", 168], ["电子血压计", "欧姆龙 HBP-1320", "台", 3200]];
+  var PRESET_MT = [["研究方案", "版本: V3.1 / 版本日期: 2025-12-17", "份"], ["知情同意书", "版本: V2.0 / 版本日期: 2025-10-08", "份"], ["CRF 填写指南", "版本: V1.2 / 版本日期: 2025-09-30", "本"], ["受试者日记卡", "版本: V1.0 / 版本日期: 2025-08-12", "本"]];
+  var PRESET_LV = [["EDTA 采血管", "BD 2ml 紫帽", "盒", 86], ["冷链运输箱", "12L EPS 保温箱", "个", 120], ["干冰", "食品级 颗粒 10kg", "箱", 260], ["标本袋", "生物安全 95kPa", "包", 45]];
+  var WF = {
+    center: [{ id: 51, name: "中心设备物资申请审批", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0], [2, "物资管理员"]] }],
+    project: [{ id: 61, name: "项目采购申请审批", steps: [[0, "项目成员"], [1, "陈静（项目经理）", 0, 0], [1, "周凯（财务）", 0, 1], [2, "申办方项目负责人"]], sign: 1 }],
+    void: [{ id: 71, name: "作废申请审批", steps: [[0, "申请人"], [1, "陈静（项目经理）", 0, 0]] }]
+  };
+
+  /* ---------------- 数据 ---------------- */
+  var SI = function (i) { return C.SITES[i]; };
+  var CR = [
+    { id: 301, type: 1, si: 0, dip: 1, use: "中心启动前配置 PK 样本处理设备", st: 2, by: "李娜", ct: "2026-11-25 10:12", items: [["低温离心机", "Eppendorf 5427R", 1, "台", 1], ["温度记录仪", "Elitech RC-5+", 2, "个", 1]] },
+    { id: 302, type: 2, si: 1, dip: 0, use: "方案 V3.1 修订后补充纸质文件", st: 3, by: "李娜", ct: "2026-11-22 15:40", items: [["研究方案", "版本: V3.1 / 版本日期: 2025-12-17", 6, "份"], ["知情同意书", "版本: V2.0 / 版本日期: 2025-10-08", 40, "份"]] },
+    { id: 303, type: 3, si: 2, dip: 1, use: "PK 采血耗材首批配送", st: 8, by: "王芳", ct: "2026-11-18 09:20", items: [["EDTA 采血管", "BD 2ml 紫帽", 10, "盒", 0, 86], ["标本袋", "生物安全 95kPa", 6, "包", 0, 45]] },
+    { id: 304, type: 1, si: 3, dip: 1, use: "替换故障心电图机", st: 9, by: "李娜", ct: "2026-11-15 11:05", items: [["十二导联心电图机", "光电 ECG-2350", 1, "台", 1]], sent: 1 },
+    { id: 305, type: 2, si: 4, dip: 0, use: "受试者日记卡补充", st: 5, by: "王芳", ct: "2026-11-10 14:22", items: [["受试者日记卡", "版本: V1.0 / 版本日期: 2025-08-12", 30, "本"]], recv: 12 },
+    { id: 306, type: 4, si: 0, dip: 1, use: "冷链运输箱循环使用", st: 13, by: "李娜", ct: "2026-11-08 16:30", items: [["冷链运输箱", "12L EPS 保温箱", 4, "个", 0, 120]] },
+    { id: 307, type: 1, si: 5, dip: 0, use: "研究病房血压测量", st: 1, by: "李娜", ct: "2026-11-26 09:02", items: [["电子血压计", "欧姆龙 HBP-1320", 2, "台", 0]] },
+    { id: 308, type: 2, si: 2, dip: 0, use: "CRF 填写指南更新", st: 4, by: "李娜", ct: "2026-11-20 13:10", items: [["CRF 填写指南", "版本: V1.2 / 版本日期: 2025-09-30", 3, "本"]], rej: "数量与中心研究者人数不一致，请核对" },
+    { id: 309, type: 1, si: 1, dip: 1, use: "样本冷藏设备", st: 7, by: "王芳", ct: "2026-11-12 10:48", items: [["医用冷藏箱（2-8℃）", "海尔 HYC-310", 1, "台", 1]] },
+    { id: 310, type: 3, si: 0, dip: 1, use: "干冰补充（C2 周期 PK 寄送）", st: 14, by: "李娜", ct: "2026-11-06 08:40", items: [["干冰", "食品级 颗粒 10kg", 3, "箱", 0, 260]], vr: "中心已自行采购，无需配送" },
+    { id: 311, type: 2, si: 0, dip: 0, use: "知情同意书 V2.0 首批", st: 6, by: "王芳", ct: "2026-10-28 11:15", items: [["知情同意书", "版本: V2.0 / 版本日期: 2025-10-08", 30, "份"]], recv: 30 },
+    { id: 312, type: 1, si: 6, dip: 1, use: "中心启动设备", st: 2, by: "王芳", ct: "2026-11-26 17:35", items: [["温度记录仪", "Elitech RC-5+", 3, "个", 1]] }
+  ];
+  var PR = [
+    { id: 401, type: 1, st: 7, by: "李娜", ct: "2026-11-20 10:30", dip: 1, items: [["低温离心机", "Eppendorf 5427R", 2, "台", 38600, "NA"], ["温度记录仪", "Elitech RC-5+", 10, "个", 168, "NA"]] },
+    { id: 402, type: 2, st: 8, by: "王芳", ct: "2026-11-14 14:12", dip: 0, items: [["研究方案", "版本: V3.1 / 版本日期: 2025-12-17", 60, "份", 18, "NA"], ["知情同意书", "版本: V2.0 / 版本日期: 2025-10-08", 400, "份", 6, "NA"]], got: [40, 400] },
+    { id: 403, type: 1, st: 1, by: "李娜", ct: "2026-11-26 16:48", dip: 1, items: [["十二导联心电图机", "光电 ECG-2350", 2, "台", 26500, "备用机"]] },
+    { id: 404, type: 1, st: 2, by: "李娜", ct: "2026-11-24 09:15", dip: 1, items: [["医用冷藏箱（2-8℃）", "海尔 HYC-310", 4, "台", 9800, "NA"]] },
+    { id: 405, type: 2, st: 5, by: "王芳", ct: "2026-11-18 11:40", dip: 0, items: [["受试者日记卡", "版本: V1.0 / 版本日期: 2025-08-12", 200, "本", 12, "NA"]] },
+    { id: 406, type: 1, st: 9, by: "李娜", ct: "2026-10-30 15:20", dip: 1, items: [["电子血压计", "欧姆龙 HBP-1320", 8, "台", 3200, "NA"]], got: [8] },
+    { id: 407, type: 2, st: 1, by: "李娜", ct: "2026-11-27 08:55", dip: 0, items: [["CRF 填写指南", "版本: V1.2 / 版本日期: 2025-09-30", 20, "本", 25, "NA"]] },
+    { id: 408, type: 1, st: 6, by: "王芳", ct: "2026-11-05 13:30", dip: 1, items: [["低温离心机", "Eppendorf 5427R", 1, "台", 41200, "进口型号"]], rej: "预算超出本季度设备额度" },
+    { id: 409, type: 2, st: 11, by: "李娜", ct: "2026-11-02 10:05", dip: 0, items: [["知情同意书", "版本: V1.0 / 版本日期: 2025-06-20", 100, "份", 6, "已失效版本"]], vr: "版本已失效" }
+  ];
+  var sum = function (r) { return r.items.reduce(function (s, x) { return s + x[2] * (x[4] || 0); }, 0); };
+  var qty = function (r) { return r.items.reduce(function (s, x) { return s + x[2]; }, 0); };
+  var code = function (r) { return (r.items === undefined ? "" : (r.si == null ? "PA-" : "CA-")) + r.id; };
+  var siteOf = function (r) { return SI(r.si); };
+
+  var state = { tab: SCOPE === "center" ? "center" : "center", sub: "all" };
+
+  /* ---------------- 通用小件 ---------------- */
+  function itemsTable(r, kind) {
+    var eq = r.type === 1, priced = kind === "project" || r.type >= 3;
+    var head = ["名称", eq ? "规格/型号" : "物资信息", "数量", "单位"].concat(eq && kind === "center" ? ["是否校准"] : []).concat(priced ? ["单价", "总计"] : []);
+    return '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr>' + head.map(function (h, i) { return "<th" + (i >= 2 && h !== "单位" && h !== "是否校准" ? ' class="r"' : "") + ">" + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      r.items.map(function (x) {
+        var price = kind === "project" ? x[4] : x[5];
+        return "<tr><td>" + esc(x[0]) + '</td><td class="subtle">' + esc(x[1]) + '</td><td class="r num">' + x[2] + "</td><td>" + x[3] + "</td>" + (eq && kind === "center" ? '<td><span class="ea-yn' + (x[4] ? " y" : "") + '">' + (x[4] ? "是" : "否") + "</span></td>" : "") +
+          (priced ? '<td class="r num">' + K.money(price) + '</td><td class="r num">' + K.money(price * x[2]) + "</td>" : "") + "</tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+  function summaryDl(r, kind) {
+    var s = kind === "center" ? siteOf(r) : null;
+    return K.dl(kind === "center" ? [
+      { field_label: "申请单号", value: code(r) }, { field_label: "申请类型", value: TYPE[r.type][0] }, { field_label: "中心", value: s.no + " " + s.name },
+      { field_label: "申请人", value: r.by }, { field_label: "申请用途", value: r.use }, { field_label: "库存管理是否为 DIP", value: r.dip ? "是" : "否" }
+    ] : [
+      { field_label: "申请单号", value: code(r) }, { field_label: "申请类型", value: TYPE[r.type][0] }, { field_label: "创建人", value: r.by },
+      { field_label: "数量", value: String(qty(r)) }, { field_label: "总计", field_type: "money", value: sum(r).toLocaleString("en-US", { minimumFractionDigits: 2 }) }, { field_label: "是否由 DIP 垫付", value: r.dip ? "是" : "否" }
+    ], 3);
+  }
+  function logs(r, kind) {
+    var L = [{ t: r.by + " 发起「" + (kind === "center" ? "中心设备物资申请审批" : "项目采购申请审批") + "」", d: r.ct, tone: "info", icon: "send" }];
+    if (r.st === 1) return [];
+    if (r.st === 2) { L.push({ t: "等待 陈静（项目经理）审批", d: "审批中", tone: "warning", icon: "clock-3" }); return L; }
+    if (r.st === 4) { L.push({ t: "陈静（项目经理）拒绝", d: r.ct.slice(0, 10) + " 18:20:00", tone: "danger", icon: "x", q: r.rej }); return L; }
+    if (r.st === 10 || r.st === 12 && kind === "center") { L.push({ t: r.by + " 撤销审批", d: r.ct.slice(0, 10) + " 17:00:00", icon: "undo-2" }); return L; }
+    L.push({ t: "陈静（项目经理）通过", d: r.ct.slice(0, 10) + " 18:02:00", tone: "success", icon: "check", q: "同意" });
+    if (kind === "project") L.push({ t: "周凯（财务）通过 · 已电子签名", d: r.ct.slice(0, 10) + " 19:40:00", tone: "success", icon: "signature", q: "预算内，同意采购" });
+    if (r.vr) L.push({ t: r.by + " 发起作废申请", d: "2026-11-26 10:00:00", tone: "warning", icon: "ban", q: r.vr });
+    return L;
+  }
+
+  /* ---------------- 弹窗 ---------------- */
+  function mailList(r, kind) {
+    var M = [
+      { s: "【XG102-301】" + TYPE[r.type][0] + " " + code(r) + " 审批请求", to: "sponsor.pm@xg-pharma.com", st: 2, ai: 1, hu: 0, t: r.ct.slice(0, 10) + " 18:30", rt: "2026-11-26 09:12" },
+      { s: "【XG102-301】" + TYPE[r.type][0] + " " + code(r) + " 补充说明", to: "sponsor.pm@xg-pharma.com", st: 3, ai: 0, hu: 0, t: "2026-11-26 14:05", rt: "" }
+    ];
+    var SS = { 0: ["", "待发送"], 1: ["info", "发送中"], 2: ["success", "发送成功"], 3: ["danger", "发送失败"] }, AI = { 0: ["", "待分析"], 1: ["success", "通过"], 2: ["danger", "拒绝"] }, HU = { 0: ["", "未人工判定"], 1: ["success", "通过"], 2: ["danger", "拒绝"] };
+    var api = K.dialog({ size: "lg", title: "邮件列表", desc: code(r) + " · " + TYPE[r.type][0], icon: "mails", footer: '<button type="button" class="btn" data-x>关闭</button>',
+      headTools: '<button type="button" class="btn primary sm" data-send style="margin-right:6px">' + I("send", 13) + "发送邮件</button>",
+      body: '<div class="tbl-wrap ea-mail" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>邮件主题</th><th>收件人</th><th>发送状态</th><th>AI 判定</th><th>人工判定</th><th>发送时间</th><th>回复时间</th><th class="r">操作</th></tr></thead><tbody>' +
+        M.map(function (m, i) { return '<tr><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis" title="' + esc(m.s) + '">' + esc(m.s) + '</td><td class="subtle">' + m.to + "</td><td>" + K.status(SS, m.st) + "</td><td>" + (m.rt ? '<span class="badge ai sq">' + I("sparkles", 11) + AI[m.ai][1] + "</span>" : '<span class="subtle">-</span>') + "</td><td>" + K.status(HU, m.hu) + '</td><td class="num">' + m.t + '</td><td class="num">' + (m.rt || '<span class="subtle">-</span>') + '</td><td class="r"><div class="acts">' +
+          (m.st === 3 ? '<button type="button" class="btn ghost icon sm" title="重新发送" data-resend>' + I("rotate-cw", 13) + "</button>" : "") + '<button type="button" class="btn ghost icon sm" title="查看回复详情" data-reply="' + i + '"' + (m.rt ? "" : " disabled") + ">" + I("message-square-text", 13) + '</button><button type="button" class="btn ghost icon sm" title="手动获取回复" data-fetch>' + I("refresh-cw", 13) + '</button><button type="button" class="btn ghost icon sm" title="查看人工修改记录" data-hlog>' + I("history", 13) + "</button></div></td></tr>"; }).join("") + "</tbody></table></div>" });
+    api.el.addEventListener("click", function (e) {
+      if (e.target.closest("[data-send]")) sendMail(r, kind);
+      else if (e.target.closest("[data-fetch]")) { var b = e.target.closest("[data-fetch]"); K.busy(b, 700).then(function () { window.toast({ type: "info", title: "暂无新回复", desc: "已检查邮箱，申办方尚未回复该邮件" }); }); }
+      else if (e.target.closest("[data-resend]")) window.toast({ type: "success", title: "已重新发送" });
+      else if (e.target.closest("[data-hlog]")) window.toast({ type: "info", title: "暂无人工修改记录" });
+      else if (e.target.closest("[data-reply]")) K.dialog({ title: "回复详情", desc: "sponsor.pm@xg-pharma.com · 2026-11-26 09:12", icon: "message-square-text", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+        body: '<div class="ea-ai"><div><small>AI 判定</small><span class="badge success">' + I("sparkles", 11) + '通过</span></div><div><small>判定依据</small>回复中明确表示「同意采购」</div><div class="q">您好，已收到 ' + code(r) + " 的申请，经内部评估同意采购，请按流程推进。<br>—— XG Pharma 临床运营部</div></div>" });
+    });
+  }
+  function sendMail(r, kind) {
+    K.dialog({ size: "lg", title: "发送邮件", desc: code(r) + " · 发送给申办方确认", icon: "send", okText: "发送",
+      body: F.group([
+        { field_name: "to", field_label: "收件人", field_type: "email-tags", field_required: 1, value: ["sponsor.pm@xg-pharma.com"] },
+        { field_name: "cc", field_label: "抄送", field_type: "email-tags", value: ["chen.jing@dip-ctms.com"] },
+        { field_name: "sub", field_label: "主题", field_type: "text", field_required: 1, value: "【XG102-301】" + TYPE[r.type][0] + " " + code(r) + " 审批请求", full: true },
+        { field_name: "body", field_label: "正文", field_type: "textarea", rows: 6, field_required: 1, value: "您好：\n\n" + (kind === "center" ? siteOf(r).name + " " : "") + "提交了 " + TYPE[r.type][0] + "（" + code(r) + "），共 " + qty(r) + " 件，明细见附件申请单，请审批。\n\n谢谢！\n" + ME }
+      ], { cols: 2, prefix: "ml" }) + '<div class="file-row" style="margin-top:12px"><span class="file-ic xls">XLS</span><div class="fr-main"><span class="fr-name">' + code(r) + '-申请单.xlsx</span><span class="fr-meta num">系统自动生成 · 18 KB</span></div></div>',
+      onOk: function () { if (r.st === 3 && kind === "center") { r.st = 7; render(); } window.toast({ type: "success", title: "邮件已发送", desc: "申办方回复后将自动进行 AI 判定" }); } });
+  }
+  function sponsorAppr(r, kind) {
+    K.dialog({ title: "申办方审批", desc: code(r) + " · 录入申办方审批结果", icon: "building-2", okText: "确认",
+      body: '<div class="ea-ai"><div><small>最新申办方邮件回复 · AI 判定</small><span class="badge success">' + I("sparkles", 11) + '通过</span></div><div><small>人工判定</small><span class="badge">未人工判定</span></div><div class="q">您好，已收到 ' + code(r) + " 的申请，经内部评估同意采购，请按流程推进。<br><span class=\"subtle\">依据：回复中明确表示「同意采购」</span></div></div>" +
+        F.group([
+          { field_name: "res", field_label: "审批结果", field_type: "radio", field_required: 1, value: "1", field_options: [{ label: "通过", value: "1" }, { label: "拒绝", value: "2" }] },
+          { field_name: "dt", field_label: "确认日期", field_type: "date", field_required: 1, value: "2026-11-27" },
+          { field_name: "file", field_label: "附件", field_type: "file", accept: "申办方确认邮件 / 盖章文件" },
+          { field_name: "rm", field_label: "备注", field_type: "textarea", rows: 2 }
+        ], { cols: 2, prefix: "sp" }),
+      onOk: function () { var pass = document.querySelector('input[name="sp_res"]:checked').value === "1"; r.st = kind === "center" ? (pass ? (r.type >= 3 ? 8 : 9) : 10) : (pass ? 7 : 6); render(); window.toast({ type: pass ? "success" : "warning", title: pass ? "申办方已通过" : "申办方已驳回", desc: code(r) + " → " + (kind === "center" ? CS : PS)[r.st][1] }); } });
+  }
+  function voidDlg(r, kind) {
+    K.dialog({ title: "作废申请", desc: code(r) + " · 作废需经审批", icon: "ban", tone: "danger", okText: "下一步",
+      body: '<div class="alert warning" style="margin-bottom:14px">' + I("triangle-alert", 15) + "<span>作废后申请单不可恢复；已入库 / 已接收的数量不会自动回退。</span></div>" + F.group([{ field_name: "why", field_label: "作废原因", field_type: "textarea", rows: 3, field_required: 1, placeholder: "请说明作废原因" }], { cols: 1, prefix: "vd" }),
+      onOk: function () { var why = document.getElementById("vd_why").value.trim(); A.submit({ title: "作废申请审批", desc: code(r), workflows: WF.void, onOk: function () { r.vr = why; r.st = kind === "center" ? 14 : 11; render(); } }); } });
+  }
+  function purchaseDlg(r) {
+    K.dialog({ size: "lg", title: "录入采购信息", desc: code(r) + " · " + TYPE[r.type][0], icon: "shopping-cart", okText: "保存",
+      body: '<div class="alert warning" style="margin-bottom:14px">' + I("triangle-alert", 15) + "<span>采购信息录入后不可撤回，请核对申请信息后再保存。</span></div>" + summaryDl(r, "center") + '<div style="margin:14px 0">' + itemsTable(r, "center") + "</div>" +
+        F.group([{ field_name: "dt", field_label: "采购时间", field_type: "date", field_required: 1 }, { field_name: "po", field_label: "采购订单附件", field_type: "file", field_required: 1, accept: ".pdf / .jpg / .png" }], { cols: 2, prefix: "pu" }),
+      onOk: function () { r.st = 11; render(); window.toast({ type: "success", title: "采购信息已保存", desc: code(r) + " → 采购寄送中" }); } });
+  }
+  /* 设备入库 / 物资入库（项目申请） */
+  function stockIn(r) {
+    var eq = r.type === 1, got = r.got || r.items.map(function () { return 0; });
+    var body = '<div class="ea-sum"><div><small>申请总数</small><b>' + qty(r) + '</b></div><div><small>已入库</small><b>' + got.reduce(function (a, b) { return a + b; }, 0) + '</b></div><div><small>本次接收总数 / 接收总金额</small><b data-tot>0 / ¥ 0.00</b></div></div>' +
+      '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl bordered ea-in"><thead><tr><th>名称</th><th>' + (eq ? "规格型号" : "物资信息") + '</th><th>单位</th><th class="r">申请数量</th><th class="r">已接收</th><th style="width:110px">本次接收</th><th class="r">单价</th><th class="r">总计</th>' + (eq ? '<th style="min-width:200px">编号/序列号</th>' : "") + "</tr></thead><tbody>" +
+      r.items.map(function (x, i) { var left = x[2] - got[i]; return '<tr data-i="' + i + '"><td>' + esc(x[0]) + '</td><td class="subtle">' + esc(x[1]) + "</td><td>" + x[3] + '</td><td class="r num">' + x[2] + '</td><td class="r num">' + got[i] + '</td><td class="cell-edit"><div class="input sm cell"><input class="num" data-q inputmode="numeric" placeholder="' + (left ? "≤ " + left : "已收齐") + '"' + (left ? "" : " disabled") + ' data-max="' + left + '"></div></td><td class="r num">' + K.money(x[4]) + '</td><td class="r num" data-sub>—</td>' + (eq ? '<td data-sns><span class="subtle" style="font-size:12px">请先输入本次接收数量</span></td>' : "") + "</tr>"; }).join("") + "</tbody></table></div>" +
+      (r.dip ? '<div style="margin-top:14px">' + F.group([{ field_name: "pay", field_label: "支付完成时间", field_type: "date", field_required: 1 }, { field_name: "att", field_label: "附件上传", field_type: "file", accept: "发票 / 付款凭证" }], { cols: 2, prefix: "si" }) + "</div>" : "");
+    var api = K.dialog({ size: "lg", title: (eq ? "设备" : "物资") + "入库", desc: code(r) + " · 确认入库", icon: "package-plus", okText: "确认入库", body: body,
+      onOk: function () {
+        var tot = 0, bad = "", sns = [];
+        api.el.querySelectorAll("tr[data-i]").forEach(function (tr) { var q = +(tr.querySelector("[data-q]").value || 0), mx = +tr.querySelector("[data-q]").getAttribute("data-max"); if (q > mx) bad = "本次接收数量不能超过剩余数量"; tot += q; tr.querySelectorAll("[data-sn]").forEach(function (s) { if (!s.value.trim()) bad = bad || "请填写全部编号/序列号"; else sns.push(s.value.trim()); }); });
+        if (!tot) bad = "请先输入本次接收数量";
+        if (!bad && sns.length !== new Set(sns).size) bad = "序列号重复";
+        if (bad) { window.toast({ type: "danger", title: bad }); return true; }
+        api.el.querySelectorAll("tr[data-i]").forEach(function (tr) { got[+tr.getAttribute("data-i")] += +(tr.querySelector("[data-q]").value || 0); });
+        r.got = got; r.st = got.every(function (g, i) { return g >= r.items[i][2]; }) ? 9 : 8; render();
+        window.toast({ type: "success", title: "入库成功", desc: "本次入库 " + tot + " 件 · " + PS[r.st][1] });
+      } });
+    api.el.addEventListener("input", function (e) {
+      var q = e.target.closest("[data-q]"); if (!q) return;
+      var tr = q.closest("tr"), x = r.items[+tr.getAttribute("data-i")], n = Math.max(0, Math.min(+q.value || 0, 20));
+      tr.querySelector("[data-sub]").textContent = n ? K.money(n * x[4]) : "—";
+      var box = tr.querySelector("[data-sns]");
+      if (box) { var old = [].map.call(box.querySelectorAll("[data-sn]"), function (s) { return s.value; }); box.innerHTML = n ? '<div class="ea-sn">' + Array.from({ length: n }, function (_, k) { return '<div class="input sm"><input class="num" data-sn placeholder="第 ' + (k + 1) + ' 台序列号" value="' + esc(old[k] || "") + '"></div>'; }).join("") + "</div>" : '<span class="subtle" style="font-size:12px">请先输入本次接收数量</span>'; }
+      var tot = 0, amt = 0; api.el.querySelectorAll("tr[data-i]").forEach(function (t) { var v = +(t.querySelector("[data-q]").value || 0); tot += v; amt += v * r.items[+t.getAttribute("data-i")][4]; });
+      api.el.querySelector("[data-tot]").textContent = tot + " / " + K.money(amt);
+    });
+  }
+  function stockHistory(r) {
+    var got = r.got || [0];
+    K.dialog({ size: "lg", title: "入库历史记录", desc: code(r), icon: "history", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: '<div class="ea-sum"><div><small>入库次数</small><b>' + (r.st === 9 ? 2 : 1) + '</b></div><div><small>累计入库数量</small><b>' + got.reduce(function (a, b) { return a + b; }, 0) + '</b></div><div><small>待入库数量</small><b>' + (qty(r) - got.reduce(function (a, b) { return a + b; }, 0)) + "</b></div></div>" +
+        '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>入库日期</th><th class="r">入库量</th><th>操作人</th><th>备注</th><th class="r">操作</th></tr></thead><tbody>' +
+        '<tr><td class="num">2026-11-21</td><td class="r num">' + Math.ceil(got.reduce(function (a, b) { return a + b; }, 0) / 2) + '</td><td>' + K.avatar("李娜") + '</td><td class="subtle">首批到货</td><td class="r"><button type="button" class="btn ghost icon sm" title="入库详情" data-x>' + I("eye", 13) + "</button></td></tr>" +
+        (r.st === 9 ? '<tr><td class="num">2026-11-25</td><td class="r num">' + Math.floor(got.reduce(function (a, b) { return a + b; }, 0) / 2) + "</td><td>" + K.avatar("王芳") + '</td><td class="subtle">剩余到货</td><td class="r"><button type="button" class="btn ghost icon sm" title="入库详情" data-x>' + I("eye", 13) + "</button></td></tr>" : "") + "</tbody></table></div>" });
+  }
+  /* 已接收确认（中心申请） */
+  function receive(r) {
+    var dip = r.dip, eq = r.type === 1, sent = r.items.map(function (x) { return x[2]; }), got = r.items.map(function (x, i) { return i === 0 && r.recv ? r.recv : 0; });
+    var SN = ["ECG-2350-24-0817", "ECG-2350-24-0822"];
+    var body = F.group([{ field_name: "dt", field_label: "接收日期", field_type: "date", field_required: 1, value: "2026-11-27" }, { field_name: "att", field_label: "附件（上传接收表文件）", field_type: "file", accept: "中心签收的接收表" }], { cols: 2, prefix: "rc" }) +
+      '<div class="label" style="margin:14px 0 8px">选择接收内容</div><div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl bordered"><thead><tr><th>名称</th><th>' + (eq ? "规格型号" : "物资信息") + '</th><th>单位</th><th class="r">申请数量</th><th class="r">已接收</th>' + (dip ? '<th class="r">本行本次最多可接收</th>' : "") + '<th style="width:110px">本次接收</th>' + (eq ? '<th style="min-width:180px">编号/序列号</th>' : "") + "</tr></thead><tbody>" +
+      r.items.map(function (x, i) { var mx = sent[i] - got[i]; return '<tr data-i="' + i + '"><td>' + esc(x[0]) + '</td><td class="subtle">' + esc(x[1]) + "</td><td>" + x[3] + '</td><td class="r num">' + x[2] + '</td><td class="r num">' + got[i] + "</td>" + (dip ? '<td class="r num">' + mx + "</td>" : "") + '<td class="cell-edit"><div class="input sm cell"><input class="num" data-q inputmode="numeric" value="' + mx + '" data-max="' + mx + '"></div></td>' +
+        (eq ? '<td class="cell-edit">' + (dip ? '<div class="select sm cell" data-select data-multi data-opts="' + esc(JSON.stringify(SN.map(function (s) { return { label: s, value: s }; }))) + '"><span class="val">' + SN[0] + '</span>' + I("chevron-down", 14, "chev") + "</div>" : '<div class="input sm cell"><input class="num" placeholder="输入序列号"></div>') + "</td>" : "") + "</tr>"; }).join("") + "</tbody></table></div>" +
+      '<div class="ea-hint" data-hint></div>';
+    var api = K.dialog({ size: "lg", title: "接收确认", desc: code(r) + " · " + siteOf(r).no + " " + siteOf(r).name, icon: "package-check", okText: "确认接收", body: body,
+      onOk: function () { var tot = 0, over = false; api.el.querySelectorAll("tr[data-i]").forEach(function (tr) { var q = tr.querySelector("[data-q]"); tot += +q.value || 0; if ((+q.value || 0) > +q.getAttribute("data-max")) over = true; }); if (over) { window.toast({ type: "danger", title: "本次接收数量超过可接收数量" }); return true; } if (!tot) { window.toast({ type: "danger", title: "请填写本次接收数量" }); return true; }
+        var all = tot + got.reduce(function (a, b) { return a + b; }, 0) >= qty(r); r.st = all ? 6 : 5; r.recv = (r.recv || 0) + tot; render(); window.toast({ type: "success", title: "接收成功", desc: code(r) + " → " + CS[r.st][1] }); } });
+    function hint() { var tot = 0; api.el.querySelectorAll("[data-q]").forEach(function (q) { tot += +q.value || 0; }); var cap = sent.reduce(function (a, b, i) { return a + b - got[i]; }, 0); api.el.querySelector("[data-hint]").innerHTML = "本次出库可接收总量：<b>" + cap + "</b>；已填写本次接收：<b>" + tot + "</b>；未分配：<b>" + Math.max(0, cap - tot) + "</b>。"; }
+    api.el.addEventListener("input", hint); hint();
+  }
+  function recvHistory(r) {
+    K.dialog({ title: "接收历史", desc: code(r), icon: "history", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: K.timeline([{ t: "接收 " + (r.recv || qty(r)) + " " + r.items[0][3] + " · " + esc(r.items[0][0]), d: "2026-11-20 · " + siteOf(r).pi + "（PI）签收", tone: "success", icon: "package-check", q: "中心接收表_" + code(r) + ".pdf" }, { t: "出库寄送", d: "2026-11-16 · 物流单号 SF1408 2263 7710", tone: "info", icon: "truck" }]) });
+  }
+  function downloadDlg(r) {
+    var files = ["申请单（PDF）", "申请单（Word）", "申办方确认邮件"].concat(r.st >= 5 ? ["中心接收表"] : []);
+    K.dialog({ title: "下载文件", desc: code(r), icon: "download", okText: "下载", validate: false,
+      body: '<div class="choice-row" style="flex-direction:column;align-items:flex-start;gap:10px">' + files.map(function (f, i) { return '<label class="check"><input type="checkbox"' + (i === 0 ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span>" + f + "</label>"; }).join("") + "</div>",
+      onOk: function () { window.toast({ type: "success", title: "开始下载", desc: code(r) + " 相关文件" }); } });
+  }
+
+  /* ---------------- 中心申请列表 ---------------- */
+  function centerList(slot) {
+    var rows = CR.filter(function (r) { return SCOPE !== "center" || r.si === C.siteIndex(); });
+    var pend = rows.filter(function (r) { return r.st === 2 || r.st === 14; });
+    var sub = state.sub;
+    var data = sub === "todo" ? pend : rows;
+    var EDIT = [1, 4, 10, 12];
+    var api = K.list(slot, {
+      title: "中心申请", key: "id", rows: data, select: true, searchPh: "搜索申请单号、申请用途", searchKeys: ["id", "use", "by"],
+      filters: [{ name: "type", label: "申请类型", w: 150, options: [1, 2, 3, 4].map(function (t) { return { label: TYPE[t][0], value: t }; }) }].concat(SCOPE === "center" ? [] : [{ name: "si", label: "中心", w: 180, options: C.SITES.map(function (s, i) { return { label: s.no + " " + s.name, value: i }; }) }]),
+      tabs: [{ key: "all", label: "全部列表", count: rows.length }, { key: "todo", label: "待审批", count: pend.length }],
+      tools: sub === "todo" ? "" : '<button type="button" class="btn primary" data-newc>' + I("plus", 15) + "发起中心申请" + I("chevron-down", 14) + "</button>",
+      cols: [
+        { label: sub === "todo" ? "申请人" : "创建人", render: function (r) { return K.avatar(r.by); } },
+        { label: "中心名称", render: function (r) { var s = siteOf(r); return '<div class="cell-2l"><b>' + esc(s.name) + "</b><small>" + s.no + " · PI " + s.pi + "</small></div>"; } },
+        { label: "库存管理是否为DIP", render: function (r) { return '<span class="ea-yn' + (r.dip ? " y" : "") + '">' + (r.dip ? "是" : "否") + "</span>"; } },
+        { label: "申请类型", render: function (r) { return typeTag(r.type); } },
+        { label: "申请用途", wrap: true, render: function (r) { return '<span style="display:block;max-width:220px">' + esc(r.use) + "</span>"; } },
+        { label: "状态", render: function (r) { return K.status(CS, r.st); } },
+        { label: "创建时间", render: function (r) { return '<span class="num">' + r.ct + "</span>"; } }
+      ].concat(sub === "todo" ? [{ label: "作废原因", render: function (r) { return r.vr ? esc(r.vr) : '<span class="subtle">-</span>'; } }] : []),
+      actions: function (r) {
+        var s = r.st, lv = r.type >= 3;
+        if (sub === "todo") return [
+          { key: "view", label: "查看详情", icon: "eye", inline: true, iconOnly: true, run: function () { go("form", "center", r.type, r.id, true); } },
+          { key: "appr", label: "审批", icon: "file-check", inline: true, tone: "soft", run: function () { A.approve({ title: r.st === 14 ? "作废审批" : "审批", desc: code(r) + " · " + TYPE[r.type][0], need: "reject", summary: summaryDl(r, "center") + '<div style="margin:12px 0">' + itemsTable(r, "center") + "</div>", onDone: function (a) { r.st = r.st === 14 ? (a === "approve" ? 15 : 3) : (a === "approve" ? 3 : 4); if (a === "reject") r.rej = "请补充说明"; state.sub = "all"; render(); } }); } }
+        ];
+        var primary = s === 2 ? "withdraw" : EDIT.indexOf(s) > -1 ? "edit" : s === 3 ? "mail" : s === 7 ? "sp" : lv && s === 8 ? "buy" : [5, 9, 11].indexOf(s) > -1 || lv && s === 13 ? "recv" : null;
+        var all = [
+          { key: "withdraw", label: "撤销审批", icon: "undo-2", show: s === 2, run: function () { A.withdraw(code(r), function () { r.st = 12; render(); }); } },
+          { key: "edit", label: "编辑", icon: "pencil", show: EDIT.indexOf(s) > -1, run: function () { go("form", "center", r.type, r.id); } },
+          { key: "mail", label: "发送邮件", icon: "send", show: s === 3 || s === 7, run: function () { sendMail(r, "center"); } },
+          { key: "sp", label: "申办方审批", icon: "building-2", show: s === 7, run: function () { sponsorAppr(r, "center"); } },
+          { key: "buy", label: "录入采购信息", icon: "shopping-cart", show: lv && s === 8, run: function () { purchaseDlg(r); } },
+          { key: "recv", label: "已接收确认", icon: "package-check", show: [5, 9, 11].indexOf(s) > -1 || lv && s === 13, run: function () { receive(r); } },
+          { key: "mails", label: "邮件列表", icon: "mails", show: true, sep: true, run: function () { mailList(r, "center"); } },
+          { key: "hist", label: "审批历史", icon: "history", show: s !== 1, run: function () { A.history(code(r), logs(r, "center")); } },
+          { key: "submit", label: "发起审批", icon: "send", show: EDIT.indexOf(s) > -1, run: function () { submitC([r]); } },
+          { key: "spstart", label: "发起申办方审批", icon: "building-2", show: s === 3, run: function () { sendMail(r, "center"); } },
+          { key: "dl", label: "下载申请单", icon: "download", show: [5, 6, 7, 8, 9, 11, 13].indexOf(s) > -1, run: function () { downloadDlg(r); } },
+          { key: "xls", label: "下载 Excel 申请表", icon: "file-spreadsheet", show: lv, run: function () { window.toast({ type: "success", title: "开始下载", desc: code(r) + "-申请表.xlsx" }); } },
+          { key: "buyh", label: "采购历史", icon: "receipt-text", show: lv && [5, 6, 9, 13].indexOf(s) > -1, run: function () { window.toast({ type: "info", title: "采购历史", desc: "2026-11-19 采购 1 次 · 订单 PO-20261119-07" }); } },
+          { key: "rh", label: "接收历史", icon: "history", show: s === 5 || s === 6, run: function () { recvHistory(r); } },
+          { key: "void", label: "作废申请", icon: "ban", show: [3, 7, 8, 9].indexOf(s) > -1, danger: true, sep: true, run: function () { voidDlg(r, "center"); } },
+          { key: "unvoid", label: "撤销作废申请", icon: "undo-2", show: s === 14, run: function () { K.confirm({ title: "撤销作废申请", desc: "确认撤销本次作废申请吗？", onOk: function () { r.st = 3; r.vr = ""; render(); window.toast({ type: "success", title: "已撤销作废申请" }); } }); } },
+          { key: "del", label: "删除", icon: "trash-2", show: EDIT.indexOf(s) > -1, danger: true, sep: true, run: function () { K.confirm({ title: "删除申请", danger: true, desc: "确认删除申请单 " + code(r) + " 吗？此操作无法撤销。", onOk: function () { CR.splice(CR.indexOf(r), 1); api.remove(r.id); window.toast({ type: "success", title: "删除成功" }); } }); } }
+        ].filter(function (a) { return a.show; });
+        all.forEach(function (a) { if (a.key === primary) { a.inline = true; a.iconOnly = true; a.sep = false; } });
+        return [{ key: "view", label: "查看详情", icon: "eye", inline: true, iconOnly: true, run: function () { go("form", "center", r.type, r.id, true); } }].concat(all);
+      },
+      onRow: function (r) { go("form", "center", r.type, r.id, true); },
+      bulk: sub === "todo" ? [{ key: "ba", label: "批量审批", icon: "list-checks", run: function (sel) { A.approve({ title: "批量审批（" + sel.length + "条）", desc: "已选择 " + sel.length + " 条待审批", need: "reject", batch: true, onDone: function (a) { sel.forEach(function (r) { r.st = r.st === 14 ? (a === "approve" ? 15 : 3) : (a === "approve" ? 3 : 4); }); render(); } }); } }]
+        : [{ key: "bs", label: "批量发起审批", icon: "send", run: function (sel) { var ok = sel.filter(function (r) { return EDIT.indexOf(r.st) > -1; }); if (ok.length !== sel.length) { window.toast({ type: "warning", title: "仅草稿、已驳回、申办方驳回、已撤销状态可发起审批", desc: "已选 " + sel.length + " 条，其中 " + (sel.length - ok.length) + " 条不符合" }); return; } submitC(sel); } }],
+      emptyIcon: "package", emptyTitle: sub === "todo" ? "没有待审批的申请" : "暂无中心申请", emptyDesc: sub === "todo" ? "新的审批任务会出现在这里。" : "点击「发起中心申请」创建。"
+    });
+    slot.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tab") === sub); b.addEventListener("click", function () { state.sub = b.getAttribute("data-tab"); render(); }); });
+  }
+  function submitC(list) {
+    var bad = list.filter(function (r) { return !r.use || !r.items.length; });
+    if (bad.length) { window.toast({ type: "danger", title: "申请中的必填项未填写，请填写完整后提交" }); return; }
+    A.submit({ title: list.length > 1 ? "批量发起审批（" + list.length + "条）" : "发起审批", desc: list.length > 1 ? "中心设备物资申请" : code(list[0]), count: list.length, workflows: WF.center, onOk: function () { list.forEach(function (r) { r.st = 2; }); render(); } });
+  }
+
+  /* ---------------- 项目申请列表 ---------------- */
+  function projectList(slot) {
+    var pend = PR.filter(function (r) { return r.st === 2 || r.st === 11; }), sub = state.sub, data = sub === "todo" ? pend : PR;
+    var EDIT = [1, 4, 6, 10];
+    var api = K.list(slot, {
+      title: "项目申请", key: "id", rows: data, select: true, searchPh: "搜索申请单号、创建人", searchKeys: ["id", "by"],
+      filters: [{ name: "type", label: "申请类型", w: 140, options: [1, 2].map(function (t) { return { label: TYPE[t][0], value: t }; }) }, { name: "st", label: "状态", w: 140, options: Object.keys(PS).map(function (k) { return { label: PS[k][1], value: k }; }) }],
+      tabs: [{ key: "all", label: "全部列表", count: PR.length }, { key: "todo", label: "待审批", count: pend.length }],
+      tools: sub === "todo" ? "" : '<button type="button" class="btn primary" data-newp>' + I("plus", 15) + "发起项目申请" + I("chevron-down", 14) + "</button>",
+      cols: [
+        { label: "创建人", render: function (r) { return K.avatar(r.by); } },
+        { label: "申请类型", render: function (r) { return typeTag(r.type); } },
+        { label: "数量", align: "r", render: function (r) { return qty(r); } },
+        { label: "总计", align: "r", render: function (r) { return K.money(sum(r)); } },
+        { label: "状态", render: function (r) { return K.status(PS, r.st) + (r.st === 8 && r.got ? ' <span class="subtle num" style="font-size:12px">' + r.got.reduce(function (a, b) { return a + b; }, 0) + "/" + qty(r) + "</span>" : ""); } },
+        { label: "创建时间", render: function (r) { return '<span class="num">' + r.ct + "</span>"; } }
+      ],
+      totalExtra: function (vs) { return "合计 " + K.money(vs.reduce(function (s, r) { return s + sum(r); }, 0)); },
+      actions: function (r) {
+        var s = r.st, eqw = r.type === 1 ? "设备入库" : "物资入库";
+        if (sub === "todo") return [{ key: "view", label: "查看详情", icon: "eye", inline: true, iconOnly: true, run: function () { go("form", "project", r.type, r.id, true); } },
+          { key: "appr", label: "审批", icon: "file-check", inline: true, tone: "soft", run: function () { A.approve({ title: s === 11 ? "作废审批" : "审批", desc: code(r) + " · " + TYPE[r.type][0] + " · " + K.money(sum(r)), need: "both", sign: s === 2, summary: summaryDl(r, "project") + '<div style="margin:12px 0">' + itemsTable(r, "project") + "</div>", onDone: function (a) { r.st = s === 11 ? (a === "approve" ? 12 : 7) : (a === "approve" ? 3 : 4); render(); } }); } }];
+        var primary = s === 2 ? "withdraw" : EDIT.indexOf(s) > -1 ? "edit" : s === 7 || s === 8 ? "in" : s === 3 ? "mail" : s === 5 ? "sp" : null;
+        var all = [
+          { key: "withdraw", label: "撤销审批", icon: "undo-2", show: s === 2, run: function () { A.withdraw(code(r), function () { r.st = 10; render(); }); } },
+          { key: "edit", label: "编辑", icon: "pencil", show: EDIT.indexOf(s) > -1, run: function () { go("form", "project", r.type, r.id); } },
+          { key: "in", label: eqw, icon: "package-plus", show: s === 7 || s === 8, run: function () { stockIn(r); } },
+          { key: "mail", label: "发送邮件", icon: "send", show: s === 3 || s === 5, run: function () { sendMail(r, "project"); } },
+          { key: "sp", label: "申办方审批", icon: "building-2", show: s === 5, run: function () { sponsorAppr(r, "project"); } },
+          { key: "mails", label: "邮件列表", icon: "mails", show: true, sep: true, run: function () { mailList(r, "project"); } },
+          { key: "hist", label: "审批历史", icon: "history", show: s !== 1, run: function () { A.history(code(r), logs(r, "project")); } },
+          { key: "submit", label: "发起审批", icon: "send", show: EDIT.indexOf(s) > -1, run: function () { submitP([r]); } },
+          { key: "spstart", label: "发起申办方审批", icon: "building-2", show: s === 3, run: function () { r.st = 5; render(); window.toast({ type: "success", title: "已发起申办方审批", desc: "已向申办方发送审批邮件" }); } },
+          { key: "dl", label: "下载申请清单", icon: "download", show: s === 5, run: function () { window.toast({ type: "success", title: "开始下载", desc: code(r) + "-申请清单.xlsx" }); } },
+          { key: "inh", label: "入库历史", icon: "history", show: s === 8 || s === 9, run: function () { stockHistory(r); } },
+          { key: "void", label: "作废申请", icon: "ban", show: [3, 5, 7].indexOf(s) > -1, danger: true, sep: true, run: function () { voidDlg(r, "project"); } },
+          { key: "unvoid", label: "撤销作废申请", icon: "undo-2", show: s === 11, run: function () { K.confirm({ title: "撤销作废申请", desc: "确认撤销本次作废申请吗？", onOk: function () { r.st = 7; render(); window.toast({ type: "success", title: "已撤销作废申请" }); } }); } },
+          { key: "del", label: "删除", icon: "trash-2", show: EDIT.indexOf(s) > -1, danger: true, sep: true, run: function () { K.confirm({ title: "删除申请", danger: true, desc: "确认删除申请单 " + code(r) + " 吗？此操作无法撤销。", onOk: function () { PR.splice(PR.indexOf(r), 1); api.remove(r.id); window.toast({ type: "success", title: "删除成功" }); } }); } }
+        ].filter(function (a) { return a.show; });
+        all.forEach(function (a) { if (a.key === primary) { a.inline = true; a.iconOnly = a.key !== "in"; a.tone = a.key === "in" ? "soft" : a.tone; a.sep = false; } });
+        return [{ key: "view", label: "查看详情", icon: "eye", inline: true, iconOnly: true, run: function () { go("form", "project", r.type, r.id, true); } }].concat(all);
+      },
+      onRow: function (r) { go("form", "project", r.type, r.id, true); },
+      bulk: sub === "todo" ? [{ key: "ba", label: "批量审批", icon: "list-checks", run: function (sel) { A.approve({ title: "批量审批（" + sel.length + "条）", desc: "已选择 " + sel.length + " 条待审批", need: "both", batch: true, sign: true, onDone: function (a) { sel.forEach(function (r) { r.st = r.st === 11 ? (a === "approve" ? 12 : 7) : (a === "approve" ? 3 : 4); }); render(); } }); } }]
+        : [{ key: "bs", label: "批量发起审批", icon: "send", run: function (sel) { if (!sel.every(function (r) { return EDIT.indexOf(r.st) > -1; })) { window.toast({ type: "warning", title: "仅草稿、已驳回、申办方驳回、已撤销状态可发起审批" }); return; } submitP(sel); } },
+          { key: "merge", label: "批量合并", icon: "merge", run: function (sel) {
+            if (sel.length < 2) { window.toast({ type: "warning", title: "请至少选择 2 条申请" }); return; }
+            if (!sel.every(function (r) { return r.type === sel[0].type && EDIT.indexOf(r.st) > -1; })) { window.toast({ type: "warning", title: "只能合并相同申请类型、且为草稿 / 已驳回 / 申办方驳回 / 已撤销的申请" }); return; }
+            K.confirm({ title: "批量合并", icon: "merge", desc: "将 " + sel.length + " 条" + TYPE[sel[0].type][0] + "合并为 1 条草稿，原申请将被删除。", onOk: function () { var m = sel[0]; sel.slice(1).forEach(function (r) { m.items = m.items.concat(r.items); PR.splice(PR.indexOf(r), 1); }); m.st = 1; render(); window.toast({ type: "success", title: "合并成功", desc: code(m) + " · 共 " + m.items.length + " 项" }); } });
+          } }],
+      bulkExtra: function (sel) { return sel.length >= 2 && sel.every(function (r) { return r.type === sel[0].type; }) ? "可合并为 1 条" + TYPE[sel[0].type][0] : ""; },
+      emptyIcon: "package", emptyTitle: sub === "todo" ? "没有待审批的申请" : "暂无项目申请"
+    });
+    slot.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tab") === sub); b.addEventListener("click", function () { state.sub = b.getAttribute("data-tab"); render(); }); });
+  }
+  function submitP(list) { A.submit({ title: list.length > 1 ? "批量发起审批（" + list.length + "条）" : "发起审批", desc: list.length > 1 ? "项目采购申请" : code(list[0]) + " · " + K.money(sum(list[0])), count: list.length, workflows: WF.project, onOk: function () { list.forEach(function (r) { r.st = 2; }); render(); } }); }
+
+  function newMenu(btn, kind) {
+    var types = kind === "center" ? [1, 2, 3, 4] : [1, 2];
+    var p = window.pop(btn, types.map(function (t) { return '<button type="button" class="menu-i" data-nt="' + t + '">' + I(TYPE[t][1], 15) + TYPE[t][0] + "</button>"; }).join(""), { width: 200, align: "right" });
+    if (p) p.addEventListener("click", function (e) { var b = e.target.closest("[data-nt]"); if (!b) return; window.closePop(); go("form", kind, +b.getAttribute("data-nt")); });
+  }
+
+  /* ---------------- 列表视图 ---------------- */
+  function renderList() {
+    var tab = SCOPE === "center" ? "center" : state.tab, s = C.site();
+    var desc = SCOPE === "center" ? '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) + " · 本中心发起的设备、物资、耗材申请" : "中心申请：中心向项目申领设备物资；项目申请：项目层面采购并入库";
+    host.innerHTML = K.header({ title: "设备物资申请", desc: desc }) +
+      (SCOPE === "center" ? "" : '<div class="ea-tabs"><div class="seg" role="tablist"><button type="button" data-top="center" class="' + (tab === "center" ? "on" : "") + '">' + I("hospital", 14) + '中心申请</button><button type="button" data-top="project" class="' + (tab === "project" ? "on" : "") + '">' + I("folder-kanban", 14) + "项目申请</button></div></div>") +
+      '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    var slot = host.querySelector("[data-lst]");
+    if (tab === "center") centerList(slot); else projectList(slot);
+    K.R(host);
+  }
+
+  /* ---------------- 表单视图 ---------------- */
+  function rowsHtml(kind, type, items) {
+    var eq = type === 1, priced = kind === "project" || type >= 3;
+    var preset = eq ? PRESET_EQ : type === 2 ? PRESET_MT : PRESET_LV;
+    var cols = [[eq ? "设备名称" : "物资名称", 1, 160], [eq ? "规格/型号（无填写NA）" : "物资信息（无填写NA）", 1, 200], ["数量", 1, 80], ["单位", 1, 80]].concat(eq && kind === "center" ? [["是否校准", 0, 90]] : []).concat(priced ? [["单价", kind === "center", 100], ["总计", 0, 100]] : []).concat(kind === "center" && type >= 3 ? [["商品链接（无填写NA）", 1, 150]] : []).concat([["备注（无填写NA）", kind === "project", 130]]);
+    var list = items && items.length ? items : [[]];
+    return '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl bordered ea-items"><thead><tr><th class="c" style="width:36px">#</th>' + cols.map(function (c) { return '<th style="min-width:' + c[2] + 'px">' + c[0] + (c[1] ? '<span style="color:var(--destructive);margin-left:2px">*</span>' : "") + "</th>"; }).join("") + '<th style="width:44px"></th></tr></thead><tbody>' +
+      list.map(function (x, i) {
+        var price = kind === "project" ? x[4] : x[5];
+        return '<tr><td class="c num subtle">' + (i + 1) + '</td><td class="cell-edit"><div class="select sm cell" data-select data-search data-pick data-opts="' + esc(JSON.stringify(preset.map(function (p) { return { label: p[0], value: p[0] }; }))) + '"><span class="val' + (x[0] ? "" : " placeholder") + '">' + esc(x[0] || "选择或输入名称") + "</span>" + I("chevron-down", 14, "chev") + '</div></td><td class="cell-edit"><div class="input sm cell"><input data-spec value="' + esc(x[1] || "") + '" placeholder="请输入"></div></td>' +
+          '<td class="cell-edit"><div class="input sm cell"><input class="num" data-qty inputmode="numeric" value="' + (x[2] || "") + '" placeholder="≥1"></div></td><td class="cell-edit"><div class="select sm cell" data-select data-unit data-opts="' + esc(JSON.stringify(UNITS.map(function (u) { return { label: u, value: u }; }))) + '"><span class="val' + (x[3] ? "" : " placeholder") + '">' + (x[3] || "单位") + "</span>" + I("chevron-down", 14, "chev") + "</div></td>" +
+          (eq && kind === "center" ? '<td class="cell-edit"><div class="select sm cell" data-select data-opts="' + esc(JSON.stringify([{ label: "是", value: 1 }, { label: "否", value: 0 }])) + '"><span class="val">' + (x[4] ? "是" : "否") + "</span>" + I("chevron-down", 14, "chev") + "</div></td>" : "") +
+          (priced ? '<td class="cell-edit"><div class="input sm cell"><input class="num" data-price inputmode="decimal" value="' + (price || "") + '" placeholder="0.00"></div></td><td class="tot" data-line>' + (price && x[2] ? K.money(price * x[2]) : "—") + "</td>" : "") +
+          (kind === "center" && type >= 3 ? '<td class="cell-edit"><div class="input sm cell"><input value="' + (x[0] ? "NA" : "") + '" placeholder="https://"></div></td>' : "") +
+          '<td class="cell-edit"><div class="input sm cell"><input value="' + esc(kind === "project" ? x[5] || "" : x[0] ? "NA" : "") + '" placeholder="请输入"></div></td><td class="c"><button type="button" class="btn ghost icon sm" data-del aria-label="删除行">' + I("trash-2", 13) + "</button></td></tr>";
+      }).join("") + "</tbody>" + (priced ? '<tfoot><tr><td></td><td colspan="' + (cols.length - (kind === "center" && type >= 3 ? 3 : 2)) + '" class="r">总计</td><td class="tot" data-grand>—</td><td colspan="' + (kind === "center" && type >= 3 ? 3 : 2) + '"></td></tr></tfoot>' : "") + "</table></div>" +
+      '<button type="button" class="btn ghost sm" data-addrow style="margin-top:8px">' + I("plus", 13) + "添加" + (eq ? "设备" : "物资") + "</button>";
+  }
+  function renderForm(kind, type, id, ro) {
+    var r = id ? (kind === "center" ? CR : PR).filter(function (x) { return x.id === id; })[0] : null;
+    var eq = type === 1, lv = type >= 3, si = r ? r.si : C.siteIndex(), s = SI(si == null ? 0 : si);
+    var title = ro ? TYPE[type][0] + " · " + code(r) : (r ? "编辑" : "新增") + (kind === "center" ? "中心" : "项目") + TYPE[type][0].replace("申请", "") + "申请";
+    var stMap = kind === "center" ? CS : PS;
+    var acts = ro ? '<button type="button" class="btn" data-back>' + I("arrow-left", 15) + "返回列表</button>" + ([1, 4, 10, 12, 6].indexOf(r.st) > -1 ? '<button type="button" class="btn primary" data-goedit>' + I("pencil", 15) + "编辑</button>" : "")
+      : "";
+    var h = K.header({ title: title, desc: ro ? K.status(stMap, r.st) + ' <span class="subtle">' + esc(r.by) + " 创建于 " + r.ct + "</span>" : kind === "center" ? "填写申请信息、收货信息、运输信息与" + (eq ? "设备" : "物资") + "清单" : "项目层面采购，审批通过后由项目统一入库", back: "#list", backText: "设备物资申请", actions: acts });
+    if (ro && r.rej && (r.st === 4 || r.st === 6)) h += '<div class="alert danger" style="margin-top:var(--section-gap)">' + I("circle-x", 15) + "<span><b>" + stMap[r.st][1] + "：</b>" + esc(r.rej) + "</span></div>";
+    h += '<div class="ea-form">';
+    if (kind === "center") {
+      h += K.section("申请信息", F.group([{ field_name: "use", field_label: "申请用途", field_type: "textarea", rows: 2, field_required: 1, value: r ? r.use : "", disabled: ro, placeholder: "说明申请原因与使用场景" }], { cols: 1, prefix: "fa" }));
+      h += K.section("收货信息", F.group([
+        SCOPE === "center" ? { field_name: "site", field_label: "中心", field_type: "readonly", value: s.no + " " + s.name } : { field_name: "site", field_label: "中心选择", field_type: "select", field_required: 1, value: r ? s.no : "", disabled: ro, field_options: C.SITES.map(function (x) { return { label: x.no + " " + x.name, value: x.no }; }) },
+        { field_name: "pi", field_label: "PI", field_type: "readonly", value: r || SCOPE === "center" ? s.pi + "（" + s.dept + "）" : "" },
+        { field_name: "dip", field_label: "库存管理是否为DIP", field_type: "radio", field_required: 1, value: lv ? "1" : r ? String(r.dip) : "", disabled: ro || lv, field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], hint: lv ? "低值易耗品 / 重复使用物资固定由 DIP 管理库存" : "" },
+        { field_name: "eta", field_label: "期望到达日期", field_type: "date", field_required: 1, value: r ? "2026-12-05" : "", disabled: ro },
+        { field_name: "addr", field_label: "收货地址", field_type: "text", field_required: 1, value: r ? s.name + " 门诊楼 8 层 GCP 办公室" : "", disabled: ro, full: true },
+        { field_name: "rcv", field_label: "收货人", field_type: "text", field_required: 1, value: r ? "周婷（CRC）" : "", disabled: ro },
+        { field_name: "tel", field_label: "联系电话", field_type: "text", field_required: 1, value: r ? "138 1234 5678" : "", disabled: ro }
+      ].concat(eq ? [{ field_name: "loc", field_label: "设备存储位置", field_type: "text", value: r ? "GCP 药房 2 号冷库旁" : "", disabled: ro }] : []), { cols: 2, prefix: "fr" }), { desc: "请确认中心收货信息" });
+      var tm = eq ? ["物流公司", "CRA携带", "专车配送", "其他"] : ["快递", "CRA携带", "冷链物流", "其他"], tc = eq ? ["常规包装", "防震包装", "特殊包装", "其他"] : ["常温", "冷藏（2-8℃）", "冷冻（-20℃）", "其他"];
+      h += K.section("运输信息", F.group((eq ? [] : [{ field_name: "kind", field_label: "申请类型", field_type: "radio", value: r ? "首批物资申请" : "", disabled: ro, field_options: ["首批物资申请", "补充物资申请", "紧急补充申请"] }]).concat([
+        { field_name: "tm", field_label: "运输方式", field_type: "select", field_required: 1, value: r ? tm[0] : "", disabled: ro, field_options: tm },
+        { field_name: "tc", field_label: "运输条件", field_type: "select", field_required: 1, value: r ? tc[type === 3 ? 2 : 0] : "", disabled: ro, field_options: tc }
+      ]), { cols: 2, prefix: "ft" }) + '<div data-other></div>');
+    } else {
+      h += K.section("申请信息", F.group([
+        { field_name: "eta", field_label: "期望交付日期", field_type: "date", field_required: 1, value: r ? "2026-12-10" : "", disabled: ro },
+        { field_name: "dip", field_label: "是否由DIP进行垫付", field_type: "radio", field_required: 1, value: r ? String(r.dip) : "", disabled: ro, field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }] }
+      ], { cols: 2, prefix: "fa" }) + '<div data-corp style="margin-top:var(--form-gap-y)"' + (r && r.dip ? "" : " hidden") + ">" + F.group([{ field_name: "corp", field_label: "是否对公付款", field_type: "switch", value: 1 }], { cols: 2, prefix: "fa" }) + "</div>");
+    }
+    h += K.section((eq ? "设备" : "物资") + "清单", ro ? itemsTable(r, kind) : rowsHtml(kind, type, r ? r.items : null), { desc: eq ? "设备名称可从预设中选择，自动带出规格与单位" : type === 2 ? "物资信息填写版本与版本日期" : "需填写单价与商品链接" });
+    if (ro) h += K.section("审批记录", logs(r, kind).length ? K.timeline(logs(r, kind)) : '<p class="subtle" style="margin:0">尚未发起审批</p>');
+    h += "</div>";
+    if (!ro) h += '<div class="ea-foot" style="margin-top:var(--section-gap)"><span class="subtle" style="font-size:12px">' + I("info", 13) + " 带 * 为必填；保存草稿不校验必填项</span><span class=\"sp\"></span><button type=\"button\" class=\"btn\" data-back>取消</button><button type=\"button\" class=\"btn\" data-draft>保存草稿</button>" + (kind === "project" ? '<button type="button" class="btn" data-fmail>' + I("send", 15) + "发送邮件</button>" : "") + '<button type="button" class="btn primary" data-fsubmit>' + I("send", 15) + "提交审批</button></div>";
+    host.innerHTML = h; K.R(host);
+    if (!ro) recalc();
+    host.onclick = function (e) {
+      var t;
+      if (e.target.closest("[data-back]")) { go("list"); return; }
+      if (e.target.closest("[data-goedit]")) { go("form", kind, type, id); return; }
+      if (e.target.closest("[data-addrow]")) { var tb = host.querySelector(".ea-items tbody"); tb.insertAdjacentHTML("beforeend", rowsHtml(kind, type, null).match(/<tbody>([\s\S]*)<\/tbody>/)[1]); renum(); K.R(tb); return; }
+      if ((t = e.target.closest("[data-del]"))) { var rows = host.querySelectorAll(".ea-items tbody tr"); if (rows.length === 1) { window.toast({ type: "warning", title: "至少保留一行" }); return; } t.closest("tr").remove(); renum(); recalc(); return; }
+      if (e.target.closest("[data-draft]")) { K.busy(e.target.closest("[data-draft]"), 600).then(function () { saveTo(1); window.toast({ type: "success", title: "草稿已保存" }); go("list"); }); return; }
+      if (e.target.closest("[data-fmail]")) { if (!validForm()) return; sendMail(r || { id: 410, type: type, items: collect(), by: ME, ct: "2026-11-27 10:00" }, "project"); return; }
+      if (e.target.closest("[data-fsubmit]")) { if (!validForm()) return; var rec = saveTo(1); (kind === "center" ? submitC : submitP)([rec]); go("list"); }
+    };
+    host.onchange = function (e) {
+      var pk = e.target.closest("[data-pick]");
+      if (pk && e.detail) { var p = (eq ? PRESET_EQ : type === 2 ? PRESET_MT : PRESET_LV).filter(function (x) { return x[0] === e.detail.value; })[0]; var tr = pk.closest("tr"); if (p) { tr.querySelector("[data-spec]").value = p[1]; var u = tr.querySelector("[data-unit] .val"); u.textContent = p[2]; u.classList.remove("placeholder"); var pr = tr.querySelector("[data-price]"); if (pr && p[3]) pr.value = p[3]; if (!tr.querySelector("[data-qty]").value) tr.querySelector("[data-qty]").value = 1; recalc(); } }
+      if (e.target.closest("#ft_tm,#ft_tc")) { var o = host.querySelector("[data-other]"), any = [].some.call(host.querySelectorAll("#ft_tm .val,#ft_tc .val"), function (v) { return v.textContent === "其他"; }); if (!!o.firstChild === any) return; o.innerHTML = any ? '<div style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "oth", field_label: "其他说明", field_type: "text", field_required: 1, placeholder: "请说明运输方式 / 运输条件" }], { cols: 2, prefix: "ft" }) + "</div>" : ""; K.R(o); }
+      if (e.target.name === "fa_dip") host.querySelector("[data-corp]").hidden = e.target.value !== "1";
+    };
+    host.oninput = function (e) { if (e.target.closest("[data-qty],[data-price]")) recalc(); };
+    function renum() { host.querySelectorAll(".ea-items tbody tr").forEach(function (tr, i) { tr.firstElementChild.textContent = i + 1; }); }
+    function recalc() { var g = 0; host.querySelectorAll(".ea-items tbody tr").forEach(function (tr) { var q = tr.querySelector("[data-qty]"), p = tr.querySelector("[data-price]"), c = tr.querySelector("[data-line]"); if (!p || !c) return; var v = (+q.value || 0) * (+p.value || 0); g += v; c.textContent = v ? K.money(v) : "—"; }); var gt = host.querySelector("[data-grand]"); if (gt) gt.textContent = g ? K.money(g) : "—"; }
+    function collect() { return [].map.call(host.querySelectorAll(".ea-items tbody tr"), function (tr) { var nm = tr.querySelector("[data-pick] .val"), un = tr.querySelector("[data-unit] .val"), pr = tr.querySelector("[data-price]"); var x = [nm.classList.contains("placeholder") ? "" : nm.textContent, tr.querySelector("[data-spec]").value, +tr.querySelector("[data-qty]").value || 0, un.classList.contains("placeholder") ? "" : un.textContent]; if (kind === "project") x.push(pr ? +pr.value || 0 : 0, "NA"); else x.push(eq ? 1 : 0, pr ? +pr.value || 0 : 0); return x; }); }
+    function validForm() {
+      var bad = F.validate(host.querySelector(".ea-form")), rowBad = false;
+      host.querySelectorAll(".ea-items tbody tr").forEach(function (tr) { [tr.querySelector("[data-pick]"), tr.querySelector("[data-unit]")].forEach(function (s) { var e = s.querySelector(".val").classList.contains("placeholder"); s.classList.toggle("invalid", e); rowBad = rowBad || e; }); [tr.querySelector("[data-spec]"), tr.querySelector("[data-qty]")].forEach(function (i) { var e = !i.value.trim() || i.hasAttribute("data-qty") && +i.value < 1; i.parentNode.classList.toggle("invalid", e); rowBad = rowBad || e; }); });
+      if (bad || rowBad) { window.toast({ type: "danger", title: "请完善必填项", desc: rowBad ? (eq ? "设备" : "物资") + "清单存在未填写的必填列" : "" }); (bad || host.querySelector(".ea-items .invalid")).scrollIntoView({ block: "center", behavior: "smooth" }); return false; }
+      return true;
+    }
+    function saveTo(st) {
+      var items = collect();
+      if (r) { r.items = items; r.st = st; if (kind === "center") r.use = document.getElementById("fa_use").value; return r; }
+      var nr = kind === "center" ? { id: 313 + CR.length, type: type, si: SCOPE === "center" ? C.siteIndex() : 0, dip: lv ? 1 : 0, use: document.getElementById("fa_use").value || "（未填写）", st: st, by: ME, ct: "2026-11-27 10:" + String(10 + CR.length).slice(-2), items: items } : { id: 410 + PR.length, type: type, st: st, by: ME, ct: "2026-11-27 10:20", dip: 0, items: items };
+      (kind === "center" ? CR : PR).unshift(nr); return nr;
+    }
+  }
+
+  /* ---------------- 路由 ---------------- */
+  var view = { v: "list" };
+  function render() { if (view.v === "form") renderForm(view.kind, view.type, view.id, view.ro); else { host.onclick = host.onchange = host.oninput = null; renderList(); } }
+  function go(v, kind, type, id, ro) {
+    if (v === "list" && view.v === "list") { render(); return; }
+    view = v === "form" ? { v: "form", kind: kind, type: type, id: id || null, ro: !!ro } : { v: "list" };
+    if (kind) state.tab = kind;
+    var h = v === "form" ? "#form-" + kind + "-" + type + (id ? "-" + id : "") + (ro ? "-view" : "") : "";
+    try { history.replaceState(null, "", location.pathname + location.search + h); } catch (e) { /* file:// */ }
+    render(); window.scrollTo(0, 0);
+  }
+  function fromHash() {
+    var p = location.hash.replace("#", "").split("-");
+    if (p[0] === "form" && (p[1] === "center" || p[1] === "project" && SCOPE !== "center")) { view = { v: "form", kind: p[1], type: +p[2] || 1, id: +p[3] || null, ro: p[4] === "view" }; state.tab = p[1]; }
+    else if (p[0] === "project" && SCOPE !== "center") { view = { v: "list" }; state.tab = "project"; }
+    else view = { v: "list" };
+    render();
+  }
+  host.addEventListener("click", function (e) {
+    var t;
+    if (view.v !== "list") return;
+    if ((t = e.target.closest("[data-top]"))) { state.tab = t.getAttribute("data-top"); state.sub = "all"; render(); return; }
+    if ((t = e.target.closest("[data-newc]"))) { newMenu(t, "center"); return; }
+    if ((t = e.target.closest("[data-newp]"))) { newMenu(t, "project"); return; }
+  });
+  window.addEventListener("hashchange", fromHash);
+  document.addEventListener("site:change", function () { if (SCOPE === "center") { view = { v: "list" }; render(); } });
+  fromHash();
+});
+</script>
+</body>
+</html>

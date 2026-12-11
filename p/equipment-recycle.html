@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 回收处理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 项目 › 物资设备管理 › 回收处理：选中心 → 接收清单（设备 / 物资 / 低值易耗品 / 重复使用物资）· 处理记录（回收 / 销毁 / 赠予）· 新增批量处理记录 */
+window.PAGE = { ctx: "project", top: "project", active: "eq_recycle", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["物资设备管理"], ["回收处理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .rc-bar{display:flex;align-items:center;gap:16px;padding:12px var(--card-pad)}
+  .rc-bar .select{width:320px}
+  .rc-bar .meta{font-size:13px;color:var(--muted-foreground)}
+  .rc-nav{display:flex;align-items:center;gap:12px;margin-top:var(--section-gap)}
+  .rc-stack{display:flex;flex-direction:column;gap:var(--section-gap);margin-top:var(--section-gap)}
+  .rc-n{font:500 13px var(--font-num)}
+  .rc-n.z{color:var(--subtle-foreground);font-weight:400}
+  .rc-mt{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:5px;font-size:12px;background:var(--primary-soft);color:var(--primary-text)}
+  .rc-mt.no{background:var(--muted);color:var(--gray-700)}
+  /* 批量处理 */
+  .rc-steps{display:flex;flex-direction:column;gap:18px}
+  .rc-step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
+  .rc-step .no{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:600 12px var(--font-num);background:var(--primary-soft);color:var(--primary-text)}
+  .rc-step.off{opacity:.45;pointer-events:none}
+  .rc-step h4{margin:2px 0 10px;font-size:14px;font-weight:600}
+  .rc-cards{display:flex;gap:10px;flex-wrap:wrap}
+  .rc-card{display:flex;align-items:center;gap:10px;min-width:150px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);cursor:pointer;transition:border-color var(--dur-1),box-shadow var(--dur-1)}
+  .rc-card:hover{border-color:var(--teal-300)}
+  .rc-card.on{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring);background:var(--primary-soft)}
+  .rc-card b{font-weight:500;display:block}.rc-card small{font-size:12px;color:var(--muted-foreground)}
+  .rc-card .ic-b{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--muted);color:var(--gray-700)}
+  .rc-card.on .ic-b{background:var(--card);color:var(--primary-text)}
+  .rc-grp{border:1px solid var(--border);border-radius:var(--radius);margin-bottom:10px}
+  .rc-grp-hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--divider);background:var(--sub-surface);font-size:13px;font-weight:500}
+  .rc-grp-hd small{font-weight:400;color:var(--muted-foreground)}
+  .rc-sns{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;padding:10px 12px}
+  .rc-sn{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--divider);border-radius:6px;cursor:pointer;font-size:12px}
+  .rc-sn.on{border-color:var(--primary);background:var(--primary-soft)}
+  .rc-sn .check{pointer-events:none;margin-top:1px}
+  .rc-sn b{display:block;font:500 12px var(--font-num)}
+  .rc-sn small{color:var(--muted-foreground)}
+  .rc-sn .ok{color:var(--success-text)}.rc-sn .bad{color:var(--danger-text)}.rc-sn .warn{color:var(--warning-text)}
+  .rc-mrow{display:grid;grid-template-columns:minmax(0,1fr) auto 90px auto;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--divider);font-size:13px}
+  .rc-mrow:first-child{border-top:0}
+  .rc-mrow small{display:block;color:var(--muted-foreground);font-size:12px}
+  .rc-mrow .input{height:28px}
+  .rc-batch{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+  .rc-batch .select{width:160px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>中心关闭前，我可以列出仍在中心使用的设备与物资、建议每项的处理方式（回收 / 销毁 / 赠予），并生成处理记录草稿。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>列出该中心尚未处理的设备</button>
+    <button><i data-i="recycle" data-s="15"></i>为关中心生成处理建议</button>
+  </div>
+</template>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), TODAY = "2026-11-27", ME = "李娜";
+  var UST = { 1: ["", "默认"], 2: ["info", "在用"], 3: ["success", "已回收"], 4: ["", "已销毁", "dashed"], 5: ["brand", "已赠予"], 6: ["warning", "隔离待处理"], 7: ["danger", "待销毁", "outline"] };
+  var PT = { 1: ["回收", "rotate-ccw", "info"], 2: ["销毁", "flame", "danger"], 3: ["赠予", "gift", "brand"] };
+  var WAYS = { 1: ["物流", "CRA携带"], 2: ["拆解", "切割粉碎", "医疗废物处置", "粉碎", "焚烧"], 3: ["赠予中心", "赠予其他机构"] };
+  /* 每个中心的接收清单；devs: [名称, 规格, 单位, 需要校准, DIP管理, [[SN, 状态, 校准结果 1/2/0, 最近校准, 下次校准]]] */
+  function siteData(si) {
+    var k = si % 3;
+    return {
+      devs: [
+        ["低温离心机", "Eppendorf 5427R", "台", 1, 1, [["5427R-24-03" + (10 + si), 2, 1, "2025-12-10", "2026-12-10"]]],
+        ["温度记录仪", "Elitech RC-5+", "个", 1, 1, [["RC5-2408-11" + (80 + si), 2, 1, "2025-11-20", "2026-11-20"], ["RC5-2408-11" + (90 + si), k === 1 ? 3 : 2, k === 2 ? 2 : 1, "2026-01-05", "2027-01-05"], ["RC5-2408-12" + (10 + si), 2, 0, "", ""]]],
+        ["电子血压计", "欧姆龙 HBP-1320", "台", 0, 0, [["HBP1320-77" + (40 + si), 2, 0, "", ""], ["HBP1320-77" + (50 + si), 6, 0, "", ""]]]
+      ],
+      mats: [["研究方案", "版本: V3.1 / 版本日期: 2025-12-17", "份", 1, 8, 6, 2, 0, 0], ["知情同意书", "版本: V2.0 / 版本日期: 2025-10-08", "份", 0, 60, 44, 0, 16, 0]],
+      lv: [["EDTA 采血管", "BD 2ml 紫帽", "盒", 1, 30, 22], ["干冰", "食品级 颗粒 10kg", "箱", 1, 4, 0]],
+      rp: [["冷链运输箱", "12L EPS 保温箱", "个", 1, 6, 4]]
+    };
+  }
+  var DATA = {}, REC = {
+    0: [{ id: 1, kind: "设备", n: 2, pt: 1, dt: "2026-11-02", by: "李娜", lines: [["设备", "温度记录仪", "RC5-2408-1100", 1, "物流"], ["设备", "电子血压计", "HBP1320-7701", 1, "CRA携带"]] },
+        { id: 2, kind: "混合", n: 3, pt: 2, dt: "2026-10-18", by: "王芳", lines: [["物资", "知情同意书", "V1.0（已失效）", 20, "粉碎"], ["低值易耗品", "EDTA 采血管", "已过期批次", 4, "医疗废物处置"], ["设备", "温度记录仪", "RC5-2408-1088", 1, "拆解"]] }],
+    1: [{ id: 3, kind: "物资", n: 1, pt: 3, dt: "2026-09-26", by: "李娜", lines: [["物资", "受试者日记卡", "V1.0", 10, "赠予中心"]] }]
+  };
+  var dataOf = function (si) { return DATA[si] || (DATA[si] = siteData(si)); };
+  var st = { si: 0, mgmt: "all", sub: "recv" };
+
+  function sumDev(d) { var c = function (s) { return d[5].filter(function (u) { return u[1] === s; }).length; }; return { tot: d[5].length, use: c(2), rec: c(3), des: c(4) + c(7), gift: c(5) }; }
+  var nz = function (v) { return '<span class="rc-n' + (v ? "" : " z") + '">' + v + "</span>"; };
+  var mtag = function (dip) { return '<span class="rc-mt' + (dip ? "" : " no") + '">' + (dip ? "DIP管理" : "非DIP管理") + "</span>"; };
+  var dipOk = function (dip) { return st.mgmt === "all" || (st.mgmt === "dip") === !!dip; };
+
+  function devDetail(d) {
+    K.dialog({ size: "lg", title: d[0] + " - 设备详情", desc: esc(d[1]) + " · " + C.SITES[st.si].no + " " + esc(C.SITES[st.si].name), icon: "monitor-cog", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>序列号</th><th>状态</th>' + (d[3] ? "<th>校准结果</th><th>最近校准日期</th><th>下次校准日期</th>" : "") + "<th>处理方式</th><th>处理日期</th></tr></thead><tbody>" +
+        d[5].map(function (u) { var done = u[1] >= 3 && u[1] <= 5; return '<tr><td class="num">' + u[0] + "</td><td>" + K.status(UST, u[1]) + "</td>" + (d[3] ? "<td>" + K.status({ 1: ["success", "合格"], 2: ["danger", "不合格"], 0: ["", "无记录", "dashed"] }, u[2]) + '</td><td class="num">' + (u[3] || "-") + '</td><td class="num">' + (u[4] || "-") + "</td>" : "") + "<td>" + (done ? (u[1] === 3 ? "物流" : u[1] === 4 ? "拆解" : "赠予中心") : '<span class="subtle">-</span>') + '</td><td class="num">' + (done ? "2026-11-02" : '<span class="subtle">-</span>') + "</td></tr>"; }).join("") + "</tbody></table></div>" });
+  }
+  function recDetail(r) {
+    K.dialog({ size: "lg", title: "处理记录详情", desc: PT[r.pt][0] + " · " + r.dt + " · " + r.by, icon: PT[r.pt][1], footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>类型</th><th>名称</th><th>规格/序列号</th><th class="r">数量</th><th>处理方式</th></tr></thead><tbody>' +
+        r.lines.map(function (l) { return "<tr><td>" + l[0] + "</td><td>" + esc(l[1]) + '</td><td class="num subtle">' + esc(l[2]) + '</td><td class="r num">' + l[3] + "</td><td>" + l[4] + "</td></tr>"; }).join("") + "</tbody></table></div>" + (r.rm ? '<p class="subtle" style="margin:12px 0 0">备注：' + esc(r.rm) + "</p>" : "") });
+  }
+
+  /* ---------------- 新增批量处理记录 ---------------- */
+  function newRecord() {
+    var D = dataOf(st.si), f = { mg: "", pt: "", sel: {}, mat: {}, way: {} };
+    var calTxt = function (u) { return u[2] === 1 ? '<span class="ok">✓ 校准合格</span>' : u[2] === 2 ? '<span class="bad">✗ 校准不合格</span>' : '<span class="warn">⚠ 无校准记录</span>'; };
+    function avail() {
+      var dip = f.mg === "dip", out = [];
+      D.devs.forEach(function (d, di) { if (!!d[4] !== dip) return; d[5].forEach(function (u, ui) { if (u[1] === 2 || u[1] === 6 || u[1] === 7) out.push({ key: "d" + di + "-" + ui, type: "设备", name: d[0], spec: u[0], n: 1, cal: d[3] ? (u[2] === 1 ? "合格 · 下次 " + u[4] : u[2] === 2 ? "不合格" : "无记录") : "不需要校准" }); }); });
+      [["物资", D.mats], ["低值易耗品", D.lv], ["重复使用物资", D.rp]].forEach(function (g) { g[1].forEach(function (m, mi) { if (!!m[3] !== dip) return; var key = g[0] + mi, left = m[5]; if (left > 0 && f.mat[key]) out.push({ key: key, type: g[0], name: m[0], spec: m[1].split(" / ")[0], n: f.mat[key], cal: "-" }); }); });
+      return out;
+    }
+    function body() {
+      var dip = f.mg === "dip", list = f.pt ? avail().filter(function (x) { return x.type !== "设备" || f.sel[x.key]; }) : [];
+      var nSel = Object.keys(f.sel).filter(function (k) { return f.sel[k]; }).length + Object.keys(f.mat).filter(function (k) { return f.mat[k] > 0; }).length;
+      var s2 = "";
+      if (f.pt) {
+        D.devs.forEach(function (d, di) { if (!!d[4] !== dip) return; var us = d[5].map(function (u, ui) { return [u, ui]; }).filter(function (x) { return [2, 6, 7].indexOf(x[0][1]) > -1; }); if (!us.length) return;
+          s2 += '<div class="rc-grp"><div class="rc-grp-hd">' + I("monitor-cog", 14) + esc(d[0]) + " " + esc(d[1]) + " <small>（" + us.length + " " + d[2] + "可选）</small></div><div class=\"rc-sns\">" + us.map(function (x) { var k = "d" + di + "-" + x[1], on = f.sel[k]; return '<div class="rc-sn' + (on ? " on" : "") + '" data-pick="' + k + '"><label class="check"><input type="checkbox"' + (on ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></label><div><b>" + x[0][0] + "</b><small>" + (d[3] ? calTxt(x[0]) + (x[0][4] ? " · 下次校准 " + x[0][4] : "") : "不需要校准") + " · " + UST[x[0][1]][1] + "</small></div></div>"; }).join("") + "</div></div>"; });
+        var mrows = [];
+        [["物资", D.mats], ["低值易耗品", D.lv], ["重复使用物资", D.rp]].forEach(function (g) { g[1].forEach(function (m, mi) { if (!!m[3] !== dip || m[5] <= 0) return; var key = g[0] + mi, a = f.mat[key] || 0; mrows.push('<div class="rc-mrow"><div><b style="font-weight:500">' + esc(m[0]) + '</b> <span class="badge sq">' + g[0] + "</span><small>" + esc(m[1]) + '</small></div><span class="subtle num" style="font-size:12px">总可用 ' + m[5] + " / 已分配 " + a + " / 剩余 " + (m[5] - a) + '</span><div class="input sm"><input class="num" data-mq="' + key + '" data-max="' + m[5] + '" value="' + (a || "") + '" placeholder="数量"></div><span class="subtle">' + m[2] + "</span></div>"); }); });
+        if (mrows.length) s2 += '<div class="rc-grp"><div class="rc-grp-hd">' + I("package", 14) + "物资 / 耗材 <small>填写本次处理数量</small></div>" + mrows.join("") + "</div>";
+        if (!s2) s2 = '<div class="empty" style="padding:20px 0"><p>该管理类型下没有可处理的设备或物资</p></div>';
+      }
+      var opts = f.pt ? WAYS[f.pt] : [], optJ = esc(JSON.stringify(opts.map(function (o) { return { label: o, value: o }; })));
+      var s3 = list.length ? '<div class="rc-batch">批量设置：<div class="select sm" data-select data-bway data-opts="' + optJ + '"><span class="val placeholder">选择处理方式</span>' + I("chevron-down", 14, "chev") + '</div><button type="button" class="btn sm" data-apply>应用到选中 (<span data-nchk>' + list.filter(function (x) { return f.chk && f.chk[x.key]; }).length + "</span>)</button></div>" +
+        '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl bordered"><thead><tr><th class="w-check"><label class="check"><input type="checkbox" data-chkall><span class="box">' + I("check", 12) + '</span></label></th><th>类型</th><th>名称</th><th>规格/序列号</th><th class="r">数量</th><th>校准信息</th><th style="width:150px">处理方式</th><th style="width:40px"></th></tr></thead><tbody>' +
+        list.map(function (x) { return '<tr data-k="' + x.key + '"><td class="w-check"><label class="check"><input type="checkbox" data-chk' + (f.chk && f.chk[x.key] ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></label></td><td>" + x.type + "</td><td>" + esc(x.name) + '</td><td class="num subtle">' + esc(x.spec) + '</td><td class="r num">' + x.n + '</td><td class="subtle" style="font-size:12px">' + x.cal + '</td><td class="cell-edit"><div class="select sm cell' + (f.err && !f.way[x.key] ? " invalid" : "") + '" data-select data-way="' + x.key + '" data-opts="' + optJ + '"><span class="val' + (f.way[x.key] ? "" : " placeholder") + '">' + (f.way[x.key] || "请选择") + "</span>" + I("chevron-down", 14, "chev") + '</div></td><td class="c"><button type="button" class="btn ghost icon sm" data-rm="' + x.key + '" aria-label="移除">' + I("trash-2", 13) + "</button></td></tr>"; }).join("") + "</tbody></table></div>"
+        : '<p class="subtle" style="margin:0;font-size:13px">在上一步选择设备或填写物资数量后，在此为每项设置处理方式。</p>';
+      return '<div class="rc-steps">' +
+        '<div class="rc-step"><span class="no">1</span><div><h4>选择管理类型</h4><div class="rc-cards">' + [["dip", "由DIP管理", "building-2"], ["no", "不由DIP管理", "hospital"]].map(function (c) { return '<div class="rc-card' + (f.mg === c[0] ? " on" : "") + '" data-mg="' + c[0] + '"><span class="ic-b">' + I(c[2], 16) + "</span><div><b>" + c[1] + "</b><small>" + (c[0] === "dip" ? "由 DIP 统一回收处理" : "中心自行处置并记录") + "</small></div></div>"; }).join("") + "</div></div></div>" +
+        '<div class="rc-step' + (f.mg ? "" : " off") + '"><span class="no">2</span><div><h4>选择处理类型</h4><div class="rc-cards">' + [1, 2, 3].map(function (k) { return '<div class="rc-card' + (f.pt === k ? " on" : "") + '" data-pt="' + k + '"><span class="ic-b">' + I(PT[k][1], 16) + "</span><div><b>" + PT[k][0] + "</b><small>" + WAYS[k].slice(0, 2).join(" / ") + (WAYS[k].length > 2 ? " 等" : "") + "</small></div></div>"; }).join("") + "</div></div></div>" +
+        '<div class="rc-step' + (f.pt ? "" : " off") + '"><span class="no">3</span><div><h4>选择设备和物资 <span class="subtle" style="font-weight:400;font-size:12px">已选择 <b class="num" data-nsel>' + nSel + "</b> 项</span></h4>" + (f.pt ? s2 : '<p class="subtle" style="margin:0;font-size:13px">先选择管理类型与处理类型</p>') + "</div></div>" +
+        '<div class="rc-step' + (list.length ? "" : " off") + '"><span class="no">4</span><div><h4>设置处理方式</h4>' + s3 + '<div style="margin-top:12px">' + F.field({ field_name: "rm", field_label: "备注（可选）", field_type: "textarea", rows: 2, value: f.rm || "" }, { prefix: "nr" }) + "</div></div></div></div>";
+    }
+    var api = K.dialog({ size: "lg", title: "新增批量处理记录", desc: "选择处理类型后，选择需要处理的设备和物资，并为每项设置处理方式", icon: "recycle", validate: false, okText: "确认提交",
+      onOk: function () {
+        var list = avail().filter(function (x) { return x.type !== "设备" || f.sel[x.key]; });
+        if (!list.length) { window.toast({ type: "danger", title: "请选择需要处理的设备或物资" }); return true; }
+        if (list.some(function (x) { return !f.way[x.key]; })) { f.err = true; redraw(); window.toast({ type: "danger", title: "请为每一项设置处理方式" }); return true; }
+        var kinds = list.map(function (x) { return x.type === "设备" ? "设备" : "物资"; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        (REC[st.si] = REC[st.si] || []).unshift({ id: Date.now(), kind: kinds.length > 1 ? "混合" : kinds[0], n: list.length, pt: f.pt, dt: TODAY, by: ME, rm: f.rm, lines: list.map(function (x) { return [x.type, x.name, x.spec, x.n, f.way[x.key]]; }) });
+        list.forEach(function (x) { if (x.type === "设备") { var p = x.key.slice(1).split("-"); D.devs[+p[0]][5][+p[1]][1] = { 1: 3, 2: 4, 3: 5 }[f.pt]; } else { var g = { "物资": D.mats, "低值易耗品": D.lv, "重复使用物资": D.rp }[x.type], m = g[+x.key.replace(/\D/g, "")]; m[5] -= x.n; if (g === D.mats) m[{ 1: 6, 2: 8, 3: 7 }[f.pt]] = (m[{ 1: 6, 2: 8, 3: 7 }[f.pt]] || 0) + x.n; } });
+        st.sub = "rec"; render(); window.toast({ type: "success", title: "处理记录创建成功", desc: PT[f.pt][0] + " · " + list.length + " 项" });
+      } });
+    var ok = api.el.querySelector("[data-ok]");
+    function redraw() {
+      if (!api.el.isConnected) return;
+      var bd = api.el.querySelector(".dlg-bd"), sc = bd.scrollTop, rmEl = document.getElementById("nr_rm"); if (rmEl) f.rm = rmEl.value;
+      bd.innerHTML = body(); K.R(bd); bd.scrollTop = sc;
+      var list = f.pt ? avail().filter(function (x) { return x.type !== "设备" || f.sel[x.key]; }) : [];
+      ok.disabled = !list.length || list.some(function (x) { return !f.way[x.key]; });
+      ok.innerHTML = "确认提交" + (list.length ? " (" + list.length + " 项)" : "");
+    }
+    redraw();
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-mg]"))) { if (f.mg !== t.getAttribute("data-mg")) { f.mg = t.getAttribute("data-mg"); f.sel = {}; f.mat = {}; f.way = {}; f.chk = {}; } redraw(); }
+      else if ((t = e.target.closest("[data-pt]"))) { var p = +t.getAttribute("data-pt"); if (f.pt !== p) { f.pt = p; f.way = {}; } redraw(); }
+      else if ((t = e.target.closest("[data-pick]"))) { var k = t.getAttribute("data-pick"); f.sel[k] = !f.sel[k]; if (!f.sel[k]) delete f.way[k]; redraw(); }
+      else if ((t = e.target.closest("[data-rm]"))) { var k2 = t.getAttribute("data-rm"); if (k2[0] === "d") f.sel[k2] = false; else f.mat[k2] = 0; delete f.way[k2]; redraw(); }
+      else if (e.target.closest("[data-apply]")) {
+        var bw = api.el.querySelector("[data-bway] .val"); if (bw.classList.contains("placeholder")) { window.toast({ type: "warning", title: "请先选择批量处理方式" }); return; }
+        var ks = Object.keys(f.chk || {}).filter(function (k) { return f.chk[k]; }); if (!ks.length) { window.toast({ type: "warning", title: "请勾选要应用的行" }); return; }
+        ks.forEach(function (k) { f.way[k] = bw.textContent; }); redraw(); window.toast({ type: "success", title: "已应用到 " + ks.length + " 项", desc: bw.textContent });
+      }
+    });
+    api.el.addEventListener("change", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-way]")) && e.detail) { f.way[t.getAttribute("data-way")] = e.detail.value; redraw(); }
+      else if (e.target.matches("[data-chk]")) { (f.chk = f.chk || {})[e.target.closest("tr").getAttribute("data-k")] = e.target.checked; api.el.querySelector("[data-nchk]").textContent = Object.keys(f.chk).filter(function (k) { return f.chk[k]; }).length; }
+      else if (e.target.matches("[data-chkall]")) { f.chk = f.chk || {}; api.el.querySelectorAll("tr[data-k]").forEach(function (tr) { f.chk[tr.getAttribute("data-k")] = e.target.checked; }); redraw(); }
+      else if (e.target.matches("[data-mq]")) { var mx = +e.target.getAttribute("data-max"), v = Math.max(0, Math.min(mx, Math.floor(+e.target.value || 0))); if (+e.target.value > mx) window.toast({ type: "warning", title: "超出可用数量", desc: "已调整为 " + mx }); f.mat[e.target.getAttribute("data-mq")] = v; if (!v) delete f.way[e.target.getAttribute("data-mq")]; setTimeout(redraw, 0); }  /* 失焦触发的 change 推迟重绘，避免吞掉紧随其后的点击 */
+    });
+  }
+
+  /* ---------------- 页面 ---------------- */
+  function render() {
+    var s = C.SITES[st.si], D = dataOf(st.si), recs = REC[st.si] || [];
+    var h = K.header({ title: "回收处理", desc: "中心结束使用后，对设备与物资进行回收、销毁或赠予，并保留处理记录", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增记录</button>" }) +
+      '<div class="card" style="margin-top:var(--section-gap)"><div class="rc-bar"><span class="label" style="margin:0">中心选择<span class="req" aria-hidden="true">*</span></span><div class="select" id="rc_site" data-select data-search data-opts="' + esc(JSON.stringify(C.SITES.map(function (x, i) { return { label: x.no + " " + x.name, value: i }; }))) + '"><span class="val">' + s.no + " " + esc(s.name) + "</span>" + I("chevron-down", 15, "chev") + '</div><span class="meta">PI ' + s.pi + " · " + s.dept + "</span></div></div>" +
+      '<div class="rc-nav"><div class="seg" role="tablist">' + [["all", "全部"], ["dip", "由DIP管理"], ["no", "不由DIP管理"]].map(function (x) { return '<button type="button" data-mgmt="' + x[0] + '" class="' + (st.mgmt === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + '</div><div class="seg" role="tablist">' + [["recv", "接收清单", "list-checks"], ["rec", "处理记录", "history"]].map(function (x) { return '<button type="button" data-sub="' + x[0] + '" class="' + (st.sub === x[0] ? "on" : "") + '">' + I(x[2], 14) + x[1] + (x[0] === "rec" ? ' <span class="tag-count">' + recs.length + "</span>" : "") + "</button>"; }).join("") + "</div></div>";
+    if (st.sub === "recv") {
+      var tbl = function (head, rows, empty) { return '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + head.map(function (x) { return "<th" + (x[1] ? ' class="r"' : "") + ">" + x[0] + "</th>"; }).join("") + "</tr></thead><tbody>" + (rows.length ? rows.join("") : '<tr><td colspan="' + head.length + '" style="height:auto"><div class="empty" style="padding:20px 0"><p>' + empty + "</p></div></td></tr>") + "</tbody></table></div>"; };
+      var devRows = D.devs.map(function (d, i) { return [d, i]; }).filter(function (x) { return dipOk(x[0][4]); }).map(function (x) { var d = x[0], c = sumDev(d); return "<tr><td style=\"font-weight:500\">" + esc(d[0]) + "</td><td>" + mtag(d[4]) + '</td><td class="subtle">' + esc(d[1]) + '</td><td class="r">' + nz(c.tot) + "</td><td>" + d[2] + "</td><td>" + (d[3] ? '<span class="badge brand sq">是</span>' : '<span class="badge sq">否</span>') + '</td><td class="r">' + nz(c.use) + '</td><td class="r">' + nz(c.rec) + '</td><td class="r">' + nz(c.des) + '</td><td class="r">' + nz(c.gift) + '</td><td class="r"><div class="acts"><button type="button" class="btn ghost icon sm" title="详情" data-dd="' + x[1] + '">' + I("eye", 13) + '</button><button type="button" class="btn ghost icon sm" title="历史" data-dh="' + x[1] + '">' + I("history", 13) + "</button></div></td></tr>"; });
+      var matRows = D.mats.filter(function (m) { return dipOk(m[3]); }).map(function (m) { return "<tr><td style=\"font-weight:500\">" + esc(m[0]) + "</td><td>" + mtag(m[3]) + '</td><td class="subtle">' + esc(m[1]) + '</td><td class="r">' + nz(m[4]) + "</td><td>" + m[2] + '</td><td class="r">' + nz(m[5]) + '</td><td class="r">' + nz(m[6]) + '</td><td class="r">' + nz(m[8]) + '</td><td class="r">' + nz(m[7]) + "</td></tr>"; });
+      var simple = function (arr) { return arr.filter(function (m) { return dipOk(m[3]); }).map(function (m) { return "<tr><td style=\"font-weight:500\">" + esc(m[0]) + "</td><td>" + mtag(m[3]) + '</td><td class="subtle">' + esc(m[1]) + '</td><td class="r">' + nz(m[4]) + "</td><td>" + m[2] + '</td><td class="r">' + nz(m[5]) + "</td></tr>"; }); };
+      h += '<div class="rc-stack">' +
+        K.section("设备清单", tbl([["设备名称"], ["管理类型"], ["规格型号"], ["总数量", 1], ["单位"], ["需要校准"], ["在用", 1], ["已回收", 1], ["已销毁", 1], ["已赠予", 1], ["操作", 1]], devRows, "暂无设备"), { flush: true, desc: "中心接收的所有设备及处理状态" }) +
+        K.section("物资清单", tbl([["物资名称"], ["管理类型"], ["物资信息"], ["总数量", 1], ["单位"], ["在用", 1], ["已回收", 1], ["已销毁", 1], ["已赠予", 1]], matRows, "暂无物资"), { flush: true }) +
+        K.section("低值易耗品清单", tbl([["名称"], ["管理类型"], ["规格型号"], ["总数量", 1], ["单位"], ["在用", 1]], simple(D.lv), "暂无低值易耗品"), { flush: true }) +
+        K.section("重复使用物资清单", tbl([["名称"], ["管理类型"], ["规格型号"], ["总数量", 1], ["单位"], ["在用", 1]], simple(D.rp), "暂无重复使用物资"), { flush: true }) + "</div>";
+    } else {
+      h += '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    }
+    host.innerHTML = h;
+    if (st.sub === "rec") {
+      K.list(host.querySelector("[data-lst]"), {
+        title: "处理记录", key: "id", rows: recs, search: false, colsBtn: false,
+        tools: '<span class="subtle" style="font-size:13px;margin-right:auto">回收、销毁、赠予的批量处理记录</span>',
+        cols: [
+          { label: "类型", render: function (r) { return r.kind; } },
+          { label: "物品数", align: "r", render: function (r) { return r.n + " 项"; } },
+          { label: "处理类型", render: function (r) { return '<span class="badge ' + PT[r.pt][2] + '">' + I(PT[r.pt][1], 11) + PT[r.pt][0] + "</span>"; } },
+          { label: "处理日期", render: function (r) { return '<span class="num">' + r.dt + "</span>"; } },
+          { label: "操作人", render: function (r) { return K.avatar(r.by); } }
+        ],
+        actions: function (r) { return [{ key: "view", label: "详情", icon: "eye", inline: true, iconOnly: true, run: function () { recDetail(r); } }]; },
+        onRow: recDetail,
+        emptyIcon: "recycle", emptyTitle: "暂无处理记录", emptyDesc: "中心关闭或设备到期时，点击「新增记录」批量处理。"
+      });
+    }
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-mgmt]"))) { st.mgmt = t.getAttribute("data-mgmt"); render(); }
+    else if ((t = e.target.closest("[data-sub]"))) { st.sub = t.getAttribute("data-sub"); render(); }
+    else if (e.target.closest("[data-new]")) newRecord();
+    else if ((t = e.target.closest("[data-dd]"))) devDetail(dataOf(st.si).devs[+t.getAttribute("data-dd")]);
+    else if ((t = e.target.closest("[data-dh]"))) { var d = dataOf(st.si).devs[+t.getAttribute("data-dh")]; K.dialog({ title: "处理历史", desc: esc(d[0]), icon: "history", footer: '<button type="button" class="btn primary" data-x>关闭</button>', body: K.timeline([{ t: "接收 " + d[5].length + " " + d[2], d: "2026-03-18 · 出库单 OUT-11" + (20 + st.si), tone: "info", icon: "package-check" }].concat(d[5].some(function (u) { return u[1] >= 3; }) ? [{ t: "回收 1 " + d[2], d: "2026-11-02 · " + ME, tone: "success", icon: "rotate-ccw" }] : [])) }); }
+  });
+  host.addEventListener("change", function (e) { if (e.target.closest("#rc_site") && e.detail) { st.si = +e.detail.value; render(); } });
+  render();
+});
+</script>
+</body>
+</html>

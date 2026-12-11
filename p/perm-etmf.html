@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS eTMF 归档设置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "etmf", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["eTMF 归档设置"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .et-vars{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+  .et-vars .v{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:5px;font-size:12px;background:var(--info-bg);color:var(--info-text);white-space:nowrap}
+  .et-vars .sep{color:var(--gray-400)}
+  .et-path{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--gray-700)}
+  .et-step{font-size:13px;font-weight:600;margin:0 0 8px}
+  .et-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .et-chip{height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--border);background:var(--card);font-size:12px;cursor:pointer;color:var(--gray-700);display:inline-flex;align-items:center;gap:4px}
+  .et-chip:hover{border-color:var(--teal-300)}
+  .et-chip.on{background:var(--primary-soft);border-color:var(--teal-300);color:var(--primary-text)}
+  .et-sel{display:flex;flex-wrap:wrap;gap:6px;min-height:40px;padding:6px;border:1px dashed var(--border);border-radius:var(--radius);background:var(--sub-surface);margin-top:6px}
+  .et-tag{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 8px;border-radius:6px;background:var(--info-bg);color:var(--info-text);font-size:12px;cursor:grab;border:1px solid var(--info-bd)}
+  .et-tag.drag{opacity:.4}.et-tag.over{box-shadow:-2px 0 0 var(--primary)}
+  .et-tag .x{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;cursor:pointer}
+  .et-tag .x:hover{background:rgba(0,0,0,.06)}
+  .et-prev{margin-top:8px;font-size:12px;color:var(--muted-foreground)}
+  .et-prev code{font-family:var(--font-mono);color:var(--foreground);background:var(--muted);padding:1px 6px;border-radius:4px}
+  .et-tree{height:250px;overflow:auto;border:1px solid var(--border);border-radius:var(--radius);padding:4px;margin-top:8px}
+  .et-node{display:flex;align-items:center;gap:6px;width:100%;height:30px;padding:0 8px;border:0;background:transparent;border-radius:6px;font-size:13px;text-align:left;color:var(--gray-700);cursor:default}
+  .et-node.leaf{cursor:pointer;color:var(--foreground)}
+  .et-node.leaf:hover{background:var(--muted)}
+  .et-node.on{background:var(--primary-soft);color:var(--primary-text);font-weight:500}
+  .et-node mark{background:var(--warning-bg);color:inherit;border-radius:2px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>归档设置决定系统生成的文件以什么文件名、归档到 DMS 的哪个 TMF 目录。我可以按 TMF 参考模型为未配置的文件类型推荐归档位置。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="folder-tree" data-s="15"></i>为未配置的文件类型推荐 TMF 目录</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  /* 命名变量（接口返回）；样本寄送记录隐藏访视类变量，其它类型隐藏样本类变量 */
+  var VARS = [["study_no", "项目编号", "XG102-301"], ["site_no", "中心编号", "01"], ["site_name", "中心名称", "华东医科大学附属第一医院"], ["file_type", "文件类型", "监查访视报告"], ["visit_num", "访视次数", "V3"],
+    ["visit_plan_start_date", "计划开始日期", "2026-11-10"], ["visit_plan_end_date", "计划结束日期", "2026-11-11"], ["visit_start_date", "实际开始日期", "2026-11-10"], ["visit_end_date", "实际结束日期", "2026-11-11"],
+    ["version", "版本号", "V1.0"], ["create_date", "生成日期", "2026-11-27"], ["sample_type", "样本类型", "PK血浆"], ["receive_date", "接收日期", "2026-11-20"], ["sample_shipment_record", "样本寄送记录", "寄送单"]];
+  var VISIT = ["visit_num", "visit_plan_start_date", "visit_plan_end_date", "visit_start_date", "visit_end_date"], SAMPLE = ["sample_type", "receive_date", "sample_shipment_record"];
+  var vOf = function (k) { return VARS.filter(function (v) { return v[0] === k; })[0]; };
+  /* TMF 目录体系（DMS）：只有叶子文件夹可作为归档目标 */
+  var TREE = [
+    { n: "01 项目管理 Trial Management", c: [{ n: "01.01 项目监督 Trial Oversight", c: [{ n: "项目沟通记录" }, { n: "会议纪要" }] }, { n: "01.02 项目团队 Trial Team", c: [{ n: "团队培训记录" }] }] },
+    { n: "03 监管 Regulatory", c: [{ n: "03.01 监管递交 Submissions", c: [{ n: "IND 批件" }, { n: "遗传办批件" }] }] },
+    { n: "04 伦理 IRB/IEC", c: [{ n: "04.01 伦理审查 Approval", c: [{ n: "伦理批件" }, { n: "伦理递交文件" }] }] },
+    { n: "05 中心管理 Site Management", c: [
+      { n: "05.01 中心选择 Site Selection", c: [{ n: "筛选访视报告" }] },
+      { n: "05.03 中心启动 Site Initiation", c: [{ n: "启动访视报告" }, { n: "中心启动申请表" }] },
+      { n: "05.04 中心监查 Site Monitoring", c: [{ n: "监查访视报告" }, { n: "确认函与跟进函" }] },
+      { n: "05.05 中心关闭 Site Close-out", c: [{ n: "关闭访视报告" }] }] },
+    { n: "08 中心实验室 Central Lab", c: [{ n: "08.02 样本管理 Sample Management", c: [{ n: "样本寄送记录" }] }] }
+  ];
+  function pathOf(leaf) { var out = null; (function walk(ns, p) { ns.forEach(function (x) { var q = p.concat(x.n); if (!x.c && x.n === leaf) out = q; if (x.c) walk(x.c, q); }); })(TREE, []); return out ? out.join(" / ") : ""; }
+  var ROWS = [
+    { id: 1, key: "monitor_report", name: "监查访视报告", vars: ["study_no", "site_no", "file_type", "visit_num", "visit_end_date"], leaf: "监查访视报告", synced: 1 },
+    { id: 2, key: "init_report", name: "研究中心启动访视报告", vars: ["study_no", "site_no", "file_type", "visit_end_date"], leaf: "启动访视报告", synced: 1 },
+    { id: 3, key: "close_report", name: "研究中心关闭访视报告", vars: [], leaf: "" },
+    { id: 4, key: "select_report", name: "研究中心筛选访视报告", vars: ["study_no", "site_no", "file_type"], leaf: "筛选访视报告", synced: 0 },
+    { id: 5, key: "letter", name: "确认函 / 跟进函", vars: ["study_no", "site_no", "file_type", "create_date"], leaf: "确认函与跟进函", synced: 1 },
+    { id: 6, key: "comm_report", name: "沟通报告", vars: [], leaf: "" },
+    { id: 7, key: "site_init_form", name: "研究中心启动访视申请表", vars: ["study_no", "site_no", "file_type", "version"], leaf: "中心启动申请表", synced: 0 },
+    { id: 8, key: "sample_shipment_record", name: "样本寄送记录", vars: ["study_no", "site_no", "sample_type", "receive_date"], leaf: "样本寄送记录", synced: 1 }
+  ];
+  ROWS.forEach(function (r) { r.path = pathOf(r.leaf); });
+  function varsHtml(vs) { return vs.length ? '<span class="et-vars">' + vs.map(function (k) { return '<span class="v">' + vOf(k)[1] + "</span>"; }).join('<span class="sep">_</span>') + "</span>" : '<span class="subtle">-</span>'; }
+
+  function cfgDlg(r, L) {
+    var sel = r.vars.slice(), leaf = r.leaf, q = "", drag = null;
+    var avail = VARS.filter(function (v) { return r.key === "sample_shipment_record" ? VISIT.indexOf(v[0]) < 0 : SAMPLE.indexOf(v[0]) < 0; });
+    function treeHtml() {
+      var hit = 0;
+      function node(x, d) {
+        var m = !q || x.n.indexOf(q) > -1, kids = x.c ? x.c.map(function (c) { return node(c, d + 1); }).join("") : "";
+        if (!m && !kids) return "";
+        if (!x.c) hit++;
+        var label = q ? esc(x.n).replace(esc(q), "<mark>" + esc(q) + "</mark>") : esc(x.n);
+        return '<button type="button" class="et-node' + (x.c ? "" : " leaf") + (leaf === x.n ? " on" : "") + '" style="padding-left:' + (8 + d * 18) + 'px"' + (x.c ? ' tabindex="-1"' : ' data-leaf="' + esc(x.n) + '"') + ">" + I(x.c ? "folder-open" : leaf === x.n ? "folder-check" : "folder", 15) + label + (leaf === x.n ? I("check", 14) : "") + "</button>" + kids;
+      }
+      var h = TREE.map(function (x) { return node(x, 0); }).join("");
+      return h && hit ? h : '<div class="subtle" style="padding:16px;font-size:12px;text-align:center">' + (q ? "未找到匹配的目录" : "暂无目录数据") + "</div>";
+    }
+    function prev() { return sel.length ? '<div class="et-prev">示例文件名：<code>' + esc(sel.map(function (k) { return vOf(k)[2]; }).join("_")) + ".pdf</code></div>" : ""; }
+    function body() {
+      return '<div class="et-step">1. 命名规则</div><div class="subtle" style="font-size:12px;margin-bottom:6px">点击选择变量：</div><div class="et-chips">' + avail.map(function (v) { var on = sel.indexOf(v[0]) > -1; return '<button type="button" class="et-chip' + (on ? " on" : "") + '" data-var="' + v[0] + '" aria-pressed="' + on + '">' + (on ? I("check", 12) : I("plus", 12)) + v[1] + "</button>"; }).join("") + "</div>" +
+        '<div class="subtle" style="font-size:12px;margin-top:12px">已选择（拖拽调整顺序）：</div><div class="et-sel" data-sel>' + (sel.length ? sel.map(function (k, i) { return '<span class="et-tag" draggable="true" data-i="' + i + '">' + I("grip-vertical", 12) + vOf(k)[1] + '<span class="x" role="button" aria-label="移除" data-rm="' + k + '">' + I("x", 12) + "</span></span>"; }).join("") : '<span class="subtle" style="font-size:12px;padding:4px">尚未选择变量</span>') + "</div>" + prev() +
+        '<div class="et-step" style="margin-top:20px">2. 选择目录体系</div><div class="row between"><span style="font-size:12px">已选择：<b style="font-weight:500">' + (leaf ? esc(pathOf(leaf)) : '<span class="subtle">未选择</span>') + '</b></span></div>' +
+        '<div class="input" style="margin-top:8px">' + I("search", 15) + '<input data-tq placeholder="搜索目录..." value="' + esc(q) + '"></div><div class="et-tree" data-tree>' + treeHtml() + '</div><div class="hint" style="margin-top:6px">注意：只有文件夹可以被选择作为归档目标</div>';
+    }
+    var api = K.dialog({ title: "配置 - " + r.name, desc: "设置系统生成该类文件时的命名规则与 DMS 归档目录", icon: "settings", size: "lg", body: body(), validate: false,
+      footer: '<button type="button" class="btn primary" data-save>' + I("save", 15) + '保存</button><button type="button" class="btn" data-x>取消</button>' });
+    function sync() { api.el.querySelector("[data-save]").disabled = !(sel.length && leaf); }
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"), st = bd.querySelector("[data-tree]") ? bd.querySelector("[data-tree]").scrollTop : 0; bd.innerHTML = body(); K.R(bd); var t = bd.querySelector("[data-tree]"); if (t) t.scrollTop = st; sync(); }
+    sync();
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-rm]"))) { sel.splice(sel.indexOf(t.getAttribute("data-rm")), 1); redraw(); return; }
+      if ((t = e.target.closest("[data-var]"))) { var k = t.getAttribute("data-var"), i = sel.indexOf(k); if (i > -1) sel.splice(i, 1); else sel.push(k); redraw(); return; }
+      if ((t = e.target.closest("[data-leaf]"))) { var n = t.getAttribute("data-leaf"); leaf = leaf === n ? "" : n; redraw(); return; }
+      if ((t = e.target.closest("[data-save]")) && !t.disabled) K.busy(t, 700).then(function () { r.vars = sel; r.leaf = leaf; r.path = pathOf(leaf); r.synced = 0; api.close(); L.update(r.id, {}); window.toast({ type: "success", title: "保存成功", desc: r.name + " · 可点击「同步」推送到 DMS" }); });
+    });
+    api.el.addEventListener("input", function (e) { if (e.target.hasAttribute("data-tq")) { q = e.target.value.trim(); var tr = api.el.querySelector("[data-tree]"); tr.innerHTML = treeHtml(); K.R(tr); } });
+    api.el.addEventListener("dragstart", function (e) { var t = e.target.closest && e.target.closest(".et-tag"); if (!t) return; drag = +t.getAttribute("data-i"); t.classList.add("drag"); });
+    api.el.addEventListener("dragover", function (e) { var t = e.target.closest && e.target.closest(".et-tag"); if (drag == null || !t) return; e.preventDefault(); api.el.querySelectorAll(".et-tag.over").forEach(function (x) { x.classList.remove("over"); }); t.classList.add("over"); });
+    api.el.addEventListener("drop", function (e) { var t = e.target.closest && e.target.closest(".et-tag"); if (drag == null || !t) return; e.preventDefault(); var to = +t.getAttribute("data-i"), k = sel.splice(drag, 1)[0]; sel.splice(to, 0, k); drag = null; redraw(); });
+    api.el.addEventListener("dragend", function () { drag = null; });
+  }
+  host.innerHTML = K.header({ title: "eTMF 归档设置", desc: "为系统生成的各类文件设置命名规则与 DMS 中的 TMF 归档位置；配置后可单独同步，或一次同步全部到 DMS。", actions: '<button type="button" class="btn" data-sync-all>' + I("refresh-cw", 15) + "同步到DMS</button>" }) + "<div data-lst></div>";
+  var L = K.list(host.querySelector("[data-lst]"), {
+    title: "eTMF 归档设置", key: "id", rows: ROWS, searchPh: "搜索类型名称", searchKeys: ["name"], colsBtn: false,
+    totalExtra: function () { return "已配置 " + ROWS.filter(function (r) { return r.leaf; }).length + " 种"; },
+    cols: [
+      { label: "类型", w: 180, render: function (r) { return '<b style="font-weight:500">' + esc(r.name) + "</b>"; } },
+      { label: "命名规则", w: 360, wrap: true, render: function (r) { return varsHtml(r.vars); } },
+      { label: "ETMF归档位置", w: 320, wrap: true, render: function (r) { return r.path ? '<span class="et-path">' + I("folder", 14) + esc(r.path) + "</span>" : '<span class="subtle">-</span>'; } },
+      { label: "同步状态", render: function (r) { return !r.leaf ? '<span class="badge"><span class="d"></span>未配置</span>' : r.synced ? '<span class="badge success"><span class="d"></span>已同步</span>' : '<span class="badge warning"><span class="d"></span>待同步</span>'; } }
+    ],
+    actions: function (r) { return [
+      { key: "cfg", label: "配置", icon: "settings", inline: true, iconOnly: true, run: function () { cfgDlg(r, L); } },
+      { key: "sync", label: "同步", icon: "refresh-cw", inline: true, iconOnly: true, hidden: !r.leaf, run: function () {
+        var b = host.querySelector('tr[data-id="' + r.id + '"] [data-act="sync"] svg'); if (b) b.classList.add("spin");
+        setTimeout(function () { r.synced = 1; L.update(r.id, {}); window.toast({ type: "success", title: "同步成功", desc: r.name }); }, 900);
+      } }
+    ]; },
+    onRow: function (r) { cfgDlg(r, L); }
+  });
+  host.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sync-all]"); if (!b) return;
+    var pend = ROWS.filter(function (r) { return r.leaf && !r.synced; }).length;
+    b.innerHTML = I("loader-circle", 15, "spin") + "同步中..."; b.disabled = true; K.R(b);
+    setTimeout(function () { ROWS.forEach(function (r) { if (r.leaf) r.synced = 1; }); L.render(); b.innerHTML = I("refresh-cw", 15) + "同步到DMS"; b.disabled = false; K.R(b); window.toast({ type: "success", title: "同步成功", desc: "已同步 " + pend + " 种文件类型的归档设置到 DMS" }); }, 1200);
+  });
+  K.R(host);
+});
+</script>
+</body>
+</html>

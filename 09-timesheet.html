@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 工时填报</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "outer", top: "timesheet", active: "ts_fill", crumbs: [["工时管理"], ["工时填报"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .week-nav{display:flex;align-items:center;gap:8px}
+  .week-nav b{font:600 15px var(--font-num)}
+  .ts{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+  .ts th{height:var(--head-h);padding:0 8px;background:var(--table-head);border-bottom:1px solid var(--border);font-size:12px;font-weight:500;color:var(--muted-foreground);text-align:center;white-space:nowrap}
+  .ts th.l{text-align:left;padding-left:var(--cell-px)}
+  .ts th .d{display:block;font:600 13px var(--font-num);color:var(--foreground)}
+  .ts th.today{color:var(--primary-text)}
+  .ts th.today .d{color:var(--primary-text)}
+  .ts th.wk{background:var(--gray-50)}
+  .ts td{height:var(--row-h);padding:0 4px;border-bottom:1px solid var(--divider);text-align:center;background:var(--card)}
+  .ts td.l{text-align:left;padding:0 var(--cell-px)}
+  .ts td.wk{background:var(--sub-surface)}
+  .ts td.today{background:color-mix(in oklab,var(--primary-soft) 55%,var(--card))}
+  .ts tr:hover td{background:var(--row-hover)}
+  .hr{width:56px;height:calc(var(--ctl-h) - 2px);border:1px solid transparent;border-radius:6px;background:transparent;text-align:center;font:500 13px var(--font-num);color:var(--foreground);outline:0;transition:border-color var(--dur-1),box-shadow var(--dur-1),background var(--dur-1)}
+  .hr:hover{border-color:var(--border)}
+  .hr:focus{border-color:var(--ring);box-shadow:0 0 0 3px var(--primary-ring);background:var(--card)}
+  .hr::placeholder{color:var(--gray-300)}
+  .hr.saved{animation:aiWritten 1.2s var(--ease-out)}
+  .ts tfoot td{height:40px;background:var(--sub-surface);font:600 13px var(--font-num);border-top:1px solid var(--border);border-bottom:0}
+  .ts tfoot td.over{color:var(--warning-text)}
+  .ts .tot{font:600 13px var(--font-num)}
+  .proj-cell{display:flex;align-items:center;gap:8px;min-width:0}
+  .proj-cell .cell-2l{display:flex;flex-direction:column;line-height:1.35;min-width:0}
+  .proj-cell .cell-2l b{font-weight:500}
+  .proj-cell .cell-2l small{font-size:12px;color:var(--subtle-foreground)}
+  .week-sum{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:center}
+  .day-bars{display:flex;align-items:flex-end;gap:10px;height:88px}
+  .day-bars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+  .day-bars .bar{width:100%;max-width:22px;border-radius:4px 4px 0 0;background:var(--chart-1);transition:height var(--dur-4) var(--ease-out)}
+  .day-bars .bar.under{background:var(--teal-200)}
+  .day-bars small{font:500 11px var(--font-num);color:var(--subtle-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main">
+      <h1 class="ph-title">工时填报</h1>
+      <div class="week-nav">
+        <button class="btn ghost icon sm" aria-label="上一周"><i data-i="chevron-left" data-s="16"></i></button>
+        <b>2026 第 48 周</b><span class="subtle num" style="font-size:13px">11-23 至 11-29</span>
+        <button class="btn ghost icon sm" aria-label="下一周"><i data-i="chevron-right" data-s="16"></i></button>
+        <button class="btn ghost sm">本周</button>
+        <span class="badge dashed">未提交</span>
+      </div>
+    </div>
+    <div class="ph-actions">
+      <span class="save-ind subtle row" style="gap:5px;font-size:12px" id="autosave"><i data-i="circle-check" data-s="13"></i>已自动保存</span>
+      <button class="btn"><i data-i="copy" data-s="15"></i>复制上周</button>
+      <button class="btn ai" id="ai-ts"><i data-i="sparkles" data-s="15"></i>根据日程预填</button>
+      <button class="btn primary" id="submit"><i data-i="send" data-s="15"></i>提交本周</button>
+    </div>
+  </div>
+
+  <div class="card"><div class="card-bd week-sum">
+    <div class="col" style="gap:2px"><span class="subtle" style="font-size:12px">本周合计</span><span style="font:600 28px/36px var(--font-num)" id="wk-total">0</span><span class="subtle" style="font-size:12px">标准 40 小时 · <span id="wk-gap"></span></span></div>
+    <div class="day-bars" id="day-bars" aria-label="每日工时"></div>
+  </div></div>
+
+  <div class="card flush">
+    <div class="toolbar">
+      <div class="tabs pill"><button class="on">按项目</button><button>按日期</button></div>
+      <span class="sp"></span>
+      <span class="subtle" style="font-size:12px">输入小时数，支持 0.5 步长 · <kbd>Tab</kbd> 横向移动 · <kbd>↵</kbd> 下一行</span>
+    </div>
+    <div class="tbl-wrap">
+      <table class="ts" id="ts" aria-label="周工时表">
+        <thead><tr id="ts-head"></tr></thead>
+        <tbody id="ts-body"></tbody>
+        <tfoot><tr id="ts-foot"></tr></tfoot>
+      </table>
+    </div>
+    <div class="card-ft"><button class="btn soft sm" id="add-row"><i data-i="plus" data-s="13"></i>添加项目 / 服务类型</button><span class="grow"></span><span class="subtle" style="font-size:12px">提交后将发送给直线经理 <b style="font-weight:500;color:var(--foreground)">李娜</b> 审批</span></div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  var days = [["一", "23"], ["二", "24"], ["三", "25"], ["四", "26"], ["五", "27"], ["六", "28"], ["日", "29"]];
+  var today = 4;
+  var rows = [
+    { code: "XG102-301", short: "XG", type: "现场监查", v: [8, 8, 6, 2, "", "", ""] },
+    { code: "XG102-301", short: "XG", type: "报告撰写", v: ["", "", 2, 3, "", "", ""] },
+    { code: "HY-2207", short: "HY", type: "远程监查", v: ["", "", "", 2, "", "", ""] },
+    { code: "非项目", short: "—", type: "培训 / 内部会议", v: ["", 1, "", 1, "", "", ""], np: true }
+  ];
+  var head = '<th class="l" style="min-width:260px">项目 / 服务类型</th>' + days.map(function (d, i) { return '<th class="' + (i === today ? "today " : "") + (i > 4 ? "wk" : "") + '">周' + d[0] + '<span class="d">' + d[1] + "</span></th>"; }).join("") + '<th style="width:72px">合计</th><th style="width:40px"></th>';
+  document.getElementById("ts-head").innerHTML = head;
+  function render() {
+    document.getElementById("ts-body").innerHTML = rows.map(function (r, ri) {
+      return "<tr><td class=\"l\"><div class=\"proj-cell\"><span class=\"proj-avatar\"" + (r.np ? ' style="background:var(--muted);color:var(--muted-foreground)"' : "") + ">" + r.short + '</span><div class="cell-2l"><b class="num">' + r.code + "</b><small>" + r.type + "</small></div></div></td>" +
+        r.v.map(function (v, di) { return '<td class="' + (di === today ? "today " : "") + (di > 4 ? "wk" : "") + '"><input class="hr" inputmode="decimal" data-r="' + ri + '" data-d="' + di + '" value="' + v + '" placeholder="–" aria-label="' + r.code + " " + r.type + " 周" + days[di][0] + '"></td>'; }).join("") +
+        '<td class="tot" data-tot="' + ri + '"></td><td><button class="btn ghost icon sm" aria-label="删除行">' + I("x", 14) + "</button></td></tr>";
+    }).join("");
+    window.renderIcons(document.getElementById("ts-body"));
+    totals();
+  }
+  function totals() {
+    var colT = [0, 0, 0, 0, 0, 0, 0], all = 0;
+    rows.forEach(function (r, ri) {
+      var t = 0; r.v.forEach(function (v, di) { var n = parseFloat(v) || 0; t += n; colT[di] += n; });
+      all += t; var c = document.querySelector('[data-tot="' + ri + '"]'); if (c) c.textContent = t || "–";
+    });
+    document.getElementById("ts-foot").innerHTML = '<td class="l" style="font-family:var(--font-sans);font-weight:500">每日合计</td>' + colT.map(function (t, i) { return '<td class="' + (t > 8 ? "over" : "") + '">' + (t || "–") + "</td>"; }).join("") + "<td>" + all + "</td><td></td>";
+    document.getElementById("wk-total").textContent = all;
+    document.getElementById("wk-gap").textContent = all >= 40 ? "已填满" : "还差 " + (40 - all) + " 小时";
+    document.getElementById("day-bars").innerHTML = colT.map(function (t, i) {
+      var h = Math.max(2, Math.min(t, 10) / 10 * 48);
+      return '<div><div class="bar' + (t < 8 && i < 5 ? " under" : "") + '" style="height:' + h + 'px" title="周' + days[i][0] + " " + t + ' 小时"></div><small>' + (t || 0) + "h</small><small>周" + days[i][0] + "</small></div>";
+    }).join("");
+  }
+  render();
+  var saveT;
+  document.getElementById("ts-body").addEventListener("input", function (e) {
+    var t = e.target; if (!t.classList.contains("hr")) return;
+    t.value = t.value.replace(/[^\d.]/g, "");
+    rows[t.dataset.r].v[t.dataset.d] = t.value; totals();
+    var as = document.getElementById("autosave"); as.innerHTML = I("loader-circle", 13, "spin") + "保存中…"; window.renderIcons(as);
+    clearTimeout(saveT);
+    saveT = setTimeout(function () { as.innerHTML = I("circle-check", 13) + "已自动保存"; window.renderIcons(as); t.classList.remove("saved"); void t.offsetWidth; t.classList.add("saved"); }, 700);
+  });
+  document.getElementById("ts-body").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.classList.contains("hr")) {
+      e.preventDefault(); var n = document.querySelector('.hr[data-r="' + (+e.target.dataset.r + 1) + '"][data-d="' + e.target.dataset.d + '"]'); if (n) n.focus();
+    }
+  });
+  document.getElementById("ai-ts").onclick = function () {
+    var b = this; b.classList.add("loading"); b.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 15, "spin") + "</span>"); window.renderIcons(b);
+    setTimeout(function () {
+      b.classList.remove("loading"); b.querySelector(".spin-wrap").remove();
+      rows[0].v[4] = 6; rows[1].v[4] = 2; render();
+      [['0', '4'], ['1', '4']].forEach(function (p) { var el = document.querySelector('.hr[data-r="' + p[0] + '"][data-d="' + p[1] + '"]'); el.classList.add("saved"); el.style.background = "var(--ai-bg)"; el.style.borderColor = "var(--ai-bd)"; });
+      window.toast({ type: "ai", title: "已根据日程预填周五 8 小时", desc: "来源：钉钉日程「XG102 01 中心访视收尾」「监查报告撰写」", actions: '<button class="btn link sm">撤销</button>' });
+    }, 1300);
+  };
+  document.getElementById("submit").onclick = function () {
+    var total = parseFloat(document.getElementById("wk-total").textContent);
+    if (total < 40) { window.toast({ type: "warning", title: "本周工时不足 40 小时", desc: "仍可提交，审批人会看到不足提示", actions: '<button class="btn link sm">仍然提交</button>' }); return; }
+    window.toast({ type: "success", title: "已提交第 48 周工时", desc: "已发送给 李娜 审批" });
+  };
+  document.getElementById("add-row").onclick = function () { rows.push({ code: "RT-118", short: "RT", type: "项目会议", v: ["", "", "", "", "", "", ""] }); render(); var last = document.querySelector('.hr[data-r="' + (rows.length - 1) + '"][data-d="' + today + '"]'); last.focus(); };
+});
+</script>
+</body>
+</html>

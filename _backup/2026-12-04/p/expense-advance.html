@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 垫付管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "advance", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["费用管理"], ["垫付管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .ad-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  .ad-sec{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;font-size:13px;font-weight:600;color:var(--gray-700)}
+  .ad-st{padding:14px 16px}
+  .ad-st .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:600}
+  .ad-st .hd .cc{font-size:18px;color:var(--gray-600)}
+  .ad-st .hd .cnt{font-size:12px;font-weight:500;color:var(--muted-foreground)}
+  .ad-st .r{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:13px}
+  .ad-st .r span:first-child{color:var(--muted-foreground)}
+  .ad-st .r b{font:600 15px var(--font-num)}
+  .ad-st .ad-g{color:var(--success-text)}
+  .ad-st .ad-rd{color:var(--danger-text)}
+  .ad-st .ad-o{color:var(--warning-text)}
+  .ad-st.click{cursor:pointer}
+  .ad-st.click:hover{border-color:var(--gray-400);box-shadow:var(--shadow-md)}
+  .ad-empty{padding:20px 0;text-align:center;font-size:13px;color:var(--muted-foreground);border:1px dashed var(--border);border-radius:var(--radius)}
+  .ad-info{display:grid;grid-template-columns:1fr 1fr;gap:8px 32px;padding:12px 14px;margin-bottom:16px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);font-size:13px}
+  .ad-info>div{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .ad-info .k{color:var(--muted-foreground)}
+  .ad-info .v{font-weight:500}
+  .ad-ccy{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:6px;border-radius:var(--radius);background:var(--sub-surface);font-size:13px}
+  .ad-ccy b{font-family:var(--font-num)}
+  .ad-alloc{font:600 13px var(--font-num);color:var(--primary-text)}
+  .ad-warn{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:12px;border-radius:var(--radius);background:var(--warning-bg);border:1px solid var(--warning-bd,var(--border));color:var(--warning-text);font-size:13px}
+  .ad-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ad-sum{display:flex;align-items:center;gap:24px;margin:10px 0;font-size:13px}
+  .ad-sum b{font-family:var(--font-num)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你处理垫付：按垫付日期自动分配回款金额，提示待回款时间最长的记录，或整理一批请款清单。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="banknote" data-s="15"></i>列出待回款超过 30 天的垫付</button>
+    <button><i data-i="list-checks" data-s="15"></i>把未请款的垫付整理成一个请款批次</button>
+    <button><i data-i="chart-column" data-s="15"></i>按币种汇总待回款金额</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+
+  /* ---------------- 枚举（取自 lib/constants/expense.ts：ADVANCE_PAYMENT_STATUS_MAP / PREPAYMENT_STATUS_MAP）---------------- */
+  var AST = { 1: ['danger', '待回款'], 2: ['warning', '部分回款'], 3: ['success', '已完成'], 4: ['info', '超额回款'] };
+  var PST = { 1: ['success', '活跃'], 2: ['neutral', '已用完'] };
+  var CUR = { 1: ['CNY', '¥', '人民币'], 2: ['USD', '$', '美元'], 3: ['SGD', 'S$', '新加坡元'], 4: ['JPY', '¥', '日元'] };
+  var CUR_OPTS = Object.keys(CUR).map(function (k) { return { label: CUR[k][2] + ' (' + CUR[k][0] + ')', value: k }; });
+  var EXP_ITEMS = ['差旅费', '伦理审查费', '会议费', '受试者补贴', '检测费', '服务费'];
+  var SPECIAL_ITEMS = ['垫付款（特殊费用）', '场地押金（特殊费用）'];
+  var ME = '李娜', seq = 100;
+  function num(v) { return parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0; }
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function money(n, cur) { return K.money(n, CUR[cur][0]); }
+  /* 回款状态由已回款与垫付金额比较得出（对应 RemittanceHistory.getStatus）：0 → 待回款；小于垫付 → 部分回款；相等 → 已完成；大于 → 超额回款 */
+  function sync(r) { r.pend = r2(Math.max(0, r.adv - r.ret)); r.status = r.ret === 0 ? 1 : r.ret < r.adv ? 2 : r2(r.ret) === r2(r.adv) ? 3 : 4; return r; }
+
+  /* ---------------- 垫付记录（sp: 1 为特殊费用垫付：对公、无业务关联；未请款时才可删除）---------------- */
+  var ROWS = [
+    { id: 1, no: 'BX-2026-0061', emp: '李娜', corp: 0, cat: '国际会议-差旅', cur: 1, adv: 9420.5, ret: 9420.5, batch: 'QK-20261105-01', date: '2026-11-03 10:12:33' },
+    { id: 2, no: 'BX-2026-0061', emp: '李娜', corp: 0, cat: '国际会议-注册费', cur: 2, adv: 1200, ret: 600, batch: 'QK-20261105-01', date: '2026-11-03 10:12:33' },
+    { id: 3, no: 'BX-2026-0062', emp: '张伟', corp: 0, cat: '差旅费-交通与住宿', cur: 1, adv: 3986.4, ret: 0, batch: '', date: '2026-11-14 09:30:21' },
+    { id: 4, no: 'BX-2026-0058', emp: '王芳', corp: 0, cat: '受试者补贴-交通补贴', cur: 1, adv: 1560, ret: 1560, batch: 'QK-20261020-01', date: '2026-10-16 15:08:40' },
+    { id: 5, no: 'FY-2026-0182', emp: '王磊', corp: 1, cat: '检测费-PK 样本', cur: 1, adv: 18400, ret: 0, batch: '', date: '2026-11-20 15:08:52' },
+    { id: 6, no: '', emp: '李娜', corp: 1, cat: '垫付款（特殊费用）', cur: 1, adv: 25000, ret: 0, batch: '', date: '2026-11-12 11:05:22', sp: 1 },
+    { id: 7, no: '', emp: '李娜', corp: 1, cat: '场地押金（特殊费用）', cur: 3, adv: 3200, ret: 3200, batch: 'QK-20261020-01', date: '2026-10-08 16:21:09', sp: 1 },
+    { id: 8, no: 'BX-2026-0049', emp: '刘洋', corp: 0, cat: '会议费-餐饮', cur: 1, adv: 8800, ret: 9000, batch: 'QK-20261020-01', date: '2026-10-12 10:44:31' },
+    { id: 9, no: 'BX-2026-0055', emp: '赵敏', corp: 0, cat: '差旅费-住宿', cur: 1, adv: 2100, ret: 800, batch: '', date: '2026-11-08 18:02:17' },
+    { id: 10, no: '', emp: '王磊', corp: 1, cat: '垫付款（特殊费用）', cur: 1, adv: 6400, ret: 0, batch: '', date: '2026-11-25 09:37:50', sp: 1 }
+  ].map(sync);
+  function rowOf(id) { return ROWS.filter(function (x) { return x.id === id; })[0]; }
+
+  /* 回款历史（按垫付记录 id）：d 日期，a 金额，u 操作人，m 备注 */
+  var RET = {
+    1: [{ d: '2026-11-18', a: 9420.5, u: '陈静', m: '申办方一次性回款' }],
+    2: [{ d: '2026-11-18', a: 600, u: '陈静', m: '首笔回款，余款待申办方确认' }],
+    4: [{ d: '2026-10-28', a: 1560, u: '陈静', m: '' }],
+    7: [{ d: '2026-10-28', a: 3200, u: '陈静', m: '押金退回' }],
+    8: [{ d: '2026-10-28', a: 9000, u: '陈静', m: '申办方多付 200 元，下批次冲抵' }],
+    9: [{ d: '2026-11-20', a: 800, u: '陈静', m: '' }]
+  };
+
+  /* 预付款（客户 / 项目预付保证金）：items 为适用扣款类型；已使用金额达到总额时为“已用完” */
+  var PRE = [
+    { id: 1, cur: 1, amt: 500000, used: 320000, date: '2026-02-10', remarks: '申办方首期保证金', items: EXP_ITEMS.slice() },
+    { id: 2, cur: 1, amt: 200000, used: 200000, date: '2026-06-01', remarks: '追加预付款，已全部抵扣', items: ['差旅费', '会议费'] },
+    { id: 3, cur: 2, amt: 50000, used: 12000, date: '2026-08-15', remarks: '国际会议预付', items: ['差旅费'] }
+  ];
+  function preSt(p) { return p.used >= p.amt ? 2 : 1; }
+
+  /* 请款批次（最新在前；列表里只有最新一条可删除）*/
+  var REQ = [
+    { id: 2, batch: 'QK-20261105-01', remarks: '10 月国际会议垫付', created: '2026-11-05 14:20:11', user: '李娜', ids: [1, 2] },
+    { id: 1, batch: 'QK-20261020-01', remarks: '10 月第一批', created: '2026-10-20 09:42:30', user: '李娜', ids: [4, 7, 8] }
+  ];
+  function batchOpts() { return REQ.map(function (q) { return { label: q.batch, value: q.batch }; }); }
+
+  /* 特殊费用录入历史（rid 为生成的垫付记录）*/
+  var SPH = [
+    { id: 3, rid: 10, item: '垫付款（特殊费用）', cur: 1, amt: 6400, start: '2026-11-20', end: '2026-11-24', files: [], remarks: '', user: '王磊', created: '2026-11-25 09:37:50' },
+    { id: 2, rid: 6, item: '垫付款（特殊费用）', cur: 1, amt: 25000, start: '2026-11-01', end: '2026-11-10', files: ['伦理会议场地费发票.pdf'], remarks: '先行垫付第三方伦理会议场地费', user: '李娜', created: '2026-11-12 11:05:22' },
+    { id: 1, rid: 7, item: '场地押金（特殊费用）', cur: 3, amt: 3200, start: '2026-10-05', end: '2026-10-08', files: ['押金收据.png', '场地合同.pdf'], remarks: '新加坡研究者会议场地押金', user: '李娜', created: '2026-10-08 16:21:09' }
+  ];
+
+  /* 小工具：按币种汇总 */
+  function sumBy(list, pick) {
+    var t = {}, ord = [];
+    list.forEach(function (r) { if (!(r.cur in t)) { t[r.cur] = 0; ord.push(r.cur); } t[r.cur] = r2(t[r.cur] + pick(r)); });
+    return { t: t, ord: ord };
+  }
+
+  /* ---------------- 统计卡片：垫付款统计（按币种）+ 预付款统计 ---------------- */
+function stCard(title, tag, rows, attr) {
+  return '<div class="card ad-st' + (attr ? ' click' : '') + '"' + (attr || '') + '><div class="hd"><span>' + title + '</span>' + tag + '</div>' + rows.map(function (x) { return '<div class="r"><span>' + x[0] + '</span><b class="' + (x[2] || '') + '">' + x[1] + '</b></div>'; }).join('') + '</div>';
+}
+function preGroups() {
+  var t = {}, ord = [];
+  PRE.forEach(function (x) { if (!t[x.cur]) { t[x.cur] = { n: 0, amt: 0, used: 0 }; ord.push(x.cur); } t[x.cur].n++; t[x.cur].amt = r2(t[x.cur].amt + x.amt); t[x.cur].used = r2(t[x.cur].used + x.used); });
+  return { t: t, ord: ord };
+}
+function statsHtml() {
+  var a = sumBy(ROWS, function (r) { return r.adv; }), g = sumBy(ROWS, function (r) { return r.ret; }), p = sumBy(ROWS, function (r) { return r.pend; }), q = preGroups();
+  var adv = a.ord.map(function (c) { return stCard(CUR[c][0] + ' 币种统计', '<span class="cc">' + CUR[c][1] + '</span>', [['垫付总额', money(a.t[c], c)], ['已回款金额', money(g.t[c], c), 'ad-g'], ['待回款金额', money(p.t[c], c), 'ad-rd']]); }).join('');
+  var pre = q.ord.map(function (c) { var o = q.t[c]; return stCard('预付款统计 · ' + CUR[c][0], '<span class="cnt">' + o.n + ' 笔</span>', [['预付款总额', money(o.amt, c)], ['已使用金额', money(o.used, c), 'ad-o'], ['剩余金额', money(r2(o.amt - o.used), c), 'ad-g']], ' data-pre="' + c + '" role="button" tabindex="0"'); }).join('');
+  return '<div><div class="ad-sec">垫付款统计</div><div class="ad-stats">' + (adv || '<div class="ad-empty">暂无垫付数据</div>') + '</div></div><div><div class="ad-sec"><span>预付款统计（客户 / 项目预付保证金）</span><button type="button" class="btn sm" data-pre-new>' + I('plus', 14) + '新增预付款</button></div>' + (pre ? '<div class="ad-stats">' + pre + '</div>' : '<div class="ad-empty">暂无预付款数据，点击“新增预付款”开始添加</div>') + '</div>';
+}
+function paintStats() { var b = host.querySelector('[data-stats]'); if (b) { b.innerHTML = statsHtml(); K.R(b); } }
+
+/* ---------------- 预付款：新增 / 编辑（AddPrePayment）与明细弹窗（PrePaymentDetailDialog）---------------- */
+function rdv(el, n) {
+  var fd = el.querySelector('[data-field="' + n + '"]'); if (!fd) return '';
+  var s = fd.querySelector('.select .val'); if (s) return s.classList.contains('placeholder') ? '' : s.textContent;
+  var i = fd.querySelector('input,textarea'); return i ? i.value.trim() : '';
+}
+function curOf(label) { return CUR_OPTS.filter(function (o) { return o.label === label; })[0]; }
+function openPre(x, cur0, after) {
+  var o = { prefix: 'pp' }, ed = !!x, cur = x ? x.cur : (cur0 || 1);
+  var f = (ed ? '' : F.field({ field_name: 'cur', field_label: '币种', field_type: 'select', field_required: 1, field_options: CUR_OPTS, value: String(cur) }, o)) +
+    F.field({ field_name: 'amt', field_label: '预付款金额', field_type: 'money', currency: CUR[cur][0], field_required: 1, value: ed ? x.amt : '', hint: ed ? '已使用金额 ' + money(x.used, cur) + '，预付款金额不能小于该值' : '' }, o) +
+    F.field({ field_name: 'date', field_label: '预付款日期', field_type: 'date', field_required: 1, value: ed ? x.date : '', placeholder: '请选择预付款日期' }, o) +
+    F.field({ field_name: 'items', field_label: '扣款类型', field_type: 'checkbox', field_options: EXP_ITEMS, value: ed ? x.items : EXP_ITEMS, hint: '新增时默认全选；仅这些费用类型的垫付可抵扣该预付款', full: true }, o) +
+    F.field({ field_name: 'remarks', field_label: '备注', field_type: 'textarea', rows: 3, value: ed ? x.remarks : '', placeholder: '选填' }, o);
+  K.dialog({
+    title: ed ? '编辑预付款' : '新增预付款', desc: ed ? '预付款 #' + x.id + ' · ' + CUR[cur][2] : '记录客户 / 项目预付保证金，垫付费用可按扣款类型抵扣', icon: ed ? 'square-pen' : 'plus', size: 'lg',
+    body: '<div class="form-grid" style="--cols:2">' + f + '</div>', okText: '保存',
+    onOk: function (api) {
+      var el = api.el, amt = num(rdv(el, 'amt')), date = rdv(el, 'date'), err = '';
+      var c = ed ? cur : +(curOf(rdv(el, 'cur')) || { value: cur }).value;
+      var items = Array.prototype.map.call(el.querySelectorAll('[data-field="items"] input:checked'), function (i) { return i.value; });
+      if (amt <= 0) err = '预付款金额必须大于 0'; else if (ed && amt < x.used) err = '预付款金额不能小于已使用金额 ' + money(x.used, cur);
+      if (err) { window.toast({ type: 'danger', title: err }); return true; }
+      var rec = { cur: c, amt: amt, date: date, remarks: rdv(el, 'remarks'), items: items };
+      if (ed) Object.assign(x, rec); else PRE.unshift(Object.assign({ id: ++seq, used: 0 }, rec));
+      window.toast({ type: 'success', title: ed ? '预付款已更新' : '预付款已新增', desc: money(amt, c) });
+      paintStats(); if (after) after();
+    }
+  });
+}
+function preDlg(cur) {
+  function body() {
+    var list = PRE.filter(function (x) { return x.cur === cur; });
+    var rows = list.map(function (x) { return '<tr data-pid="' + x.id + '"><td class="num">' + x.id + '</td><td class="r num">' + money(x.amt, cur) + '</td><td class="r num" style="color:var(--warning-text)">' + money(x.used, cur) + '</td><td class="r num" style="color:var(--success-text)">' + money(r2(x.amt - x.used), cur) + '</td><td class="num">' + x.date + '</td><td>' + K.status(PST, preSt(x)) + '</td><td><div class="truncate" style="max-width:180px" title="' + esc(x.remarks) + '">' + esc(x.remarks || '—') + '</div></td><td class="r"><button type="button" class="btn sm" data-pedit>编辑</button></td></tr>'; }).join('');
+    return '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl" aria-label="预付款明细"><thead><tr><th>ID</th><th class="r">预付款金额</th><th class="r">已使用</th><th class="r">剩余金额</th><th>预付日期</th><th>状态</th><th>备注</th><th class="r" style="width:80px">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  var api = K.dialog({ title: '预付款明细 - ' + CUR[cur][2], desc: '币种 ' + CUR[cur][0] + ' · 已使用金额达到预付款总额后状态变为“已用完”', icon: 'wallet', size: 'lg', body: body(), footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+  var bd = api.el.querySelector('.dlg-bd');
+  api.el.addEventListener('click', function (e) {
+    var tr = e.target.closest('tr[data-pid]');
+    if (!tr || !e.target.closest('[data-pedit]')) return;
+    var rec = PRE.filter(function (x) { return String(x.id) === tr.getAttribute('data-pid'); })[0];
+    openPre(rec, cur, function () { bd.innerHTML = body(); K.R(bd); });
+  });
+}
+
+  /* ---------------- 列表：垫付记录（advance_payment_management/page.tsx）---------------- */
+  var L = null;
+  function isSp(r) { return r.sp === 1; }
+  function dash(v) { return v ? esc(v) : `<span class='subtle'>—</span>`; }
+  function refreshAll() { paintStats(); if (L) L.render(); }
+  /* 行操作：回款录入 / 回款历史；特殊费用垫付且未请款时才可删除（删除前需输入“确认删除”）*/
+  function rowActions(r) {
+    return [
+      { key: 'remit', label: '回款录入', icon: 'banknote', inline: true, run: function () { remitDlg(r); } },
+      { key: 'hist', label: '回款历史', icon: 'history', inline: true, iconOnly: true, run: function () { histDlg(r); } },
+      { key: 'del', label: '删除特殊费用垫付', icon: 'trash-2', inline: true, iconOnly: true, hidden: !(isSp(r) && !r.batch), run: function () { delSpecial(r); } }
+    ];
+  }
+  /* 批量请款：只有全部未请款的记录才能创建请款批次（对应 canOpenBatchPaymentRequest）；批量回款只要选中即可 */
+  function bulkReq(sel) {
+    if (sel.some(function (r) { return r.batch; })) { window.toast({ type: 'warning', title: '无法创建请款批次', desc: '选中记录里包含已请款的垫付，请取消勾选后重试' }); return; }
+    batchReqDlg(sel);
+  }
+  function viewList() {
+    host.innerHTML = K.header({ title: '垫付管理', desc: '记录员工为项目垫付的费用及申办方回款进度；回款状态由已回款与垫付金额比较得出，已请款的垫付不能再次请款。', actions: '<button type="button" class="btn" data-sp>特殊费用' + I('chevron-down', 14) + '</button><button type="button" class="btn" data-reqlist>' + I('clipboard-list', 15) + '请款记录</button>' }) +
+      `<div style='display:flex;flex-direction:column;gap:16px;margin-top:16px'><div data-stats style='display:flex;flex-direction:column;gap:16px'></div><div data-lst></div></div>`;
+    paintStats();
+    L = K.list(host.querySelector('[data-lst]'), {
+      title: '垫付记录', key: 'id', rows: ROWS, select: true, colsBtn: false,
+      searchPh: '搜索报销单号、员工姓名、费用类别', searchKeys: ['no', 'emp', 'cat'],
+      filters: [
+        { name: 'status', label: '回款状态', w: 140, options: Object.keys(AST).map(function (k) { return { label: AST[k][1], value: k }; }) },
+        { name: 'cur', label: '币种', w: 130, options: CUR_OPTS },
+        { name: 'batch', label: '请款批次', w: 170, options: batchOpts() }
+      ],
+      dateFilter: '垫付日期',
+      cols: [
+        { label: '报销单号', w: 190, num: true, render: function (r) { return `<div class='row' style='gap:6px;white-space:nowrap'>${dash(r.no)}${isSp(r) ? `<span class='badge info sq'>特殊费用</span>` : ''}</div>`; } },
+        { label: '员工姓名', render: function (r) { return K.avatar(r.emp); } },
+        { label: '是否对公', w: 90, render: function (r) { return r.corp ? '是' : '否'; } },
+        { label: '费用类别', w: 190, render: function (r) { return `<div class='truncate' style='max-width:220px' title='${esc(r.cat)}'>${esc(r.cat)}</div>`; } },
+        { label: '币种', render: function (r) { return CUR[r.cur][0]; } },
+        { label: '垫付金额', align: 'r', w: 130, render: function (r) { return money(r.adv, r.cur); } },
+        { label: '已回款金额', align: 'r', w: 130, render: function (r) { return `<span style='color:var(--success-text);font-weight:500'>${money(r.ret, r.cur)}</span>`; } },
+        { label: '待回款金额', align: 'r', w: 130, render: function (r) { return r.pend > 0 ? `<span style='color:var(--danger-text);font-weight:500'>${money(r.pend, r.cur)}</span>` : `<span class='subtle'>${money(0, r.cur)}</span>`; } },
+        { label: '请款批次', w: 150, num: true, render: function (r) { return dash(r.batch); } },
+        { label: '状态', render: function (r) { return K.status(AST, r.status); } },
+        { label: '垫付日期', w: 170, num: true, render: function (r) { return r.date; } }
+      ],
+      actions: rowActions,
+      totalExtra: function (vs) { var g = sumBy(vs, function (r) { return r.pend; }); return g.ord.length ? '待回款 ' + g.ord.map(function (c) { return `<b class='num'>${money(g.t[c], c)}</b>`; }).join(' / ') : '无待回款'; },
+      bulk: [
+        { key: 'req', label: '批量请款', icon: 'send', run: bulkReq },
+        { key: 'remit', label: '批量回款', icon: 'banknote', run: function (sel) { batchRemitDlg(sel); } },
+        { key: 'export', label: '导出', icon: 'download', run: function (sel) { window.toast({ type: 'success', title: '已开始导出', desc: '垫付管理数据_' + Date.now() + '.xlsx，共 ' + sel.length + ' 条' }); } }
+      ],
+      bulkExtra: function (sel) { var g = sumBy(sel, function (r) { return r.adv; }); return '垫付 ' + g.ord.map(function (c) { return `<b class='num'>${money(g.t[c], c)}</b>`; }).join(' / '); },
+      emptyTitle: '暂无垫付记录', emptyDesc: '调整筛选条件，或通过“特殊费用 → 费用录入”新增一笔垫付。'
+    });
+    host.onclick = function (e) {
+      var t;
+      if ((t = e.target.closest('[data-pre]'))) { preDlg(+t.getAttribute('data-pre')); return; }
+      if (e.target.closest('[data-pre-new]')) { openPre(null); return; }
+      if (e.target.closest('[data-reqlist]')) { reqListDlg(); return; }
+      if ((t = e.target.closest('[data-sp]'))) {
+        var p = window.pop(t, `<button type='button' class='menu-i' data-m='entry'>${I('plus', 15)}费用录入</button><button type='button' class='menu-i' data-m='hist'>${I('history', 15)}录入历史</button>`, { width: 180 });
+        if (p) p.addEventListener('click', function (ev) {
+          var m = ev.target.closest('[data-m]'); if (!m) return;
+          window.closePop();
+          if (m.getAttribute('data-m') === 'entry') specialEntryDlg(); else specialHistDlg();
+        });
+      }
+    };
+    host.onkeydown = function (e) {
+      var t = e.target.closest && e.target.closest('[data-pre]');
+      if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); preDlg(+t.getAttribute('data-pre')); }
+    };
+    K.R(host);
+  }
+
+  /* ---------------- 弹窗：回款录入 / 回款历史 / 删除特殊费用垫付 ---------------- */
+  function infoGrid(rows) {
+    return `<div class='ad-info'>` + rows.map(function (x) { return `<div><span class='k'>${x[0]}</span><span class='v'>${x[1]}</span></div>`; }).join('') + `</div>`;
+  }
+  function baseRows(r) {
+    return [['报销单号', r.no ? esc(r.no) : '—'], ['费用类别', esc(r.cat)], ['垫付金额', money(r.adv, r.cur)], ['已回款金额', `<span style='color:var(--success-text)'>${money(r.ret, r.cur)}</span>`], ['待回款金额', `<span style='color:var(--danger-text)'>${money(r.pend, r.cur)}</span>`], ['回款状态', K.status(AST, r.status)]];
+  }
+  /* 回款录入（RemittanceRecord）：回款金额与回款日期必填，备注选填；累计回款超过垫付金额时状态记为“超额回款” */
+  function remitDlg(r) {
+    var o = { prefix: 'rm' };
+    var body = infoGrid(baseRows(r).slice(0, 5)) + `<div class='form-grid' style='--cols:2'>` +
+      F.field({ field_name: 'amt', field_label: '回款金额', field_type: 'money', currency: CUR[r.cur][0], field_required: 1, placeholder: '请输入回款金额', hint: '待回款 ' + money(r.pend, r.cur) + '；超出垫付金额时记为“超额回款”' }, o) +
+      F.field({ field_name: 'date', field_label: '回款日期', field_type: 'date', field_required: 1, value: '2026-11-27', placeholder: '请选择回款日期' }, o) +
+      F.field({ field_name: 'memo', field_label: '备注', field_type: 'textarea', rows: 3, placeholder: '选填', full: true }, o) + `</div>`;
+    K.dialog({
+      title: '回款录入', desc: esc(r.no || r.cat), icon: 'banknote', body: body, okText: '确认录入',
+      onOk: function (api) {
+        var amt = num(rdv(api.el, 'amt')), date = rdv(api.el, 'date');
+        if (amt <= 0) { window.toast({ type: 'danger', title: '回款金额必须大于 0' }); return true; }
+        var over = r2(r.ret + amt) > r.adv;
+        (RET[r.id] = RET[r.id] || []).push({ d: date, a: amt, u: ME, m: rdv(api.el, 'memo') });
+        r.ret = r2(r.ret + amt); sync(r);
+        window.toast({ type: 'success', title: '回款已录入', desc: money(amt, r.cur) + (over ? '，累计回款超过垫付金额，状态记为“超额回款”' : '') });
+        refreshAll();
+      }
+    });
+  }
+  /* 回款历史（RemittanceHistory）：顶部信息 + 回款明细表，末行为合计 */
+  function histDlg(r) {
+    var list = RET[r.id] || [], tot = 0;
+    list.forEach(function (x) { tot += x.a; });
+    var rows = list.map(function (x) { return `<tr><td class='num'>${x.d}</td><td class='r num' style='font-weight:600'>${money(x.a, r.cur)}</td><td>${esc(x.u)}</td><td class='subtle'>${esc(x.m || '—')}</td></tr>`; }).join('');
+    var foot = `<tr style='background:var(--sub-surface)'><td><b>合计</b></td><td class='r num' style='color:var(--success-text);font-weight:600'>${money(r2(tot), r.cur)}</td><td></td><td></td></tr>`;
+    var tbl = list.length ? `<div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius)'><table class='tbl' aria-label='回款历史'><thead><tr><th>回款日期</th><th class='r'>回款金额</th><th>操作人</th><th>备注</th></tr></thead><tbody>${rows}${foot}</tbody></table></div>` : `<div class='empty'><span class='e-art'>${I('inbox', 24)}</span><h4>暂无回款记录</h4></div>`;
+    K.dialog({ title: '回款历史', desc: esc(r.no || r.cat), icon: 'history', size: 'lg', body: infoGrid(baseRows(r)) + tbl, footer: `<button type='button' class='btn primary' data-x>关闭</button>` });
+  }
+  /* 删除特殊费用垫付（SpecialExpenseDeleteConfirmDialog）：输入“确认删除”后才能点删除；相关自动预付款回款同步回滚 */
+  function delSpecial(r) {
+    var KEY = '确认删除';
+    K.dialog({
+      title: '删除特殊费用垫付', size: 'sm', role: 'alertdialog', icon: 'trash-2', tone: 'danger',
+      desc: `<span style='color:var(--destructive)'>删除后相关自动预付款回款也会同步回滚。</span>请输入 <b>${KEY}</b> 后继续。`,
+      body: `<div class='input'><input data-del-in placeholder='${KEY}' autocomplete='off'></div>`,
+      footer: `<button type='button' class='btn' data-x>取消</button><button type='button' class='btn danger' data-ok disabled>删除</button>`,
+      onOpen: function (a) { var inp = a.el.querySelector('[data-del-in]'), ok = a.el.querySelector('[data-ok]'); inp.addEventListener('input', function () { ok.disabled = inp.value !== KEY; }); },
+      onOk: function () {
+        ROWS.splice(ROWS.indexOf(r), 1); delete RET[r.id];
+        SPH = SPH.filter(function (x) { return x.rid !== r.id; });
+        L.remove(r.id); paintStats();
+        window.toast({ type: 'success', title: '已删除特殊费用垫付', desc: r.cat });
+      }
+    });
+  }
+
+  /* ---------------- 弹窗：批量请款（BatchPaymentRequest）/ 批量回款（BatchRemittanceRecord）---------------- */
+  function refreshBatchFilter() {
+    var f = host.querySelector(`[data-filter='batch']`);
+    if (f) f.setAttribute('data-opts', JSON.stringify([{ label: '全部请款批次', value: '' }].concat(batchOpts())));
+  }
+  function batchReqDlg(sel) {
+    var g = sumBy(sel, function (r) { return r.adv; }), cnt = {};
+    sel.forEach(function (r) { cnt[r.cur] = (cnt[r.cur] || 0) + 1; });
+    var stat = g.ord.map(function (c) { return `<div class='ad-ccy'><span><b>${CUR[c][0]}</b> <span class='subtle'>${cnt[c]} 条记录</span></span><b style='color:var(--primary-text)'>${money(g.t[c], c)}</b></div>`; }).join('');
+    var rows = sel.map(function (r) { return `<tr><td class='num'>${r.no ? esc(r.no) : '—'}</td><td>${esc(r.emp)}</td><td>${esc(r.cat)}</td><td>${CUR[r.cur][0]}</td><td class='r num'>${money(r.adv, r.cur)}</td><td class='num'>${r.date.slice(0, 10)}</td></tr>`; }).join('');
+    var body = `<div class='subtle' style='font-size:13px;margin-bottom:8px'>选中记录 <b class='num'>${sel.length}</b> 条</div><div style='font-size:13px;margin-bottom:6px'>请款金额明细</div>${stat}<div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius);margin:10px 0 12px;max-height:240px'><table class='tbl' aria-label='请款记录'><thead><tr><th>报销单号</th><th>经办人</th><th>费用类别</th><th>币种</th><th class='r'>垫付金额</th><th>垫付日期</th></tr></thead><tbody>${rows}</tbody></table></div><div class='form-grid' style='--cols:1'>` + F.field({ field_name: 'memo', field_label: '备注', field_type: 'textarea', rows: 3, placeholder: '选填' }, { prefix: 'bq' }) + `</div>`;
+    K.dialog({
+      title: '创建请款批次', desc: '创建后自动导出请款清单，并给所选垫付标记批次号', icon: 'send', size: 'lg', body: body, okText: '创建请款批次', validate: false,
+      onOk: function (api) {
+        var day = '20261127', n = REQ.filter(function (q) { return q.batch.indexOf('QK-' + day) === 0; }).length + 1, batch = 'QK-' + day + '-' + (n < 10 ? '0' + n : n);
+        REQ.unshift({ id: ++seq, batch: batch, remarks: rdv(api.el, 'memo'), created: '2026-11-27 10:24:36', user: ME, ids: sel.map(function (r) { return r.id; }) });
+        sel.forEach(function (r) { r.batch = batch; });
+        L.clearSel(); paintStats(); refreshBatchFilter();
+        window.toast({ type: 'success', title: '请款批次已创建', desc: batch + ' · 共 ' + sel.length + ' 条，已导出批量请款清单' });
+      }
+    });
+  }
+  function batchRemitDlg(sel) {
+    var groups = {}, ord = [], o = { prefix: 'br' };
+    sel.forEach(function (r) { if (!groups[r.cur]) { groups[r.cur] = { rows: [], pend: 0 }; ord.push(r.cur); } groups[r.cur].rows.push(r); groups[r.cur].pend = r2(groups[r.cur].pend + r.pend); });
+    var S = { cur: ord.length === 1 ? ord[0] : null, amt: {}, date: '' };
+    /* 按垫付日期升序（同一时间按 id 倒序）依次分配，每条不超过待回款；多出的金额并入最后一条 */
+    function alloc(g, amount) {
+      var m = {}, left = amount, list = g.rows.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : b.id - a.id; });
+      list.forEach(function (r) { var x = left > 0 ? Math.min(left, r.pend) : 0; m[r.id] = r2(x); left = r2(left - x); });
+      if (left > 0 && list.length) m[list[list.length - 1].id] = r2(m[list[list.length - 1].id] + left);
+      return { list: list, m: m };
+    }
+    function count() { var n = 0; ord.forEach(function (c) { if (num(S.amt[c]) > 0) n += groups[c].rows.length; }); return n; }
+    function grpHtml() {
+      var g = groups[S.cur];
+      if (!g) return `<div class='subtle' style='padding:6px 0 12px;font-size:13px'>请先选择币种，再录入该币种的回款金额。</div>`;
+      var a = alloc(g, num(S.amt[S.cur])), tot = 0;
+      var rows = a.list.map(function (r) { tot += a.m[r.id]; return `<tr><td class='num'>${r.no ? esc(r.no) : esc(r.cat)}:${r.id}</td><td class='num'>${r.date}</td><td class='r num'>${money(r.pend, S.cur)}</td><td class='r num ad-alloc'>${a.m[r.id] > 0 ? money(a.m[r.id], S.cur) : '—'}</td></tr>`; }).join('');
+      var extra = tot > 0 ? `<span>本次分配总额：<b class='ad-alloc'>${money(r2(tot), S.cur)}</b></span>` : '';
+      return `<div class='ad-sec' style='margin:4px 0 6px'>垫付记录（按垫付日期排序）</div><div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius);max-height:240px'><table class='tbl' aria-label='垫付记录'><thead><tr><th>报销单号</th><th>垫付日期</th><th class='r'>待回款金额</th><th class='r'>本次分配</th></tr></thead><tbody>${rows}</tbody></table></div><div class='ad-sum'><span>共 ${g.rows.length} 条记录，待回款总额：<b style='color:var(--danger-text)'>${money(g.pend, S.cur)}</b></span>${extra}</div>`;
+    }
+    function upd(a) {
+      var b = a.el.querySelector('[data-grp]'), btn = a.el.querySelector('[data-ok]');
+      b.innerHTML = grpHtml(); K.R(b);
+      btn.disabled = !(S.date && count() > 0); btn.textContent = '确认回款 (' + count() + ' 条)';
+    }
+    var warn = ord.length > 1 ? `<div class='ad-warn'>${I('triangle-alert', 15)}选中的记录包含多个币种，请选择要回款的币种。不同币种需要分别录入回款。</div>` : '';
+    var opts = ord.map(function (c) { return { label: CUR[c][0] + '（' + groups[c].rows.length + ' 条记录，待回款 ' + money(groups[c].pend, c) + '）', value: String(c) }; });
+    var body = warn + `<div class='form-grid' style='--cols:1;margin-bottom:12px'>` + F.field({ field_name: 'cur', field_label: '选择币种', field_type: 'select', field_options: opts, value: S.cur ? String(S.cur) : '', placeholder: '请选择币种' }, o) + `</div><div data-grp></div><div class='form-grid' style='--cols:2;margin-top:12px'>` + F.field({ field_name: 'amt', field_label: '回款金额', field_type: 'money', currency: S.cur ? CUR[S.cur][0] : 'CNY', field_required: 1, disabled: !S.cur }, o) + F.field({ field_name: 'date', field_label: '回款日期', field_type: 'date', field_required: 1, placeholder: '请选择回款日期' }, o) + F.field({ field_name: 'memo', field_label: '备注', field_type: 'textarea', rows: 3, placeholder: '选填', full: true }, o) + `</div>`;
+    K.dialog({
+      title: '批量回款录入', desc: '按垫付日期先后依次分配回款金额，每条不超过其待回款，余额并入最后一条', icon: 'banknote', size: 'lg', body: body, validate: false,
+      footer: `<button type='button' class='btn' data-x>取消</button><button type='button' class='btn primary' data-ok disabled>确认回款 (0 条)</button>`,
+      onOpen: function (a) {
+        var el = a.el; upd(a);
+        el.addEventListener('change', function (e) {
+          var t = e.target, v = e.detail && e.detail.value, am;
+          if (t.id === 'br_cur' && v) { S.cur = +v; am = el.querySelector('#br_amt'); am.disabled = false; am.closest('.input').classList.remove('disabled'); am.value = S.amt[S.cur] || ''; el.querySelector('[data-cur]').textContent = CUR[S.cur][0]; upd(a); }
+          else if (t.classList && t.classList.contains('picker')) { S.date = t.querySelector('input').value; upd(a); }
+        });
+        el.addEventListener('input', function (e) { if (e.target.id === 'br_amt' && S.cur) { S.amt[S.cur] = e.target.value; upd(a); } });
+      },
+      onOk: function (a) {
+        var n = 0, tot = [];
+        ord.forEach(function (c) {
+          var amt = num(S.amt[c]); if (amt <= 0) return;
+          var al = alloc(groups[c], amt);
+          al.list.forEach(function (r) { var x = al.m[r.id]; if (x > 0) { (RET[r.id] = RET[r.id] || []).push({ d: S.date, a: x, u: ME, m: rdv(a.el, 'memo') }); r.ret = r2(r.ret + x); sync(r); n++; } });
+          tot.push(money(amt, c));
+        });
+        L.clearSel(); paintStats();
+        window.toast({ type: 'success', title: '批量回款已录入', desc: n + ' 条垫付，合计 ' + tot.join(' / ') });
+      }
+    });
+  }
+
+  /* ---------------- 弹窗：请款记录（PaymentRequestList）/ 批次详情（PaymentRequestDetailDialog）---------------- */
+  function reqRecs(q) { return q.ids.map(rowOf).filter(Boolean); }
+  function reqAmt(q) {
+    var g = sumBy(reqRecs(q), function (r) { return r.adv; });
+    return g.ord.length ? g.ord.map(function (c) { return `<div class='num' style='color:var(--primary-text);font-weight:500'>${CUR[c][0]} ${money(g.t[c], c)}</div>`; }).join('') : '—';
+  }
+  function unbatch(ids) { ids.forEach(function (id) { var r = rowOf(id); if (r) r.batch = ''; }); }
+  function ibtn(attr, ic, tt) { return `<button type='button' class='btn ghost icon sm' ${attr} aria-label='${tt}' title='${tt}'>${I(ic, 14)}</button>`; }
+  function reqListDlg() {
+    var delBtn = ibtn(`data-qx style='color:var(--destructive)'`, 'trash-2', '删除');
+    function body() {
+      if (!REQ.length) return `<div class='empty'><span class='e-art'>${I('inbox', 24)}</span><h4>暂无请款记录</h4><p>在垫付列表勾选未请款的记录，点击“批量请款”创建批次。</p></div>`;
+      var rows = REQ.map(function (q, i) {
+        var acts = ibtn('data-qv', 'eye', '查看') + ibtn('data-qd', 'download', '下载') + (i === 0 ? delBtn : '');
+        return `<tr data-q='${q.id}'><td class='num'><b>${esc(q.batch)}</b></td><td>${reqAmt(q)}</td><td class='num'>${reqRecs(q).length} 条</td><td class='num'>${q.created}</td><td><div class='truncate' style='max-width:200px' title='${esc(q.remarks)}'>${esc(q.remarks || '—')}</div></td><td class='r'><div class='acts'>${acts}</div></td></tr>`;
+      }).join('');
+      return `<div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius)'><table class='tbl' aria-label='请款记录'><thead><tr><th>批次号</th><th>请款金额</th><th>记录数</th><th>创建时间</th><th>备注</th><th class='r' style='width:120px'>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    var api = K.dialog({ title: '请款记录', desc: '每个批次对应一次导出的请款清单；只能删除最新的一个批次', icon: 'clipboard-list', size: 'lg', body: body(), footer: `<button type='button' class='btn primary' data-x>关闭</button>` });
+    var bd = api.el.querySelector('.dlg-bd');
+    function rep() { bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-q]'); if (!tr) return;
+      var q = REQ.filter(function (x) { return String(x.id) === tr.getAttribute('data-q'); })[0];
+      if (e.target.closest('[data-qv]')) reqDetailDlg(q, rep);
+      else if (e.target.closest('[data-qd]')) window.toast({ type: 'success', title: '已开始下载', desc: '请款批次_' + q.batch + '.xlsx' });
+      else if (e.target.closest('[data-qx]')) K.confirm({ danger: true, title: '删除请款记录', desc: '确定要删除这条请款记录吗？此操作无法撤销，批次内的垫付将恢复为未请款。', okText: '确定', onOk: function () {
+        REQ.splice(REQ.indexOf(q), 1); unbatch(q.ids); refreshBatchFilter(); refreshAll(); rep();
+        window.toast({ type: 'success', title: '已删除请款记录', desc: q.batch });
+      } });
+    });
+  }
+  function reqDetailDlg(q, after) {
+    var rmBtn = ibtn(`data-rm style='color:var(--destructive)'`, 'trash-2', '移除');
+    function body() {
+      var list = reqRecs(q);
+      var rows = list.map(function (r) {
+        return `<tr data-rid='${r.id}'><td class='num'>${r.no ? esc(r.no) : '—'}</td><td>${esc(r.emp)}</td><td>${esc(r.cat)}</td><td>${CUR[r.cur][0]}</td><td class='r num'>${money(r.adv, r.cur)}</td><td class='num'>${r.date.slice(0, 10)}</td><td class='r'>${list.length > 1 ? rmBtn : ''}</td></tr>`;
+      }).join('');
+      return infoGrid([['请款金额', reqAmt(q)], ['记录数', list.length + ' 条'], ['创建人', esc(q.user)], ['创建时间', q.created], ['备注', esc(q.remarks || '—')]]) + `<div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius)'><table class='tbl' aria-label='垫付记录'><thead><tr><th>报销单号</th><th>经办人</th><th>费用类别</th><th>币种</th><th class='r'>垫付金额</th><th>垫付日期</th><th class='r' style='width:70px'>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    var api = K.dialog({ title: '批次详情 - ' + q.batch, desc: '批次内只剩一条记录时不能再移除', icon: 'clipboard-list', size: 'lg', body: body(), footer: `<button type='button' class='btn primary' data-x>关闭</button>` });
+    var bd = api.el.querySelector('.dlg-bd');
+    api.el.addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-rid]');
+      if (!tr || !e.target.closest('[data-rm]')) return;
+      var rid = +tr.getAttribute('data-rid');
+      K.confirm({ danger: true, title: '移除垫付记录', desc: '确定要从此请款批次中移除这条垫付记录吗？', okText: '确定', onOk: function () {
+        q.ids = q.ids.filter(function (x) { return x !== rid; }); unbatch([rid]);
+        bd.innerHTML = body(); K.R(bd); refreshAll(); if (after) after();
+        window.toast({ type: 'success', title: '已移除垫付记录' });
+      } });
+    });
+  }
+
+  /* ---------------- 弹窗：特殊费用录入 / 查看（SpecialExpenseEntryDialog）与录入历史（SpecialExpenseHistoryDialog）---------------- */
+  var SPF = [{ n: '发票_场地费.pdf', m: '186 KB', k: 'pdf' }, { n: '收据.png', m: '312 KB', k: 'png' }, { n: '情况说明.pdf', m: '94 KB', k: 'pdf' }];
+  function specialEntryDlg(v) {
+    var ro = !!v, o = { prefix: 'sx' };
+    var D = { files: v ? v.files.map(function (n) { return { n: n, m: '', k: n.slice(-4).toLowerCase() === '.png' ? 'png' : 'pdf' }; }) : [] };
+    function filesHtml() {
+      if (ro) return D.files.length ? D.files.map(function (x) { return `<div class='file-row'><span class='file-ic ${x.k}'>${x.k.toUpperCase().slice(0, 3)}</span><div class='fr-main'><span class='fr-name'>${esc(x.n)}</span></div></div>`; }).join('') : `<span class='subtle'>—</span>`;
+      return F.control({ field_type: 'file', files: D.files, accept: '最多 10 个文件，单个 ≤ 10 MB' }, 'sx_files');
+    }
+    var f = function (n, l, t, x) { return F.field(Object.assign({ field_name: n, field_label: l, field_type: t, field_required: ro ? 0 : 1, disabled: ro }, x), o); };
+    var body = `<div class='form-grid' style='--cols:2'>` +
+      f('item', '费用类型', 'select', { field_options: SPECIAL_ITEMS, value: v ? v.item : SPECIAL_ITEMS[0], placeholder: '请选择费用类型' }) +
+      f('cur', '币种', 'select', { field_options: CUR_OPTS, value: String(v ? v.cur : 1) }) +
+      f('amt', '金额', 'money', { currency: CUR[v ? v.cur : 1][0], value: v ? v.amt : '' }) +
+      f('range', '发生日期', 'daterange', { value: v ? [v.start, v.end] : '' }) +
+      `<div class='field full' data-field='files' style='grid-column:1/-1'><label class='label'>附件</label><div data-files>${filesHtml()}</div></div>` +
+      f('remarks', '备注', 'textarea', { rows: 3, field_required: 0, full: true, value: v ? v.remarks : '', placeholder: '请输入备注信息' }) + `</div>`;
+    K.dialog({
+      title: ro ? '查看特殊费用' : '特殊费用录入', desc: ro ? esc(v.item) + ' · 录入于 ' + v.created : '录入没有业务单据关联的垫付，录入后出现在垫付列表中', icon: ro ? 'eye' : 'plus', size: 'lg',
+      body: body, okText: '确认录入', footer: ro ? `<button type='button' class='btn primary' data-x>关闭</button>` : undefined, validate: !ro,
+      onOpen: function (api) {
+        var el = api.el;
+        el.addEventListener('click', function (e) {
+          if (ro) return;
+          var rm = e.target.closest(`button[aria-label='移除']`);
+          if (rm) D.files.splice(Array.prototype.indexOf.call(el.querySelectorAll('.file-row'), rm.closest('.file-row')), 1);
+          else if (e.target.closest('.dropzone')) {
+            if (D.files.length >= 10) { window.toast({ type: 'warning', title: '最多上传 10 个文件' }); return; }
+            D.files.push(Object.assign({}, SPF[D.files.length % SPF.length]));
+          } else return;
+          var b = el.querySelector('[data-files]'); b.innerHTML = filesHtml(); K.R(b);
+        });
+        el.addEventListener('change', function (e) {
+          var cv = e.detail && e.detail.value, d;
+          if (e.target.id === 'sx_cur' && cv) { d = el.querySelector('#sx_amt').closest('.input').querySelector('[data-cur]'); if (d) d.textContent = CUR[cv][0]; }
+        });
+      },
+      onOk: function (api) {
+        var el = api.el, amt = num(rdv(el, 'amt')), ins = el.querySelectorAll('[data-field=range] input'), c = +(curOf(rdv(el, 'cur')) || { value: 1 }).value;
+        if (amt <= 0) { window.toast({ type: 'danger', title: '金额必须大于 0' }); return true; }
+        var s = ins[0].value, en = ins[1].value || s, item = rdv(el, 'item'), rid = ++seq;
+        var row = sync({ id: rid, no: '', emp: ME, corp: 1, cat: item, cur: c, adv: amt, ret: 0, batch: '', date: '2026-11-27 10:24:36', sp: 1 });
+        ROWS.unshift(row); L.add(row);
+        SPH.unshift({ id: ++seq, rid: rid, item: item, cur: c, amt: amt, start: s, end: en, files: D.files.map(function (x) { return x.n; }), remarks: rdv(el, 'remarks'), user: ME, created: row.date });
+        paintStats();
+        window.toast({ type: 'success', title: '费用录入成功', desc: item + ' · ' + money(amt, c) });
+      }
+    });
+  }
+  function specialHistDlg() {
+    function body() {
+      if (!SPH.length) return `<div class='empty'><span class='e-art'>${I('inbox', 24)}</span><h4>暂无录入记录</h4></div>`;
+      var rows = SPH.map(function (h) {
+        return `<tr data-h='${h.id}'><td>${esc(h.item)}</td><td class='r num'>${money(h.amt, h.cur)}</td><td class='num'>${h.start}</td><td class='num'>${h.end}</td><td class='num'>${h.files.length ? h.files.length + ' 个' : '—'}</td><td><div class='truncate' style='max-width:200px' title='${esc(h.remarks)}'>${esc(h.remarks || '—')}</div></td><td>${esc(h.user)}</td><td class='num'>${h.created}</td><td class='r'>${ibtn('data-hv', 'eye', '查看')}</td></tr>`;
+      }).join('');
+      return `<div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius)'><table class='tbl' aria-label='特殊费用录入历史'><thead><tr><th>费用类别</th><th class='r'>金额</th><th>开始日期</th><th>结束日期</th><th>附件</th><th>备注</th><th>创建人</th><th>创建时间</th><th class='r' style='width:70px'>操作</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+    var api = K.dialog({ title: '特殊费用录入历史', desc: '按录入时间倒序；点击“查看”可只读查看一笔录入', icon: 'history', size: 'lg', body: body(), footer: `<button type='button' class='btn primary' data-x>关闭</button>` });
+    api.el.addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-h]');
+      if (!tr || !e.target.closest('[data-hv]')) return;
+      specialEntryDlg(SPH.filter(function (x) { return String(x.id) === tr.getAttribute('data-h'); })[0]);
+    });
+  }
+
+  /* ---------------- 路由：单页（列表）+ 弹窗；#pre-1 预付款明细，#requests 请款记录，#special-entry / #special-history 特殊费用弹窗 ---------------- */
+  function fromHash() {
+    var p = location.hash.replace('#', '').split('-');
+    viewList();
+    if (p[0] === 'pre' && CUR[+p[1]]) preDlg(+p[1]);
+    else if (p[0] === 'requests') reqListDlg();
+    else if (p[0] === 'special' && p[1] === 'entry') specialEntryDlg();
+    else if (p[0] === 'special' && p[1] === 'history') specialHistDlg();
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

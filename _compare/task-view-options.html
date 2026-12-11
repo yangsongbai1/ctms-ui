@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>任务维度展示方案 · CTMS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<link rel="stylesheet" href="../assets/submission.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "submission", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["文档管理"], ["任务维度展示方案"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/submission.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  #view{display:flex;flex-direction:column;gap:22px}
+  .vopt{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);overflow:hidden}
+  .vopt-hd{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;border-bottom:1px solid var(--divider)}
+  .vopt-hd .tag{flex-shrink:0;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font:600 12px var(--font-num);background:var(--primary-soft);color:var(--primary-text)}
+  .vopt-hd h3{font-size:var(--text-md);font-weight:600;line-height:24px}
+  .vopt-hd p{font-size:12px;color:var(--muted-foreground);margin-top:3px;line-height:1.6}
+  .vopt-hd .fit{margin-left:auto;font-size:12px;color:var(--muted-foreground);white-space:nowrap;padding-top:3px}
+  .vopt-bd{padding:0}
+  .grp{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+  .grp b{font-weight:600;color:var(--foreground);white-space:nowrap}
+  .grp .sp{flex:1}
+  .dts{display:inline-flex;gap:3px;flex-wrap:wrap;vertical-align:middle}
+  .dt{width:14px;height:14px;border-radius:4px;display:inline-block;background:var(--gray-150)}
+  .dt.ok{background:var(--success)}
+  .dt.sub{background:var(--success);opacity:.45}
+  .dt.wait{background:var(--warning)}
+  .dt.over{background:var(--danger)}
+  .dt.no{background:var(--gray-300)}
+  .dt.na{background:transparent;border:1px dashed var(--gray-200)}
+  .mx2{display:grid;grid-template-columns:280px repeat(8,minmax(54px,1fr)) 104px;min-width:100%}
+  .mx2>div{min-height:42px;display:flex;align-items:center;justify-content:center;padding:0 4px;border-bottom:1px solid var(--divider);border-left:1px solid var(--divider)}
+  .mx2>div:nth-child(10n+1){border-left:0;justify-content:flex-start;padding:0 14px}
+  .mx2 .h{background:var(--table-head);font-weight:600;color:var(--muted-foreground);font-size:12px;border-bottom-color:var(--border)}
+  .mx2 .h a{color:inherit;text-decoration:none;font:600 11px var(--font-num)}
+  .half2{display:inline-flex;gap:2px}
+  .half2 span{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font-size:10px;color:var(--gray-400)}
+  .half2 .ok{background:var(--success-bg);color:var(--success-text)}
+  .half2 .sub{box-shadow:inset 0 0 0 1.5px var(--success-bd);color:var(--success-text)}
+  .half2 .wait{background:var(--warning-bg);color:var(--warning-text)}
+  .half2 .over{background:var(--danger-bg);color:var(--danger-text)}
+  .md{display:grid;grid-template-columns:390px minmax(0,1fr);gap:14px}
+  .md .lrow{display:flex;align-items:center;gap:9px;padding:9px 14px;border-bottom:1px solid var(--divider);cursor:pointer}
+  .md .lrow.on{background:var(--primary-soft)}
+  .md .lrow:last-child{border-bottom:0}
+  .md .lrow b{display:block;font-weight:500;font-size:var(--text-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .md .lrow small{display:block;font-size:11px;color:var(--subtle-foreground);margin-top:2px}
+  .md .lrow .pc{margin-left:auto;text-align:right;flex-shrink:0}
+  .md .lrow .pc b{font:600 13px var(--font-num)}
+  .md .lrow .pc small{font-size:10px}
+  .num{font-family:var(--font-num)}
+  .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:9px 16px;border-bottom:1px solid var(--divider);font-size:12px;color:var(--muted-foreground)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend .dt{width:12px;height:12px;border-radius:3px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<script>
+document.addEventListener("shell:ready", function () {
+  var C = window.CTMS, I = C.I, esc = C.esc, M = window.SUB(), SITES = M.SITES;
+  var host = document.getElementById("view");
+
+  function stateBadge(st) {
+    var x = M.stateMeta[st];
+    return '<span class="badge ' + x.cls + '"><i class="d"></i>' + x.label + "</span>";
+  }
+  function itemOf(t, fid, si) {
+    for (var i = 0; i < t.items.length; i++) { var r = t.items[i]; if (r.fid === fid && r.si === si) { return r; } }
+    return null;
+  }
+  function dotOf(t, r) {
+    if (!r) { return "na"; }
+    if (r.st === 0) { return "no"; }
+    if (r.st === 2) {
+      var acc = (r.subs.ethics && r.subs.ethics.result) || (r.subs.institution && r.subs.institution.result);
+      return acc ? "ok" : "sub";
+    }
+    return M.taskState(t) === "overdue" ? "over" : "wait";
+  }
+  var DOT_TXT = { ok: "已递交 · 已出结果", sub: "已递交 · 待出结果", wait: "待递交", over: "逾期未递交", no: "不递交", na: "本任务不涉及该中心" };
+  function dots(t, fid) {
+    return '<span class="dts">' + t.sites.map(function (si) {
+      var s = SITES[si], st = dotOf(t, itemOf(t, fid, si));
+      return '<i class="dt ' + st + '" title="' + esc(s.no + " " + s.name + " · " + DOT_TXT[st]) + '"></i>';
+    }).join("") + "</span>";
+  }
+  function pctBar(pct) {
+    return '<div style="display:flex;align-items:center;gap:8px;min-width:120px">' +
+      '<div class="progress" style="flex:1"><i style="width:' + pct + '%"></i></div>' +
+      '<b class="num" style="font:600 12px var(--font-num);width:34px;text-align:right">' + pct + '%</b></div>';
+  }
+  function chCounts(t, fid) {
+    var items = t.items.filter(function (r) { return r.fid === fid; });
+    return '<span class="ch-meta">伦 <b class="num">' + M.channelCount(items, "ethics") + "</b> · 机 <b class=\"num\">" + M.channelCount(items, "institution") + "</b></span>";
+  }
+  function head(tag, title, desc, fit) {
+    return '<div class="vopt-hd"><span class="tag">' + tag + '</span><div><h3>' + title + "</h3><p>" + desc + "</p></div>" +
+      (fit ? '<span class="fit">' + fit + "</span>" : "") + "</div>";
+  }
+  function legend() {
+    return '<div class="legend"><span><i class="dt ok"></i>已递交 · 已出结果</span><span><i class="dt sub"></i>已递交 · 待出结果</span>' +
+      '<span><i class="dt wait"></i>待递交</span><span><i class="dt over"></i>逾期未递交</span><span><i class="dt no"></i>不递交</span>' +
+      '<span><i class="dt na"></i>不涉及该中心</span></div>';
+  }
+
+  /* ---------- A：任务分组 + 文件行 + 中心点阵 ---------- */
+  function optA() {
+    var h = head("A", "任务分组 + 文件行", "每个任务是分组头（截止时间、总完成度），下面每个文件一行；中心不展开成列，用一排小方块表示该文件在各中心的状态，悬浮看中心名。列宽固定。", "适合：任务多、中心多");
+    h += '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+      '<th style="min-width:300px">文件名称</th><th style="min-width:130px">中心状态</th><th>应递交</th><th>已递交</th><th>待递交</th><th>渠道</th><th style="min-width:170px">完成度</th><th class="r">操作</th>' +
+      "</tr></thead><tbody>";
+    M.TASKS.forEach(function (t) {
+      var o = M.stat(t.items);
+      h += '<tr class="group-row"><td colspan="8"><div class="grp"><b>' + esc(t.name) + "</b>" + stateBadge(M.taskState(t)) +
+        "<span>截止 " + t.due + " · " + t.fileList.length + " 文件 × " + t.sites.length + " 中心</span>" +
+        '<span class="sp"></span><span>总完成度 <b class="num">' + o.pct + "%</b></span></div></td></tr>";
+      t.fileList.forEach(function (fid) {
+        var f = M.fileOf(fid), items = t.items.filter(function (r) { return r.fid === fid; }), fo = M.stat(items);
+        h += "<tr>" +
+          '<td><div class="row" style="gap:8px"><span class="file-ic pdf">' + esc(f.tag.slice(0, 2)) + '</span><b style="font-weight:500">' + esc(f.name) + "</b></div></td>" +
+          "<td>" + dots(t, fid) + "</td>" +
+          '<td class="num">' + fo.due + '</td><td class="num">' + fo.ok + '</td><td class="num">' + fo.wait + "</td>" +
+          "<td>" + chCounts(t, fid) + "</td>" +
+          "<td>" + pctBar(fo.pct) + "</td>" +
+          '<td class="r"><button type="button" class="btn ghost sm">查看中心</button></td></tr>';
+      });
+    });
+    return '<section class="vopt">' + h + "</tbody></table></div></section>";
+  }
+
+  /* ---------- B：单表 + 中心点阵（不分组） ---------- */
+  function optB() {
+    var h = head("B", "单表：文件 + 中心点阵（不分组）", "一行 = 一个任务下的一个文件，任务名和截止日期作为第一列的小字；中心状态用点阵展示。表格最短，适合快速扫。", "适合：文件总数不多");
+    h += '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+      '<th style="min-width:320px">文件 / 任务</th><th style="min-width:130px">中心状态</th><th>应递交</th><th>已递交</th><th>待递交</th><th style="min-width:170px">完成度</th><th class="r">操作</th>' +
+      "</tr></thead><tbody>";
+    M.TASKS.forEach(function (t) {
+      t.fileList.forEach(function (fid) {
+        var f = M.fileOf(fid), items = t.items.filter(function (r) { return r.fid === fid; }), fo = M.stat(items);
+        h += "<tr>" +
+          '<td><div class="row" style="gap:8px"><span class="file-ic pdf">' + esc(f.tag.slice(0, 2)) + '</span><div class="cell-2l" style="padding:0"><b style="font-weight:500">' + esc(f.name) + "</b>" +
+          "<small>" + esc(t.name) + " · 截止 " + t.due + "</small></div></div></td>" +
+          "<td>" + dots(t, fid) + "</td>" +
+          '<td class="num">' + fo.due + '</td><td class="num">' + fo.ok + '</td><td class="num">' + fo.wait + "</td>" +
+          "<td>" + pctBar(fo.pct) + "</td>" +
+          '<td class="r"><button type="button" class="btn ghost sm">查看中心</button></td></tr>';
+      });
+    });
+    return '<section class="vopt">' + h + "</tbody></table></div></section>";
+  }
+
+  /* ---------- C：全中心固定列矩阵 ---------- */
+  function halfCell(t, r) {
+    if (!r) { return '<span class="subtle">—</span>'; }
+    if (r.st === 0) { return '<span class="half2"><span class="none">—</span></span>'; }
+    var eh = M.channelState(r, "ethics"), ih = M.channelState(r, "institution");
+    if (M.taskState(t) === "overdue" && r.st === 1) { eh = { cls: "over", label: "逾期" }; ih = { cls: "over", label: "逾期" }; }
+    return '<span class="half2"><span class="' + eh.cls + '" title="伦理 · ' + esc(eh.label) + '">' + M.CH.ethics.short + '</span>' +
+      '<span class="' + ih.cls + '" title="机构 · ' + esc(ih.label) + '">' + M.CH.institution.short + "</span></span>";
+  }
+  function optC() {
+    var h = head("C", "全中心固定列矩阵", "以项目里出现过的所有中心作为固定列，文件为行；任务没覆盖的中心留灰。列宽固定，但中心多时会有很多空档，且横向占位明显。", "适合：中心集合长期稳定");
+    var body = '<div class="mx2"><div class="h">文件 / 任务</div>' + SITES.map(function (s) {
+      return '<div class="h"><a href="#">' + s.no + "</a></div>";
+    }).join("") + '<div class="h">完成度</div>';
+    M.TASKS.forEach(function (t) {
+      t.fileList.forEach(function (fid) {
+        var f = M.fileOf(fid), items = t.items.filter(function (r) { return r.fid === fid; }), fo = M.stat(items);
+        body += '<div><div style="display:flex;align-items:center;gap:8px;min-width:0"><span class="file-ic pdf">' + esc(f.tag.slice(0, 2)) + '</span>' +
+          '<div style="min-width:0"><b style="font-weight:500;display:block;white-space:nowrap;font-size:var(--text-sm)">' + esc(f.name) + "</b>" +
+          '<small class="ch-meta">' + esc(t.name) + " · 截止 " + t.due.slice(5) + "</small></div></div></div>" +
+          SITES.map(function (s, si) { return "<div>" + halfCell(t, itemOf(t, fid, si)) + "</div>"; }).join("") +
+          '<div><b class="num" style="font:600 12px var(--font-num)">' + fo.ok + "/" + fo.due + '</b><small class="ch-meta" style="margin-left:4px">' + fo.pct + "%</small></div>";
+      });
+    });
+    return '<section class="vopt">' + h + '<div class="tbl-wrap" style="overflow-x:auto"><div style="min-width:980px">' + body + "</div></div></div>" + legend() + "</section>";
+  }
+
+  /* ---------- D：左列表 + 右中心明细 ---------- */
+  function optD() {
+    var h = head("D", "主从布局：左侧文件，右侧中心明细", "左边选文件，右边直接显示该文件在各中心的情况，不跳页。信息密度最高，但右侧只显示一个文件，仍需逐个点。", "适合：频繁查看单文件");
+    var rows = [];
+    M.TASKS.forEach(function (t) { t.fileList.forEach(function (fid) { rows.push({ t: t, fid: fid }); }); });
+    var sel = rows[0];
+    var left = rows.map(function (x, i) {
+      var f = M.fileOf(x.fid), fo = M.stat(x.t.items.filter(function (r) { return r.fid === x.fid; }));
+      return '<div class="lrow' + (i === 0 ? " on" : "") + '"><span class="file-ic pdf">' + esc(f.tag.slice(0, 2)) + "</span>" +
+        "<div style=\"min-width:0\"><b>" + esc(f.name) + "</b><small>" + esc(x.t.name) + " · 截止 " + x.t.due.slice(5) + "</small></div>" +
+        '<div class="pc"><b>' + fo.pct + '%</b><small>' + fo.ok + "/" + fo.due + " 项</small></div></div>";
+    }).join("");
+    var f = M.fileOf(sel.fid);
+    var list = sel.t.sites.map(function (si) {
+      var s = SITES[si], r = itemOf(sel.t, sel.fid, si);
+      var eh = r ? M.channelState(r, "ethics") : null, ih = r ? M.channelState(r, "institution") : null;
+      return "<tr><td><span class=\"site-no\">" + s.no + "</span>" + esc(s.name) + "</td>" +
+        (r && r.st === 0 ? '<td colspan="2"><span class="st none">不递交</span> <small class="ch-meta">' + esc(r.reason || "") + "</small></td>"
+          : "<td>" + (eh ? '<span class="st ' + eh.cls + '">' + esc(eh.label) + "</span>" : '<span class="subtle">-</span>') + "</td>" +
+            "<td>" + (ih ? '<span class="st ' + ih.cls + '">' + esc(ih.label) + "</span>" : '<span class="subtle">-</span>') + "</td>") +
+        "</tr>";
+    }).join("");
+    var right = '<div class="card"><div class="card-hd"><h3>' + esc(f.name) + '</h3><span class="desc">' + esc(sel.t.name) + "</span>" +
+      '<div class="tools"><span class="badge sq">' + sel.t.sites.length + " 家中心</span></div></div>" +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>中心</th><th>伦理递交</th><th>机构递交</th></tr></thead><tbody>' + list + "</tbody></table></div></div>";
+    return '<section class="vopt">' + h + '<div style="padding:14px 16px"><div class="md">' +
+      '<div class="card" style="align-self:start"><div class="card-hd"><h3>文件</h3><span class="desc">' + rows.length + ' 个</span></div><div>' + left + "</div></div>" +
+      right + "</div></div></section>";
+  }
+
+  host.innerHTML = '<div class="hd"><h1 style="font:600 20px var(--font-sans)">任务维度展示方案</h1>' +
+    '<p class="subtle" style="margin-top:4px;font-size:13px">同一份演示数据（4 个任务、5 个文件、8 家中心）下四种展示方式的对比；列宽都可固定，区别在“中心信息怎么呈现”。</p></div>' +
+    optA() + optB() + optC() + optD();
+  window.K.R(host);
+});
+</script>
+</body>
+</html>

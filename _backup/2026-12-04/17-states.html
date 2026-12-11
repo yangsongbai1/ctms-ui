@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 状态页</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "site_overview", crumbs: [["XG102-301", "05-project-overview.html"], ["中心"], ["状态页"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .state-pick{display:flex;flex-wrap:wrap;gap:6px}
+  .stage-wrap{min-height:520px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);display:grid;place-items:center;position:relative;overflow:hidden}
+  .st{max-width:440px;padding:48px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;animation:pageIn var(--dur-4) var(--ease-out)}
+  .st h2{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+  .st p{color:var(--muted-foreground);line-height:1.7}
+  .st .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;justify-content:center}
+  .st .code{margin-top:10px;font:500 11px var(--font-mono);color:var(--subtle-foreground)}
+  .illus{position:relative;width:112px;height:96px;margin-bottom:6px}
+  .illus .card-a,.illus .card-b{position:absolute;border:1px solid var(--border);border-radius:10px;background:var(--card);box-shadow:var(--shadow-md)}
+  .illus .card-a{left:6px;top:14px;width:74px;height:62px;transform:rotate(-6deg);background:var(--sub-surface)}
+  .illus .card-b{right:6px;top:6px;width:80px;height:68px;display:grid;place-items:center}
+  .illus .card-b .ic{color:var(--gray-500)}
+  .illus .badge-ic{position:absolute;right:0;bottom:4px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 3px var(--card)}
+  .illus .l{position:absolute;left:16px;height:5px;border-radius:3px;background:var(--gray-200)}
+  .big-num{font:700 64px/1 var(--font-num);letter-spacing:-.04em;background:linear-gradient(180deg,var(--gray-300),var(--gray-150));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .offline-bar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;justify-content:center;padding:8px;background:var(--gray-900);color:#fff;font-size:13px;animation:slideDown var(--dur-3) var(--ease-out)}
+  @keyframes slideDown{from{transform:translateY(-100%)}}
+  .sk-page{width:100%;align-self:stretch;padding:24px;display:flex;flex-direction:column;gap:16px}
+  .inline-err{display:flex;flex-direction:column;align-items:center;gap:8px;padding:32px;text-align:center}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main"><h1 class="ph-title">状态页</h1><p class="ph-desc">权限、数据、网络异常时的统一页面。每个状态都说明原因，并给出可以点的下一步。</p></div>
+  </div>
+  <div class="state-pick" id="pick" role="tablist" aria-label="切换状态"></div>
+  <div class="stage-wrap" id="stage" aria-live="polite"></div>
+  <table class="tbl-spec">
+    <thead><tr><th>状态</th><th>出现场景（现有路由）</th><th>规则</th></tr></thead>
+    <tbody>
+      <tr><td>无权限</td><td><span class="code">no-permission</span>、权限守卫重定向</td><td>说明缺少哪个权限、谁能开通；提供“申请权限”而不是只有“返回”</td></tr>
+      <tr><td>暂无中心</td><td><span class="code">center/[studyId]/no-site</span></td><td>空状态要引导创建，有权限才显示按钮</td></tr>
+      <tr><td>账号未绑定</td><td><span class="code">account-not-bound</span></td><td>说明绑定后能做什么，二维码与账号登录二选一</td></tr>
+      <tr><td>页面不存在</td><td>任意无效链接</td><td>提供搜索（⌘K）与最近访问，比单纯回首页更有用</td></tr>
+      <tr><td>加载失败</td><td>接口 5xx、超时</td><td>局部失败只替换出错的卡片；整页失败才用整页状态；附错误编号便于反馈</td></tr>
+      <tr><td>会话过期</td><td>Token 失效</td><td>用弹窗重新登录，保留当前页面与未保存内容</td></tr>
+      <tr><td>离线</td><td>网络断开</td><td>顶部常驻提示条，已填写内容本地暂存，恢复后自动同步</td></tr>
+    </tbody>
+  </table>
+</div>
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  function illus(ic, color, bg, badge) {
+    return '<div class="illus" aria-hidden="true"><div class="card-a"><span class="l" style="top:16px;width:40px"></span><span class="l" style="top:28px;width:30px"></span></div><div class="card-b">' + I(ic, 28) + '</div><span class="badge-ic" style="background:' + bg + ";color:" + color + '">' + I(badge, 16) + "</span></div>";
+  }
+  var S = {
+    perm: ["无权限", function () { return '<div class="st">' + illus("folder-kanban", "var(--warning-text)", "var(--warning-bg)", "lock") + '<h2>你没有“审查备案”的访问权限</h2><p>此页面需要项目角色 <b>PM</b> 或 <b>CRA</b>。你当前在 XG102-301 中的角色是 <b>CTA</b>。</p><div class="acts"><button class="btn primary" data-act="req">' + I("key-round", 15) + '申请权限</button><a class="btn" href="05-project-overview.html">返回项目概览</a></div><div class="code">项目管理员：李娜 · 王芳</div></div>'; }],
+    nosite: ["暂无中心", function () { return '<div class="st">' + illus("hospital", "var(--info-text)", "var(--info-bg)", "plus") + '<h2>这个项目还没有研究中心</h2><p>添加中心后，可以管理中心启动、人员分配、监查报告与中心文件。</p><div class="acts"><button class="btn primary">' + I("plus", 15) + '添加中心</button><button class="btn">' + I("upload", 15) + '从 Excel 批量导入</button></div><div class="code">也可以从「企业中心库」中选择已有中心</div></div>'; }],
+    bind: ["账号未绑定", function () { return '<div class="st" style="max-width:520px"><div class="row" style="gap:14px;margin-bottom:6px"><span class="brand-mark" style="width:44px;height:44px;border-radius:12px">' + I("activity", 22) + '</span>' + I("arrow-right-left", 18) + '<span style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#EAF2FF"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="#1677FF"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="#1677FF" opacity=".55"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="#1677FF" opacity=".55"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="#1677FF" opacity=".3"/></svg></span></div><h2>绑定钉钉账号</h2><p>绑定后可以用钉钉扫码登录、接收审批提醒，并让 AI 读取你的日程来预填工时。</p>' +
+      '<div class="grid g-2" style="width:100%;margin-top:10px;text-align:left"><div class="subcard" style="padding:16px;display:flex;flex-direction:column;align-items:center;gap:8px"><div style="width:120px;height:120px;border-radius:8px;background:repeating-conic-gradient(var(--gray-900) 0 25%,var(--card) 0 50%) 0 0/12px 12px;box-shadow:inset 0 0 0 8px var(--card),0 0 0 1px var(--border)"></div><span class="subtle" style="font-size:12px">用钉钉扫码绑定</span></div><div class="subcard" style="padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:center"><div class="field"><label class="label">钉钉手机号</label><div class="input"><input class="num" placeholder="138 0000 0000"></div></div><button class="btn primary block">发送验证码</button></div></div><div class="code">稍后可在「账号设置 → 关联账号」中解除绑定</div></div>'; }],
+    nf: ["页面不存在", function () { return '<div class="st"><div class="big-num">404</div><h2>找不到这个页面</h2><p>链接可能已失效，或页面已被移动。可以用搜索直达，或回到最近访问的页面。</p><div class="acts"><button class="btn primary" onclick="openPalette()">' + I("search", 15) + '搜索页面<kbd class="kbd" style="color:rgba(255,255,255,.85);border-color:rgba(255,255,255,.3);background:transparent">⌘K</kbd></button><a class="btn" href="04-project-list.html">我的项目</a></div><div class="col" style="width:100%;margin-top:14px;gap:2px;text-align:left"><div class="pop-hd" style="padding-left:8px">最近访问</div><a class="menu-i" href="05-project-overview.html">' + I("layout-dashboard", 15) + 'XG102-301 · 概览</a><a class="menu-i" href="06-expense-list.html">' + I("receipt", 15) + "XG102-301 · 费用申请</a></div></div>"; }],
+    err: ["加载失败", function () { return '<div class="sk-page"><div class="grid g-3"><div class="card kpi"><span class="k-lbl">已入组</span><span class="k-val">286</span></div><div class="card kpi"><span class="k-lbl">激活中心</span><span class="k-val">21</span></div><div class="card kpi"><span class="k-lbl">开放问题</span><span class="k-val">12</span></div></div><div class="grid g-2"><div class="card"><div class="card-hd"><h3>入组趋势</h3></div><div class="inline-err"><span class="dlg-icon danger">' + I("cloud-off", 18) + '</span><b style="font-weight:500">入组数据暂时无法加载</b><span class="subtle" style="font-size:12px">EDC 接口超时（30 秒）。其他数据不受影响。</span><button class="btn sm" data-act="retry">' + I("rotate-ccw", 13) + '重试</button><span class="code" style="font:500 11px var(--font-mono);color:var(--subtle-foreground)">错误编号 E-EDC-504 · req 7f3a9c</span></div></div><div class="card"><div class="card-hd"><h3>待我处理</h3></div><div class="card-bd col" style="gap:10px"><div class="row"><div class="skel" style="width:30px;height:30px;border-radius:8px"></div><div class="col grow" style="gap:6px"><div class="skel" style="height:9px;width:70%"></div><div class="skel" style="height:7px;width:40%"></div></div></div><div class="row"><div class="skel" style="width:30px;height:30px;border-radius:8px"></div><div class="col grow" style="gap:6px"><div class="skel" style="height:9px;width:60%"></div><div class="skel" style="height:7px;width:30%"></div></div></div><div class="row"><div class="skel" style="width:30px;height:30px;border-radius:8px"></div><div class="col grow" style="gap:6px"><div class="skel" style="height:9px;width:76%"></div><div class="skel" style="height:7px;width:44%"></div></div></div></div></div></div><p class="subtle" style="font-size:12px;text-align:center">左：局部加载失败只替换出错的卡片　右：加载中骨架与最终布局一致</p></div>'; }],
+    session: ["会话过期", function () { return '<div style="position:absolute;inset:0;background:var(--background);filter:blur(1.5px);opacity:.7;padding:24px"><div class="skel" style="height:18px;width:30%;margin-bottom:14px"></div><div class="grid g-3"><div class="skel" style="height:80px"></div><div class="skel" style="height:80px"></div><div class="skel" style="height:80px"></div></div></div><div class="dialog static sm" style="position:relative;width:400px;box-shadow:var(--shadow-lg);animation:popIn var(--dur-3) var(--ease-out)"><div class="dlg-hd"><span class="dlg-icon warning">' + I("clock-3", 18) + '</span><div><h3>登录已过期</h3><p>为了数据安全，闲置 30 分钟后需要重新验证。你正在编辑的内容已暂存。</p></div></div><div class="dlg-bd col" style="gap:10px"><div class="row" style="gap:8px;padding:8px 10px;border-radius:8px;background:var(--sub-surface)"><span class="avatar t1">李</span><div><b style="font-weight:500;display:block">李娜</b><span class="subtle" style="font-size:12px">linna@example.com</span></div></div><div class="field"><label class="label">密码</label><div class="input">' + I("lock", 15) + '<input type="password" placeholder="输入密码继续"></div></div></div><div class="dlg-ft"><button class="btn ghost">切换账号</button><button class="btn primary">继续</button></div></div>'; }],
+    offline: ["离线", function () { return '<div class="offline-bar">' + I("wifi-off", 15) + '网络已断开 · 修改会暂存在本机，恢复后自动同步<button class="btn sm" style="--b-bg:rgba(255,255,255,.1);--b-fg:#fff;--b-bd:rgba(255,255,255,.2);margin-left:8px" data-act="online">重新连接</button></div><div class="st">' + illus("cloud-off", "var(--muted-foreground)", "var(--muted)", "wifi-off") + '<h2>正在等待网络</h2><p>你可以继续查看已加载的内容。<b>2 项修改</b>已暂存，网络恢复后将自动保存。</p><div class="acts"><span class="badge warning"><span class="d"></span>2 项待同步</span></div></div>'; }]
+  };
+  var pick = document.getElementById("pick"), stage = document.getElementById("stage");
+  pick.innerHTML = Object.keys(S).map(function (k, i) { return '<button class="opt' + (i === 0 ? " on" : "") + '" data-k="' + k + '" role="tab">' + S[k][0] + "</button>"; }).join("");
+  function show(k) { stage.innerHTML = S[k][1](); window.renderIcons(stage); pick.querySelectorAll(".opt").forEach(function (b) { b.classList.toggle("on", b.dataset.k === k); }); }
+  pick.addEventListener("click", function (e) { var b = e.target.closest("[data-k]"); if (b) show(b.dataset.k); });
+  stage.addEventListener("click", function (e) {
+    var a = e.target.closest("[data-act]"); if (!a) return;
+    if (a.dataset.act === "req") window.toast({ type: "success", title: "已发送权限申请", desc: "李娜、王芳会收到钉钉通知" });
+    if (a.dataset.act === "retry") { a.classList.add("loading"); a.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 13, "spin") + "</span>"); window.renderIcons(a); setTimeout(function () { a.closest(".card").querySelector(".inline-err").innerHTML = '<span style="color:var(--success);display:inline-flex;animation:pop var(--dur-4) var(--ease-spring)">' + I("circle-check", 24) + '</span><span class="subtle">已恢复</span>'; window.renderIcons(stage); }, 1000); }
+    if (a.dataset.act === "online") { stage.querySelector(".offline-bar").innerHTML = I("circle-check", 15) + "已恢复连接 · 2 项修改已同步"; stage.querySelector(".offline-bar").style.background = "var(--success)"; window.renderIcons(stage); }
+  });
+  var k0 = (location.hash || "").slice(1); show(S[k0] ? k0 : "perm");
+});
+</script>
+</body>
+</html>

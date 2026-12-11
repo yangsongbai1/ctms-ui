@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 报告撰写时限配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "deadline", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["报告撰写时限配置"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .dl-cell{display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.45}
+  .dl-cell .l1{color:var(--foreground)}
+  .dl-cell .l2{color:var(--subtle-foreground)}
+  .dl-type{display:inline-flex;align-items:center;gap:8px;font-weight:500}
+  .dl-type .tile{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:var(--muted);color:var(--gray-600)}
+  .dl-grid{display:grid;grid-template-columns:minmax(0,1.4fr) 110px minmax(0,1fr) minmax(0,1fr);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  .dl-grid>div{padding:10px 12px;border-top:1px solid var(--divider);display:flex;flex-direction:column;justify-content:center;gap:2px}
+  .dl-grid>.h{border-top:0;background:var(--table-head);font-size:12px;font-weight:500;color:var(--gray-700);padding:8px 12px}
+  .dl-grid .t{font-weight:500}.dl-grid .s{font-size:12px;color:var(--subtle-foreground)}
+  .dl-grid .off{opacity:.5}
+  .dl-warn{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--warning-text)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>时限从「实际监查结束」开始计算，决定监查报告列表中提交 / 定稿状态的「规定日期」和「已超时」。我可以根据近 6 个月的实际提交时长，建议合理的超时与提醒天数。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="chart-column" data-s="15"></i>统计各报告类型的平均提交时长</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var UNIT = { 1: "自然日", 2: "工作日" };
+  /* 固定 7 种报告类型；submit / final：[监控 1/0, 超时时限, 提醒剩余天] */
+  var ROWS = [
+    { id: 1, name: "研究中心筛选访视", icon: "users", unit: 1, submit: [1, 10, 3], final: [1, 20, 5], upd: "2026-09-02" },
+    { id: 2, name: "研究中心启动访视", icon: "play", unit: 1, submit: [1, 7, 2], final: [1, 15, 3], upd: "2026-09-02" },
+    { id: 3, name: "要求监查", icon: "clipboard-check", unit: 2, submit: [1, 5, 1], final: [0, 10, 2], upd: "2026-10-14" },
+    { id: 4, name: "盲态监查访视", icon: "eye-off", unit: 1, submit: [1, 10, 3], final: [1, 20, 5], upd: "2026-11-03" },
+    { id: 5, name: "研究中心关闭访视", icon: "circle-x", unit: 1, submit: [1, 15, 5], final: [1, 30, 7], upd: "2026-09-02" },
+    { id: 6, name: "非盲态监查访视", icon: "eye", unit: 1, submit: [1, 10, 3], final: [1, 20, 5], upd: "2026-11-03" },
+    { id: 7, name: "沟通报告", icon: "message-square", unit: 2, submit: [0, 0, 0], final: [0, 0, 0], upd: "" }
+  ];
+  function cell(n, u) {
+    return '<div class="dl-cell">' + (n[0] ? '<span><span class="badge success"><span class="d"></span>监控中</span></span>' : '<span><span class="badge"><span class="d"></span>未监控</span></span>') +
+      '<span class="l1">超时：<b class="num">' + n[1] + "</b>个" + UNIT[u] + '</span><span class="l2">提醒：剩余 <span class="num">' + n[2] + "</span>个" + UNIT[u] + "</span></div>";
+  }
+  function dlg(r, L) {
+    var st = { unit: r.unit, submit: r.submit.slice(), final: r.final.slice() };
+    function row(k, t, s) {
+      var n = st[k], off = !n[0];
+      return '<div><span class="t">' + t + '</span><span class="s">' + s + "</span></div>" +
+        '<div><div class="row" style="gap:8px"><button type="button" class="switch' + (off ? "" : " on") + '" data-sw="' + k + '" aria-pressed="' + !off + '" aria-label="' + t + '监控"></button><span class="subtle" style="font-size:12px">' + (off ? "停用" : "启用") + "</span></div></div>" +
+        '<div class="' + (off ? "off" : "") + '"><div class="input"><input class="num" inputmode="numeric" data-n="' + k + ':1" value="' + n[1] + '"' + (off ? " disabled" : "") + '><span class="affix">天</span></div></div>' +
+        '<div class="' + (off ? "off" : "") + '"><div class="input"><input class="num" inputmode="numeric" data-n="' + k + ':2" value="' + n[2] + '"' + (off ? " disabled" : "") + '><span class="affix">天</span></div></div>';
+    }
+    function warn() { var w = ["submit", "final"].filter(function (k) { return st[k][0] && st[k][1] > 0 && st[k][2] >= st[k][1]; }); return w.length ? '<div class="dl-warn">' + I("triangle-alert", 14) + (w.map(function (k) { return k === "submit" ? "提交时间" : "定稿时间"; }).join("、")) + "的提醒天数不小于超时时限，提醒会在开始计时当天触发</div>" : ""; }
+    function body() {
+      return '<div class="field" style="margin-bottom:14px"><span class="label">天数口径</span><div class="seg" role="group" aria-label="天数口径" style="width:max-content">' + [1, 2].map(function (u) { return '<button type="button" class="' + (st.unit === u ? "on" : "") + '" data-unit="' + u + '">' + UNIT[u] + "</button>"; }).join("") + '</div><span class="hint">同时作用于提交时间和定稿时间</span></div>' +
+        '<div class="dl-grid"><div class="h">时间类型</div><div class="h">监控</div><div class="h">超时时限</div><div class="h">提醒时间（剩余天）</div>' +
+        row("submit", "提交时间", "从实际监查结束到报告提交的超时监控") + row("final", "定稿时间", "从实际监查结束到报告定稿的超时监控") + '</div><div data-warn>' + warn() + "</div>";
+    }
+    var api = K.dialog({ title: "编辑报告撰写时限", desc: esc(r.name) + "：分别设置提交时间、定稿时间的超时、提醒规则及天数口径", icon: "timer", size: "lg", body: body(), okText: "保存配置", validate: false,
+      onOk: function () { r.unit = st.unit; r.submit = st.submit; r.final = st.final; r.upd = "2026-11-27"; L.update(r.id, {}); window.toast({ type: "success", title: "保存成功", desc: r.name }); } });
+    var ok = api.el.querySelector("[data-ok]"); ok.innerHTML = I("save", 15) + "保存配置"; K.R(ok);
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-unit]"))) { st.unit = +t.getAttribute("data-unit"); redraw(); }
+      else if ((t = e.target.closest("[data-sw]"))) { var k = t.getAttribute("data-sw"); st[k][0] = st[k][0] ? 0 : 1; setTimeout(redraw, 0); }
+    });
+    api.el.addEventListener("input", function (e) {
+      var a = e.target.getAttribute && e.target.getAttribute("data-n"); if (!a) return;
+      var p = a.split(":"), v = String(e.target.value).replace(/\D/g, ""); e.target.value = v; st[p[0]][+p[1]] = +v || 0;
+      var w = api.el.querySelector("[data-warn]"); w.innerHTML = warn(); K.R(w);
+    });
+  }
+  host.innerHTML = K.header({ title: "报告撰写时限配置", desc: "按固定报告类型配置提交、定稿两类超时时限及剩余提醒天数；超时时限表示节点允许处理的总天数，提醒时间表示距离超时还剩多少天触发提醒。" }) + "<div data-lst></div>";
+  var L = K.list(host.querySelector("[data-lst]"), {
+    title: "报告撰写时限", key: "id", rows: ROWS, search: false, colsBtn: false,
+    cols: [
+      { label: "报告类型", w: 200, render: function (r) { return '<span class="dl-type"><span class="tile">' + I(r.icon, 14) + "</span>" + esc(r.name) + "</span>"; } },
+      { label: "提交时间", w: 200, render: function (r) { return cell(r.submit, r.unit); } },
+      { label: "定稿时间", w: 200, render: function (r) { return cell(r.final, r.unit); } },
+      { label: "天数口径", render: function (r) { return '<span class="badge sq">' + UNIT[r.unit] + "</span>"; } },
+      { label: "更新时间", render: function (r) { return r.upd ? '<span class="num">' + r.upd + "</span>" : '<span class="subtle">-</span>'; } }
+    ],
+    actions: function (r) { return [{ key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { dlg(r, L); } }]; },
+    onRow: function (r) { dlg(r, L); }
+  });
+  K.R(host);
+});
+</script>
+</body>
+</html>

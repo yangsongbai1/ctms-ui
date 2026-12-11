@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 生成动效</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>window.PAGE = { shell: false };</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .demo{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+  .stage-title{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:var(--muted-foreground)}
+  .stage-title b{color:var(--foreground);font-weight:600;font-size:13px}
+  .state-tbl td:first-child{white-space:nowrap}
+  .mini-doc{height:220px;padding:20px 24px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);overflow:hidden;font-size:13px;line-height:1.75;color:var(--gray-700)}
+  .mini-doc h4{font-size:14px;font-weight:600;color:var(--foreground);margin-bottom:6px}
+  .btn-states{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .fly{position:fixed;z-index:200;pointer-events:none;transition:transform 700ms cubic-bezier(.65,0,.35,1),opacity 700ms}
+</style>
+</head>
+<body>
+<div id="content" style="display:none">
+<div class="doc-layout">
+  <nav class="doc-nav" aria-label="文档导航">
+    <a class="brand" href="index.html"><span class="brand-mark"><i data-i="activity" data-s="15"></i></span><span class="brand-name">CTMS Design</span></a>
+    <div class="sb-title"><span>生成与导出</span></div>
+    <a class="nav-i on" href="#machine"><i data-i="workflow" data-s="15"></i><span class="lbl">统一状态机</span></a>
+    <a class="nav-i" href="#live"><i data-i="zap" data-s="15"></i><span class="lbl">完整演示</span></a>
+    <a class="nav-i" href="#button"><i data-i="mouse-pointer-click" data-s="15"></i><span class="lbl">按钮级反馈</span></a>
+    <a class="nav-i" href="#inline"><i data-i="file-pen-line" data-s="15"></i><span class="lbl">文档内写入</span></a>
+    <a class="nav-i" href="#tray"><i data-i="download" data-s="15"></i><span class="lbl">任务中心</span></a>
+    <a class="nav-i" href="#fail"><i data-i="circle-x" data-s="15"></i><span class="lbl">失败与重试</span></a>
+    <a class="nav-i" href="#rules"><i data-i="list-checks" data-s="15"></i><span class="lbl">使用规则</span></a>
+    <div class="sb-title"><span>更多</span></div>
+    <a class="nav-i" href="08-report-editor.html"><i data-i="file-text" data-s="15"></i><span class="lbl">报告编辑器</span></a>
+    <a class="nav-i" href="index.html"><i data-i="layout-grid" data-s="15"></i><span class="lbl">全部设计稿</span></a>
+  </nav>
+  <main class="doc-main">
+    <header class="doc-hero">
+      <div class="eyebrow">Motion · Generation</div>
+      <h1>生成与导出动效</h1>
+      <p>CTMS 里大量操作会产出文件：AI 生成监查报告、跟进函、导出 Excel、PDF 签名、eTMF 归档、批量打包下载。现在这些操作要么没有反馈，要么只有一个转圈。这里定义一套全站通用的状态与动效，让用户随时知道<b>在做什么、做到哪、结果在哪里</b>。</p>
+    </header>
+
+    <section class="doc-sec" id="machine">
+      <h2>统一状态机</h2>
+      <p class="lead">无论文件由 AI 生成还是由后端导出，都经历同样的五个阶段。阶段不同，动效语言不同。</p>
+      <div class="stage soft">
+        <div class="steps">
+          <div class="step done"><span class="s-dot">1</span><span class="s-t">排队 queued</span><span class="s-d">按钮内 spinner；任务进入右下角任务中心</span></div>
+          <div class="step done"><span class="s-dot">2</span><span class="s-t">思考 thinking</span><span class="s-d">三点跳动 + 微光文字说明正在读什么</span></div>
+          <div class="step cur"><span class="s-dot">3</span><span class="s-t">写入 writing</span><span class="s-d">顶部流动渐变；正文逐段出现、短暂高亮</span></div>
+          <div class="step"><span class="s-dot">4</span><span class="s-t">组装 assembling</span><span class="s-d">确定进度条 + 百分比 + 当前步骤</span></div>
+          <div class="step"><span class="s-dot">5</span><span class="s-t">完成 / 失败</span><span class="s-d">图标弹跳变色，文件卡片落地，提供下一步</span></div>
+        </div>
+      </div>
+      <table class="tbl-spec state-tbl" style="margin-top:12px">
+        <thead><tr><th>阶段</th><th>视觉</th><th>时长 / 缓动</th><th>文案示例</th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge">排队</span></td><td>按钮保持宽度，文字隐藏，居中 spinner；按钮禁用防重复点击</td><td class="num">即时；spinner 800ms 线性循环</td><td>—</td></tr>
+          <tr><td><span class="badge ai">思考</span></td><td><span class="thinking"><i></i><i></i><i></i></span> 三点跳动 + <span class="shimmer-text">微光文字</span></td><td class="num">1200ms 循环 · 每点错开 150ms</td><td>正在读取 SDV 记录 126 条…</td></tr>
+          <tr><td><span class="badge ai">写入</span></td><td>卡片顶部 2px 流动渐变；正文以 2–4 字为单位出现，末尾光标闪烁；段落完成后背景淡出高亮</td><td class="num">渐变 1800ms 循环 · 高亮淡出 2400ms ease-out</td><td>正在撰写「主要发现」…</td></tr>
+          <tr><td><span class="badge info">组装</span></td><td>确定进度条（AI 渐变）+ 百分比 + 步骤列表，当前步骤为旋转环，完成步骤打勾并显示耗时</td><td class="num">进度宽度 360ms ease-out</td><td>正在生成签名页 · 72%</td></tr>
+          <tr><td><span class="badge success">完成</span></td><td>图标从 AI 青蓝弹跳变成功绿；文件卡片从上方 10px 落下并轻微回弹；Toast 提供打开 / 下载</td><td class="num">弹跳 360ms spring · 落地 360ms</td><td>已生成 · 12 页 · 1.6 MB</td></tr>
+          <tr><td><span class="badge danger">失败</span></td><td>图标变红，停在失败的步骤上，原因用人话说明，给出「重试」与「查看详情」</td><td class="num">无弹跳，避免“庆祝”失败</td><td>eTMF 目录 05.02 不存在</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="doc-sec" id="live">
+      <h2>完整演示</h2>
+      <p class="lead">点击「生成报告」，看一次从思考到落地的完整过程。左侧为文档正文的写入，右侧为 AI 面板中的进度卡片。</p>
+      <div class="row" style="margin-bottom:12px"><button class="btn ai-solid" id="run"><i data-i="sparkles" data-s="15"></i>生成监查报告</button><button class="btn" id="run-fail"><i data-i="archive" data-s="15"></i>归档到 eTMF（演示失败）</button><button class="btn ghost" id="reset"><i data-i="rotate-ccw" data-s="15"></i>重置</button></div>
+      <div class="demo">
+        <div>
+          <div class="stage-title"><b>文档正文</b>写入阶段</div>
+          <div class="mini-doc" id="doc"><h4>3. 主要发现</h4><p class="subtle">点击上方按钮开始生成…</p></div>
+        </div>
+        <div>
+          <div class="stage-title"><b>AI 面板 / 任务卡片</b></div>
+          <div id="gen-host"><div class="gen" data-state="idle"><div class="gen-hd"><span class="g-ic"><i data-i="file-text" data-s="16"></i></span><div class="g-main"><div class="g-t">监查访视报告 · 01 中心</div><div class="g-s">等待开始</div></div></div></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-sec" id="button">
+      <h2>按钮级反馈</h2>
+      <p class="lead">耗时 &lt; 2 秒的操作只在按钮上反馈，不弹任务卡片。按钮宽度保持不变，避免布局跳动。</p>
+      <div class="stage"><div class="btn-states">
+        <button class="btn primary">导出 Excel</button><i data-i="arrow-right" data-s="14" style="color:var(--gray-400)"></i>
+        <button class="btn primary loading"><span>导出 Excel</span><span class="spin-wrap"><i data-i="loader-circle" data-s="15" class="spin"></i></span></button><i data-i="arrow-right" data-s="14" style="color:var(--gray-400)"></i>
+        <button class="btn" style="--b-bd:var(--success-bd);--b-bg:var(--success-bg);--b-fg:var(--success-text)"><i data-i="circle-check" data-s="15" style="animation:pop .36s var(--ease-spring) infinite alternate"></i>已下载</button>
+        <span class="subtle" style="font-size:12px;margin-left:8px">成功态停留 1.6 秒后恢复</span>
+        <button class="btn" id="btn-demo" style="margin-left:auto"><i data-i="download" data-s="15"></i>试一下</button>
+      </div></div>
+    </section>
+
+    <section class="doc-sec" id="inline">
+      <h2>文档内写入</h2>
+      <p class="lead">AI 写入正式文档时，内容先以“草稿块”形式出现：虚线边框 + AI 标记 + 来源说明。用户采纳后才变为正文，并在审计追踪中记录 AI 来源，满足 GCP 可追溯要求。</p>
+      <div class="grid g-2">
+        <div class="stage"><div class="stage-title"><b>写入中</b></div><div class="write-lines"><span style="width:94%"></span><span style="width:86%"></span><span style="width:90%"></span><span style="width:55%"></span></div></div>
+        <div class="stage"><div class="stage-title"><b>写入后 · 待确认</b></div>
+          <div style="padding:8px 12px;border:1px dashed var(--ai-bd);border-radius:8px;font-size:13px;line-height:1.7"><span class="badge ai sq" style="float:right;margin-left:8px"><i data-i="sparkles" data-s="10"></i>AI</span>S01-0013 于 C2D8 出现 3 级中性粒细胞减少，研究者已在 24 小时内上报 SAE。<div class="row" style="margin-top:8px;gap:6px"><button class="btn primary sm">采纳</button><button class="btn sm">重新生成</button><button class="btn ghost sm">编辑</button></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-sec" id="tray">
+      <h2>任务中心</h2>
+      <p class="lead">超过 2 秒的导出或生成任务进入右下角任务中心。用户可以离开当前页面继续工作，任务完成后通过 Toast 和顶栏通知双重提醒。</p>
+      <div class="grid g-2">
+        <div class="tasks static">
+          <div class="tasks-hd"><b>任务中心</b><span class="tag-count">3</span><span class="grow"></span><button class="btn ghost sm">清除已完成</button></div>
+          <div class="task"><span class="file-ic pdf">PDF</span><div class="tk-main"><div class="tk-row"><span class="n">MVR_XG102-301_01_V3.pdf</span><small>72%</small></div><div class="progress ai sm"><i style="width:72%"></i></div><span class="subtle" style="font-size:11px">正在生成签名页…</span></div><button class="btn ghost icon sm" aria-label="取消"><i data-i="x" data-s="14"></i></button></div>
+          <div class="task"><span class="file-ic zip">ZIP</span><div class="tk-main"><div class="tk-row"><span class="n">中心文件_01-24_批量下载.zip</span><small>排队中</small></div><div class="progress indeterminate sm"><i></i></div><span class="subtle" style="font-size:11px">前面还有 1 个任务</span></div><button class="btn ghost icon sm" aria-label="取消"><i data-i="x" data-s="14"></i></button></div>
+          <div class="task"><span class="file-ic xls">XLS</span><div class="tk-main"><div class="tk-row"><span class="n">费用申请_XG102-301.xlsx</span><small>48 KB</small></div><span class="row" style="gap:4px;font-size:11px;color:var(--success-text)"><i data-i="circle-check" data-s="12"></i>已完成 · 32 行</span></div><button class="btn sm"><i data-i="download" data-s="13"></i>下载</button></div>
+        </div>
+        <div class="col" style="gap:8px">
+          <div class="toast static"><span class="t-ic success"><i data-i="circle-check" data-s="18"></i></span><div class="t-main"><b>导出完成</b><p>费用申请_XG102-301.xlsx · 32 行</p><div class="t-acts"><button class="btn link sm">下载</button><button class="btn link sm" style="color:var(--muted-foreground)">在任务中心查看</button></div></div><button class="t-close"><i data-i="x" data-s="14"></i></button></div>
+          <div class="doc-note"><i data-i="info" data-s="14"></i><span><b>落地对接：</b>现有 <span class="code">request.download</span>（200 秒超时）+ <span class="code">downloadBlob</span> 的流程不变，只需在调用前后发出 <span class="code">task:start / task:progress / task:done</span> 事件，任务中心订阅即可。</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="doc-sec" id="fail">
+      <h2>失败与重试</h2>
+      <div class="gen" data-state="failed" style="max-width:520px">
+        <div class="gen-hd"><span class="g-ic"><i data-i="circle-x" data-s="16"></i></span><div class="g-main"><div class="g-t">归档到 eTMF 失败</div><div class="g-s">第 3 步出错 · 未上传任何文件</div></div></div>
+        <div class="gen-steps">
+          <div class="gen-step ok"><span class="gs-ic"><i data-i="check" data-s="12"></i></span>校验必填章节<span class="gs-time">0.4s</span></div>
+          <div class="gen-step ok"><span class="gs-ic"><i data-i="check" data-s="12"></i></span>生成 PDF/A<span class="gs-time">2.1s</span></div>
+          <div class="gen-step fail"><span class="gs-ic"></span>匹配 eTMF 目录：「05.02 伦理批件」不存在</div>
+          <div class="gen-step"><span class="gs-ic"></span>上传并登记元数据</div>
+        </div>
+        <div class="gen-ft"><button class="btn primary sm"><i data-i="rotate-ccw" data-s="13"></i>重试</button><button class="btn sm">选择其他目录</button><button class="btn ghost sm">查看日志</button></div>
+      </div>
+    </section>
+
+    <section class="doc-sec" id="rules">
+      <h2>使用规则</h2>
+      <table class="tbl-spec">
+        <thead><tr><th>规则</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>2 秒原则</td><td>&lt; 2 秒：只在按钮上反馈；≥ 2 秒：进入任务中心；≥ 10 秒：显示步骤与剩余时间。</td></tr>
+          <tr><td>永远说清在做什么</td><td>禁止只显示“加载中…”。文案用“正在 + 动词 + 对象”，例如“正在读取 32 份文件”。</td></tr>
+          <tr><td>可离开、可取消</td><td>长任务不阻塞页面；任务中心每一项都可以取消。</td></tr>
+          <tr><td>渐变只属于 AI</td><td>流动渐变与微光文字只用于 AI 生成；普通导出用品牌青绿进度条。</td></tr>
+          <tr><td>完成即收敛</td><td>完成后所有循环动画立即停止，只留一次性的成功弹跳。</td></tr>
+          <tr><td>减少动态效果</td><td>系统开启“减少动态效果”时，所有时长归零，仅保留颜色与文字变化。</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+</div>
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  var host = document.getElementById("gen-host"), doc = document.getElementById("doc");
+  var timers = [];
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function reset() {
+    timers.forEach(clearTimeout); timers = [];
+    host.innerHTML = '<div class="gen" data-state="idle"><div class="gen-hd"><span class="g-ic">' + I("file-text", 16) + '</span><div class="g-main"><div class="g-t">监查访视报告 · 01 中心</div><div class="g-s">等待开始</div></div></div></div>';
+    doc.innerHTML = '<h4>3. 主要发现</h4><p class="subtle">点击上方按钮开始生成…</p>';
+    window.renderIcons(host);
+  }
+  function run(fail) {
+    reset();
+    var steps = fail ? ["校验必填章节", "生成 PDF/A", "匹配 eTMF 目录", "上传并登记元数据"] : ["读取 SDV 记录 126 条", "读取访视笔记 3 份", "撰写正文", "核对数据与引用", "生成 Word 文件"];
+    host.innerHTML = '<div class="gen" data-state="running"><div class="gen-hd"><span class="g-ic">' + I(fail ? "archive" : "file-pen-line", 16) + '</span><div class="g-main"><div class="g-t">' + (fail ? "归档到 eTMF" : "监查访视报告 · 01 中心") + '</div><div class="g-s"><span class="thinking"><i></i><i></i><i></i><span class="shimmer-text">排队中…</span></span></div></div><span class="num subtle pct" style="font-size:12px"></span></div>' +
+      '<div style="padding:0 14px 10px"><div class="progress ai sm"><i style="width:0%"></i></div></div><div class="gen-steps">' + steps.map(function (s) { return '<div class="gen-step"><span class="gs-ic">' + I("check", 12) + "</span>" + s + "</div>"; }).join("") + "</div></div>";
+    window.renderIcons(host);
+    var g = host.querySelector(".gen"), st = g.querySelectorAll(".gen-step"), sub = g.querySelector(".g-s"), bar = g.querySelector(".progress i"), pct = g.querySelector(".pct");
+    var t = 500;
+    steps.forEach(function (s, i) {
+      later(function () {
+        if (i > 0) { st[i - 1].className = "gen-step ok"; st[i - 1].insertAdjacentHTML("beforeend", '<span class="gs-time">' + (0.5 + Math.random() * 1.5).toFixed(1) + "s</span>"); }
+        st[i].classList.add("run");
+        sub.innerHTML = '<span class="thinking"><i></i><i></i><i></i><span class="shimmer-text">正在' + s + "…</span></span>";
+        var p = Math.round((i + 0.5) / steps.length * 100); bar.style.width = p + "%"; pct.textContent = p + "%";
+        if (!fail && i === 2) writeDoc();
+      }, t);
+      t += (!fail && i === 2) ? 5200 : 1100;
+      if (fail && i === 2) {
+        later(function () {
+          st[2].className = "gen-step fail"; st[2].querySelector(".gs-ic").innerHTML = ""; st[2].innerHTML = '<span class="gs-ic"></span>匹配 eTMF 目录：「05.02 伦理批件」不存在';
+          g.setAttribute("data-state", "failed"); g.querySelector(".g-ic").innerHTML = I("circle-x", 16);
+          sub.textContent = "第 3 步出错 · 未上传任何文件"; pct.remove(); g.querySelector(".progress").parentNode.remove();
+          g.insertAdjacentHTML("beforeend", '<div class="gen-ft"><button class="btn primary sm">' + I("rotate-ccw", 13) + '重试</button><button class="btn sm">选择其他目录</button></div>');
+          window.renderIcons(g);
+          window.toast({ type: "danger", title: "归档失败", desc: "eTMF 目录「05.02 伦理批件」不存在", actions: '<button class="btn link sm">重试</button>' });
+        }, t);
+        return;
+      }
+    });
+    if (fail) return;
+    later(function () {
+      st[steps.length - 1].className = "gen-step ok"; st[steps.length - 1].insertAdjacentHTML("beforeend", '<span class="gs-time">0.8s</span>');
+      g.setAttribute("data-state", "done"); g.querySelector(".g-ic").innerHTML = I("circle-check", 16);
+      sub.textContent = "已生成 · 12 页 · 1.6 MB · 用时 9.8s"; pct.remove(); g.querySelector(".progress").parentNode.remove();
+      g.insertAdjacentHTML("beforeend", '<div class="gen-file"><span class="file-ic doc">DOC</span><div class="fr-main grow" style="min-width:0"><span class="fr-name truncate" style="display:block;font-size:13px;font-weight:500">MVR_XG102-301_01_V3.docx</span><span class="subtle" style="font-size:11px">刚刚</span></div><button class="btn sm">' + I("download", 13) + "下载</button></div>");
+      window.renderIcons(g);
+      window.toast({ type: "ai", title: "监查报告草稿已生成", desc: "01 中心 · 第 3 次常规监查 · 12 页", actions: '<button class="btn link sm">打开报告</button><button class="btn link sm" style="color:var(--muted-foreground)">下载 .docx</button>' });
+    }, t);
+  }
+  function writeDoc() {
+    doc.innerHTML = '<h4>3. 主要发现</h4>';
+    var paras = ["1）知情同意：抽查 8 例知情同意书，签署版本与伦理批准版本 V3.0 一致。", "2）安全性：S01-0013 于 C2D8 出现 3 级中性粒细胞减少，24 小时内完成 SAE 上报。", "3）数据质量：SDV 一致率 98.4%，2 处单位换算错误已当场更正。"];
+    var i = 0;
+    (function next() {
+      if (i >= paras.length) return;
+      var p = document.createElement("p"); p.className = "ai-written"; p.style.margin = "0 0 6px"; doc.appendChild(p);
+      var s = paras[i], k = 0, c = document.createElement("span"); c.className = "caret";
+      var iv = setInterval(function () { k += 2; p.textContent = s.slice(0, k); p.appendChild(c); if (k >= s.length) { clearInterval(iv); p.textContent = s; i++; later(next, 200); } }, 32);
+      timers.push(iv);
+    })();
+  }
+  document.getElementById("run").onclick = function () { run(false); };
+  document.getElementById("run-fail").onclick = function () { run(true); };
+  document.getElementById("reset").onclick = reset;
+  document.getElementById("btn-demo").onclick = function () {
+    var b = this, html = b.innerHTML;
+    b.classList.add("loading"); b.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 15, "spin") + "</span>"); window.renderIcons(b);
+    setTimeout(function () {
+      b.classList.remove("loading"); b.innerHTML = '<span style="display:inline-flex;animation:pop .36s var(--ease-spring)">' + I("circle-check", 15) + "</span>已下载";
+      b.style.cssText = "margin-left:auto;--b-bd:var(--success-bd);--b-bg:var(--success-bg);--b-fg:var(--success-text)"; window.renderIcons(b);
+      setTimeout(function () { b.innerHTML = html; b.style.cssText = "margin-left:auto"; window.renderIcons(b); }, 1600);
+    }, 1200);
+  };
+  var links = document.querySelectorAll('.doc-nav a[href^="#"]');
+  var secs = Array.prototype.map.call(links, function (a) { return document.querySelector(a.getAttribute("href")); });
+  window.addEventListener("scroll", function () { var y = window.scrollY + 120, cur = 0; secs.forEach(function (s, i) { if (s && s.offsetTop <= y) cur = i; }); links.forEach(function (a, i) { a.classList.toggle("on", i === cur); }); }, { passive: true });
+});
+</script>
+</body>
+</html>

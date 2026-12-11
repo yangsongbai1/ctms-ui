@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 设计基础</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>window.PAGE = { shell: false };</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .layout-diagram{position:relative;height:300px;border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;background:var(--desk);font-size:11px;color:var(--muted-foreground)}
+  .ld-hdr{position:absolute;left:0;right:0;top:0;height:40px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 12px}
+  .ld-sb{position:absolute;left:0;top:40px;bottom:0;width:150px;background:var(--card);border-right:1px solid var(--border);padding:10px 8px}
+  .ld-main{position:absolute;left:150px;right:250px;top:40px;bottom:0;padding:14px 16px}
+  .ld-ai{position:absolute;right:0;top:40px;bottom:0;width:250px;background:var(--card);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);padding:10px}
+  .ld-tag{position:absolute;padding:1px 6px;border-radius:4px;background:var(--gray-900);color:#fff;font:500 10.5px/16px var(--font-num);white-space:nowrap}
+  .ld-bar{height:8px;border-radius:4px;background:var(--gray-150)}
+  .ld-bar.on{background:var(--teal-100)}
+  .type-row{display:grid;grid-template-columns:120px 150px 1fr;align-items:baseline;gap:16px;padding:12px 0;border-bottom:1px solid var(--divider)}
+  .type-row:last-child{border-bottom:0}
+  .type-row .meta{font:500 11px/1.4 var(--font-num);color:var(--subtle-foreground)}
+  .radius-demo{width:72px;height:56px;background:var(--card);border:1px solid var(--border-strong)}
+  .shadow-demo{width:120px;height:72px;border-radius:var(--radius-lg);background:var(--card);display:grid;place-items:center;font-size:11px;color:var(--muted-foreground)}
+  .motion-box{width:44px;height:44px;border-radius:10px;background:var(--primary)}
+  .motion-track{position:relative;height:56px;border-radius:var(--radius);background:var(--sub-surface);border:1px dashed var(--border);overflow:hidden}
+  .motion-track .motion-box{position:absolute;left:6px;top:5px}
+  .motion-track.go .motion-box{left:calc(100% - 50px)}
+  .density-demo .tbl td,.density-demo .tbl th{transition:height var(--dur-3) var(--ease-in-out),padding var(--dur-3) var(--ease-in-out)}
+  .density-demo .btn,.density-demo .input,.density-demo .select{transition:height var(--dur-3) var(--ease-in-out),padding var(--dur-3) var(--ease-in-out),border-color var(--dur-1),box-shadow var(--dur-1)}
+  .i18n-col{flex:1;min-width:0}
+  .i18n-col .label{white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="content" style="display:none">
+<div class="doc-layout">
+  <nav class="doc-nav" aria-label="文档导航">
+    <a class="brand" href="index.html"><span class="brand-mark"><i data-i="activity" data-s="15"></i></span><span class="brand-name">CTMS Design</span></a>
+    <div class="sb-title"><span>基础</span></div>
+    <a class="nav-i on" href="#principles"><i data-i="star" data-s="15"></i><span class="lbl">设计原则</span></a>
+    <a class="nav-i" href="#color"><i data-i="sun" data-s="15"></i><span class="lbl">色彩</span></a>
+    <a class="nav-i" href="#type"><i data-i="hash" data-s="15"></i><span class="lbl">字体与字号</span></a>
+    <a class="nav-i" href="#layout"><i data-i="layout-dashboard" data-s="15"></i><span class="lbl">布局与间距</span></a>
+    <a class="nav-i" href="#shape"><i data-i="square" data-s="15"></i><span class="lbl">圆角与层级</span></a>
+    <a class="nav-i" href="#density"><i data-i="sliders-horizontal" data-s="15"></i><span class="lbl">信息密度</span></a>
+    <a class="nav-i" href="#motion"><i data-i="zap" data-s="15"></i><span class="lbl">动效</span></a>
+    <a class="nav-i" href="#i18n"><i data-i="globe" data-s="15"></i><span class="lbl">国际化</span></a>
+    <a class="nav-i" href="#icon"><i data-i="sparkles" data-s="15"></i><span class="lbl">图标</span></a>
+    <a class="nav-i" href="#migrate"><i data-i="git-branch" data-s="15"></i><span class="lbl">落地映射</span></a>
+    <div class="sb-title"><span>更多</span></div>
+    <a class="nav-i" href="02-components.html"><i data-i="boxes" data-s="15"></i><span class="lbl">组件</span></a>
+    <a class="nav-i" href="index.html"><i data-i="layout-grid" data-s="15"></i><span class="lbl">全部设计稿</span></a>
+  </nav>
+
+  <main class="doc-main">
+    <header class="doc-hero">
+      <div class="eyebrow">Foundations · v1.0</div>
+      <h1>设计基础</h1>
+      <p>CTMS 整套界面的视觉底座。所有值都定义在 <span class="code">assets/tokens.css</span>，变量名沿用现有 <span class="code">app/globals.css</span>（<span class="code">--primary</span>、<span class="code">--border</span>、<span class="code">--muted</span>…），可以一比一替换。</p>
+    </header>
+
+    <!-- ============ Principles ============ -->
+    <section class="doc-sec" id="principles">
+      <h2>设计原则</h2>
+      <p class="lead">清爽、专业、国际化。界面要退到数据后面，让 CRA 和项目经理在一屏里看到更多、判断更快。</p>
+      <div class="grid g-4">
+        <div class="card kpi"><span class="dlg-icon" style="background:var(--primary-soft);color:var(--primary-text);width:32px;height:32px;border-radius:8px"><i data-i="layout-list" data-s="16"></i></span><b style="font-weight:600;margin-top:6px">内容优先</b><p class="muted" style="font-size:12px;line-height:18px">不再“卡片套卡片”。顶栏、侧栏是一圈浅灰外框，内容区是嵌在里面的一整块白色圆角面板；页面标题直接落在面板上，需要分组时再用细边框卡片。</p></div>
+        <div class="card kpi"><span class="dlg-icon" style="background:var(--primary-soft);color:var(--primary-text);width:32px;height:32px;border-radius:8px"><i data-i="target" data-s="16"></i></span><b style="font-weight:600;margin-top:6px">克制用色</b><p class="muted" style="font-size:12px;line-height:18px">青绿只用于主操作、选中、焦点和链接。次级按钮回归中性灰，页面不再“到处是绿色”。</p></div>
+        <div class="card kpi"><span class="dlg-icon" style="background:var(--primary-soft);color:var(--primary-text);width:32px;height:32px;border-radius:8px"><i data-i="circle-dot" data-s="16"></i></span><b style="font-weight:600;margin-top:6px">一种状态语言</b><p class="muted" style="font-size:12px;line-height:18px">成功、警告、危险、信息、中性五种语义色，全站所有状态标签、提示和图表共用。</p></div>
+        <div class="card kpi"><span class="dlg-icon" style="background:var(--ai-bg);color:var(--ai-text);width:32px;height:32px;border-radius:8px"><i data-i="sparkles" data-s="16"></i></span><b style="font-weight:600;margin-top:6px">AI 可感知</b><p class="muted" style="font-size:12px;line-height:18px">AI 生成的内容有独立的青蓝色和动效，用户随时知道哪些是机器写的、进行到哪一步。</p></div>
+      </div>
+    </section>
+
+    <!-- ============ Color ============ -->
+    <section class="doc-sec" id="color">
+      <h2>色彩</h2>
+      <p class="lead">保留现有品牌色 <span class="code">oklch(0.56 0.12 171)</span> = <span class="code">#008A6B</span>，作为 Teal 600 并展开完整 11 级色阶。中性色改为略带冷调的石板灰，比纯灰更“医疗”、更干净。</p>
+
+      <h3>品牌 · Teal</h3>
+      <div class="swatches" id="teal"></div>
+      <h3>中性 · Slate</h3>
+      <div class="swatches" id="gray" style="grid-template-columns:repeat(13,minmax(0,1fr))"></div>
+
+      <h3>语义色</h3>
+      <div class="grid g-3" style="grid-template-columns:repeat(5,minmax(0,1fr))">
+        <div class="specimen"><div class="sp-stage" style="flex-direction:column;gap:8px"><span class="badge success"><span class="d"></span>已通过</span><span class="status success">进行中</span></div><div class="sp-meta"><b>Success</b><br>完成、通过、进行中<br><span class="num">#25984D · text #146D34</span></div></div>
+        <div class="specimen"><div class="sp-stage" style="flex-direction:column;gap:8px"><span class="badge warning"><span class="d"></span>待审批</span><span class="status warning">即将到期</span></div><div class="sp-meta"><b>Warning</b><br>待处理、临期、中风险<br><span class="num">#BB6A00 · text #844C00</span></div></div>
+        <div class="specimen"><div class="sp-stage" style="flex-direction:column;gap:8px"><span class="badge danger"><span class="d"></span>已驳回</span><span class="status danger">高风险</span></div><div class="sp-meta"><b>Danger</b><br>驳回、逾期、高风险、删除<br><span class="num">#CA3A35 · text #923A37</span></div></div>
+        <div class="specimen"><div class="sp-stage" style="flex-direction:column;gap:8px"><span class="badge info"><span class="d"></span>筹备中</span><span class="status info">审批中</span></div><div class="sp-meta"><b>Info</b><br>筹备、流转中、提示<br><span class="num">#2784D5 · text #175D9B</span></div></div>
+        <div class="specimen"><div class="sp-stage" style="flex-direction:column;gap:8px"><span class="badge"><span class="d"></span>已完成</span><span class="status">草稿</span></div><div class="sp-meta"><b>Neutral</b><br>已完成、已关闭、草稿<br><span class="num">Slate 100 / 700</span></div></div>
+      </div>
+
+      <h3>AI 强调色</h3>
+      <div class="grid g-2">
+        <div class="specimen"><div class="sp-stage"><button class="btn ai-solid"><i data-i="sparkles" data-s="15"></i>AI 生成报告</button><button class="btn ai"><i data-i="sparkles" data-s="15"></i>AI 填写</button><span class="badge ai"><i data-i="sparkles" data-s="11"></i>AI 草稿</span></div>
+          <div class="sp-meta"><b>AI · Teal-Cyan</b>　<span class="num">#009A9C → #3A8DDE</span><br>与品牌青绿同源但偏蓝，专门标记“由 AI 产生或正在由 AI 处理”的内容。渐变只用在 AI 主按钮和生成进度条，不能用作普通装饰。</div></div>
+        <div class="specimen"><div class="sp-stage" style="justify-content:flex-start;padding:16px 20px"><div style="width:100%"><div class="progress ai" style="margin-bottom:12px"><i style="width:64%"></i></div><span class="thinking"><i></i><i></i><i></i><span class="shimmer-text">正在整理监查发现…</span></span></div></div>
+          <div class="sp-meta"><b>生成中</b>　流动渐变 + 微光文字<br>只在“正在生成”时出现，结束后立刻收敛为成功绿或危险红，不留装饰残余。</div></div>
+      </div>
+
+      <h3>使用比例</h3>
+      <div class="stage">
+        <div style="display:flex;height:28px;border-radius:6px;overflow:hidden;font:500 11px/28px var(--font-num);color:#fff">
+          <div style="flex:70;background:linear-gradient(90deg,#F1F3F4 0 22%,var(--gray-0) 22%);color:var(--gray-600);padding-left:10px;border:1px solid var(--border);border-right:0">灰色外框 + 白色内容面板 70%</div>
+          <div style="flex:20;background:var(--gray-300);color:var(--gray-800);padding-left:10px">中性文字与边框 20%</div>
+          <div style="flex:6;background:var(--primary);padding-left:8px">品牌 6%</div>
+          <div style="flex:4;background:linear-gradient(90deg,var(--success),var(--warning),var(--destructive))"></div>
+        </div>
+        <p class="muted" style="font-size:12px;margin-top:10px">参考 60-30-10 原则，但 CTMS 是数据型产品，中性色占比更高。一屏中实心青绿元素建议不超过 3 处。</p>
+      </div>
+
+      <h3>对比度</h3>
+      <table class="tbl-spec">
+        <thead><tr><th>组合</th><th>用途</th><th>对比度</th><th>WCAG</th></tr></thead>
+        <tbody>
+          <tr><td><span class="code">gray-900</span> on white</td><td>正文、标题</td><td class="num">18.1 : 1</td><td><span class="badge success sq">AAA</span></td></tr>
+          <tr><td><span class="code">gray-600</span> on white</td><td>次要文字 muted-foreground</td><td class="num">6.0 : 1</td><td><span class="badge success sq">AA</span></td></tr>
+          <tr><td><span class="code">gray-500</span> on white</td><td>辅助说明、表头（≥12px）</td><td class="num">3.9 : 1</td><td><span class="badge warning sq">AA 大字</span></td></tr>
+          <tr><td><span class="code">teal-700</span> on white</td><td>链接、选中文字 primary-text</td><td class="num">5.6 : 1</td><td><span class="badge success sq">AA</span></td></tr>
+          <tr><td>white on <span class="code">teal-600</span></td><td>主按钮</td><td class="num">4.3 : 1</td><td><span class="badge warning sq">AA 大字 · 13px 中粗</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============ Type ============ -->
+    <section class="doc-sec" id="type">
+      <h2>字体与字号</h2>
+      <p class="lead">英文和数字使用 Inter，中文依次回退到 PingFang SC（macOS）、Noto Sans SC / 思源黑体、Microsoft YaHei（Windows）。数字统一开启等宽数字 <span class="code">tabular-nums</span>，金额和日期在表格里自然对齐。</p>
+      <div class="stage" style="font-family:var(--font-mono);font-size:12px;line-height:20px;color:var(--gray-700);background:var(--sub-surface)">
+        --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      </div>
+      <div class="card" style="margin-top:12px;padding:4px 20px">
+        <div class="type-row"><span class="meta">Display · 28/36<br>600</span><span class="meta">KPI 数字、登录标题</span><span style="font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.02em" class="num">1,284 受试者</span></div>
+        <div class="type-row"><span class="meta">2XL · 22/30<br>600</span><span class="meta">文档标题、空状态</span><span style="font-size:22px;line-height:30px;font-weight:600">监查访视报告 Monitoring Visit Report</span></div>
+        <div class="type-row"><span class="meta">XL · 18/26<br>600</span><span class="meta">页面标题</span><span style="font-size:18px;line-height:26px;font-weight:600">费用申请</span></div>
+        <div class="type-row"><span class="meta">LG · 16/24<br>600</span><span class="meta">弹窗标题</span><span style="font-size:16px;line-height:24px;font-weight:600">新建费用申请</span></div>
+        <div class="type-row"><span class="meta">MD · 14/22<br>600 · 400</span><span class="meta">卡片标题、长段落</span><span style="font-size:14px;line-height:22px"><b style="font-weight:600">入组进度</b>　本周新增筛选 18 例，入组 11 例，筛败率 38.9%。</span></div>
+        <div class="type-row"><span class="meta">SM · 13/20<br>400 · 500</span><span class="meta">正文、表格、控件（默认）</span><span style="font-size:13px;line-height:20px">华东医科大学附属第一医院　PI 陈静　<span class="num">2026-11-27 14:30</span>　<span class="num">¥ 12,480.00</span></span></div>
+        <div class="type-row"><span class="meta">XS · 12/18<br>400 · 500</span><span class="meta">表头、辅助说明、标签</span><span style="font-size:12px;line-height:18px;color:var(--muted-foreground)">最后更新 3 分钟前 · 由 李娜 编辑</span></div>
+        <div class="type-row"><span class="meta">2XS · 11/16<br>500</span><span class="meta">分组标题、徽标</span><span style="font-size:11px;line-height:16px;color:var(--subtle-foreground);letter-spacing:.04em;font-weight:500">项目追踪</span></div>
+      </div>
+      <div class="dodont" style="margin-top:12px">
+        <div class="do"><div class="dd-stage" style="flex-direction:column;align-items:flex-start;font-size:13px"><span class="num" style="font-variant-numeric:tabular-nums">¥ 128,400.00</span><span class="num" style="font-variant-numeric:tabular-nums">¥ 3,280.50</span><span class="num" style="font-variant-numeric:tabular-nums">¥ 11,111.11</span></div><div class="dd-cap"><i data-i="circle-check" data-s="15"></i><span>金额右对齐 + 等宽数字，千分位、两位小数。</span></div></div>
+        <div class="dont"><div class="dd-stage" style="flex-direction:column;align-items:flex-start;font-size:13px;font-variant-numeric:proportional-nums;font-family:system-ui"><span>128400</span><span>3280.5</span><span>11111.11元</span></div><div class="dd-cap"><i data-i="circle-x" data-s="15"></i><span>比例数字、缺千分位、单位混写，扫读困难。</span></div></div>
+      </div>
+    </section>
+
+    <!-- ============ Layout ============ -->
+    <section class="doc-sec" id="layout">
+      <h2>布局与间距</h2>
+      <p class="lead">4px 网格。外壳为「顶栏 + 左侧栏 + 内容 + AI 停靠面板」。内容最大宽 1600px，超宽屏居中；不再用固定高度 <span class="code">calc(100vh - 88px)</span> 的白卡包裹整页。</p>
+      <div class="layout-diagram">
+        <div class="ld-hdr"><span class="brand-mark" style="width:18px;height:18px;border-radius:5px"></span><b style="color:var(--foreground)">CTMS</b><span style="margin-left:16px">项目　中心　文件管理　工时管理 …</span><span style="margin-left:auto" class="badge ai sq">AI 助手</span></div>
+        <div class="ld-sb"><div class="ld-bar" style="width:50%;margin-bottom:10px;height:6px"></div><div class="ld-bar on" style="margin-bottom:8px"></div><div class="ld-bar" style="margin-bottom:8px"></div><div class="ld-bar" style="margin-bottom:16px"></div><div class="ld-bar" style="width:50%;margin-bottom:10px;height:6px"></div><div class="ld-bar" style="margin-bottom:8px"></div><div class="ld-bar"></div></div>
+        <div class="ld-main"><div class="ld-bar" style="width:30%;height:6px;margin-bottom:8px"></div><div class="ld-bar" style="width:45%;height:12px;margin-bottom:16px;background:var(--gray-300)"></div><div style="height:150px;border:1px solid var(--border);border-radius:8px;background:var(--card)"></div></div>
+        <div class="ld-ai"><div class="row" style="margin-bottom:12px"><span class="ai-logo" style="width:16px;height:16px;border-radius:4px"></span><b style="color:var(--foreground)">CTMS 助手</b></div><div class="ld-bar" style="margin-bottom:6px"></div><div class="ld-bar" style="width:80%;margin-bottom:6px"></div><div class="ld-bar" style="width:60%"></div></div>
+        <span class="ld-tag" style="left:12px;top:44px">header 52</span>
+        <span class="ld-tag" style="left:20px;bottom:10px">sidebar 224 · 收起 56</span>
+        <span class="ld-tag" style="left:166px;bottom:10px">padding 20 / 24 · max 1600</span>
+        <span class="ld-tag" style="right:12px;bottom:10px">AI 420 · 拖拽 360–720</span>
+      </div>
+      <h3>间距阶梯</h3>
+      <div class="stage"><div class="row" style="align-items:flex-end;gap:20px" id="spacing"></div></div>
+      <table class="tbl-spec" style="margin-top:12px">
+        <thead><tr><th>场景</th><th>间距</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>控件内图标与文字</td><td class="num">6</td><td>按钮、输入框、菜单项</td></tr>
+          <tr><td>同组按钮 / 标签之间</td><td class="num">8</td><td>工具栏、操作区</td></tr>
+          <tr><td>表单字段之间（紧凑）</td><td class="num">14 / 20</td><td>纵向 14、横向列间距 20</td></tr>
+          <tr><td>卡片内边距</td><td class="num">16 / 20 / 24</td><td>随密度变化</td></tr>
+          <tr><td>页面区块之间</td><td class="num">16 / 20 / 24</td><td>随密度变化</td></tr>
+          <tr><td>表单分组之间</td><td class="num">20 + 分隔线</td><td>左侧标题说明、右侧字段</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============ Shape ============ -->
+    <section class="doc-sec" id="shape">
+      <h2>圆角与层级</h2>
+      <p class="lead">从现有 8 种以上的圆角收敛为 4 档：控件 8、容器 12、浮层面板 16、标签全圆。阴影只保留 4 级，并且每一级都有明确的用途。</p>
+      <div class="grid g-2">
+        <div class="stage"><div class="row" style="gap:20px;align-items:flex-end">
+          <div class="col" style="align-items:center"><div class="radius-demo" style="border-radius:4px;width:40px;height:40px"></div><span class="subtle num" style="font-size:11px">4 · 复选框</span></div>
+          <div class="col" style="align-items:center"><div class="radius-demo" style="border-radius:8px"></div><span class="subtle num" style="font-size:11px">8 · 控件</span></div>
+          <div class="col" style="align-items:center"><div class="radius-demo" style="border-radius:12px"></div><span class="subtle num" style="font-size:11px">12 · 容器</span></div>
+          <div class="col" style="align-items:center"><div class="radius-demo" style="border-radius:16px"></div><span class="subtle num" style="font-size:11px">16 · 面板</span></div>
+          <div class="col" style="align-items:center"><div class="radius-demo" style="border-radius:999px;height:28px"></div><span class="subtle num" style="font-size:11px">full · 标签</span></div>
+        </div></div>
+        <div class="stage soft"><div class="row" style="gap:16px;justify-content:space-between">
+          <div class="col" style="align-items:center"><div class="shadow-demo" style="box-shadow:var(--shadow-xs);border:1px solid var(--border)">xs</div><span class="subtle" style="font-size:11px">卡片、按钮</span></div>
+          <div class="col" style="align-items:center"><div class="shadow-demo" style="box-shadow:var(--shadow-sm);border:1px solid var(--border)">sm</div><span class="subtle" style="font-size:11px">选中分段</span></div>
+          <div class="col" style="align-items:center"><div class="shadow-demo" style="box-shadow:var(--shadow-md);border:1px solid var(--border)">md</div><span class="subtle" style="font-size:11px">悬停卡片</span></div>
+          <div class="col" style="align-items:center"><div class="shadow-demo" style="box-shadow:var(--shadow-lg);border:1px solid var(--border)">lg</div><span class="subtle" style="font-size:11px">弹窗、菜单</span></div>
+        </div></div>
+      </div>
+      <div class="dodont" style="margin-top:12px">
+        <div class="do"><div class="dd-stage"><div class="card" style="width:260px"><div class="card-hd"><h3>入组进度</h3></div><div class="card-bd"><div class="progress"><i style="width:62%"></i></div></div></div></div><div class="dd-cap"><i data-i="circle-check" data-s="15"></i><span>1px 边框 + xs 阴影，层级靠边框表达。</span></div></div>
+        <div class="dont"><div class="dd-stage"><div style="width:260px;padding:14px;border:2px dashed #3b82f6;border-radius:16px;background:linear-gradient(135deg,#eff6ff,#dbeafe)"><div style="padding:12px;border-left:4px solid #3b82f6;border-radius:8px;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.15)">入组进度</div></div></div><div class="dd-cap"><i data-i="circle-x" data-s="15"></i><span>现有 XCustomCard：虚线 + 渐变 + 蓝色左边框 + 重阴影，与品牌色冲突。</span></div></div>
+      </div>
+    </section>
+
+    <!-- ============ Density ============ -->
+    <section class="doc-sec density-demo" id="density">
+      <h2>信息密度</h2>
+      <p class="lead">默认<b>紧凑 32</b>，面向每天高频处理数据的 CRA / PM。用户可以在个人设置里切换到标准或舒适。用底部控制条切换，下面的示例会实时变化。</p>
+      <table class="tbl-spec">
+        <thead><tr><th>Token</th><th>舒适</th><th>标准</th><th>紧凑（默认）</th></tr></thead>
+        <tbody>
+          <tr><td><span class="code">--ctl-h</span> 按钮 / 输入框</td><td class="num">40</td><td class="num">36</td><td class="num"><b>32</b></td></tr>
+          <tr><td><span class="code">--row-h</span> 表格行</td><td class="num">52</td><td class="num">46</td><td class="num"><b>40</b></td></tr>
+          <tr><td><span class="code">--head-h</span> 表头</td><td class="num">44</td><td class="num">40</td><td class="num"><b>36</b></td></tr>
+          <tr><td><span class="code">--nav-item-h</span> 侧栏菜单</td><td class="num">38</td><td class="num">34</td><td class="num"><b>32</b></td></tr>
+          <tr><td><span class="code">--card-pad</span> 卡片内边距</td><td class="num">24</td><td class="num">20</td><td class="num"><b>16</b></td></tr>
+          <tr><td>1080p 一屏可见表格行</td><td class="num">≈ 14</td><td class="num">≈ 16</td><td class="num"><b>≈ 19</b></td></tr>
+        </tbody>
+      </table>
+      <div class="grid g-2" style="margin-top:12px;align-items:start">
+        <div class="card">
+          <div class="card-hd"><h3>表单</h3><span class="desc" id="dens-label"></span></div>
+          <div class="card-bd form-grid" style="--cols:1">
+            <div class="field"><label class="label">申请标题<span class="req">*</span></label><div class="input"><input value="01 中心第 3 次监查差旅"></div></div>
+            <div class="field"><label class="label">费用类型</label><div class="select"><span class="val">差旅费</span><i data-i="chevron-down" data-s="15" class="chev"></i></div></div>
+            <div class="row end"><button class="btn">取消</button><button class="btn primary">提交</button></div>
+          </div>
+        </div>
+        <div class="card flush">
+          <div class="card-hd"><h3>表格</h3></div>
+          <div class="tbl-wrap" style="border-top:0"><table class="tbl"><thead><tr><th>受试者</th><th>中心</th><th>访视</th><th class="r">偏离</th></tr></thead><tbody>
+            <tr><td class="num">S01-0012</td><td>01 · 华东医大一附院</td><td>C3D1</td><td class="r num">0</td></tr>
+            <tr><td class="num">S01-0013</td><td>01 · 华东医大一附院</td><td>C2D8</td><td class="r num">1</td></tr>
+            <tr><td class="num">S02-0004</td><td>02 · 北方肿瘤医院</td><td>筛选期</td><td class="r num">0</td></tr>
+            <tr><td class="num">S03-0021</td><td>03 · 南江市人民医院</td><td>C1D1</td><td class="r num">2</td></tr>
+          </tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Motion ============ -->
+    <section class="doc-sec" id="motion">
+      <h2>动效</h2>
+      <p class="lead">动效只做三件事：<b>反馈</b>（点了有回应）、<b>连贯</b>（东西从哪里来、到哪里去）、<b>进度</b>（AI 和文件生成进行到哪一步）。所有动效都遵守系统的“减少动态效果”设置。</p>
+      <table class="tbl-spec">
+        <thead><tr><th>Token</th><th>时长</th><th>缓动</th><th>用于</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><span class="code">--dur-1</span></td><td class="num">120ms</td><td>ease-out</td><td>悬停、按下、颜色变化</td><td><div class="motion-track" style="height:34px;width:200px" data-dur="120"><div class="motion-box" style="width:24px;height:24px;top:4px;border-radius:6px"></div></div></td></tr>
+          <tr><td><span class="code">--dur-2</span></td><td class="num">180ms</td><td>ease-out</td><td>菜单、下拉、提示、标签切换</td><td><div class="motion-track" style="height:34px;width:200px" data-dur="180"><div class="motion-box" style="width:24px;height:24px;top:4px;border-radius:6px"></div></div></td></tr>
+          <tr><td><span class="code">--dur-3</span></td><td class="num">240ms</td><td>ease-out</td><td>弹窗、抽屉、Toast、侧栏收起</td><td><div class="motion-track" style="height:34px;width:200px" data-dur="240"><div class="motion-box" style="width:24px;height:24px;top:4px;border-radius:6px"></div></div></td></tr>
+          <tr><td><span class="code">--dur-4</span></td><td class="num">360ms</td><td>ease-in-out</td><td>AI 面板、页面进入、文件落地</td><td><div class="motion-track" style="height:34px;width:200px" data-dur="360"><div class="motion-box" style="width:24px;height:24px;top:4px;border-radius:6px"></div></div></td></tr>
+        </tbody>
+      </table>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="play-motion"><i data-i="zap" data-s="14"></i>播放时长对比</button><span class="subtle" style="font-size:12px">缓动：进入 cubic-bezier(.16,1,.3,1)，移动 (.65,0,.35,1)，成功弹跳 (.34,1.56,.64,1)</span></div>
+
+      <h3>文件生成的统一状态机</h3>
+      <p class="muted" style="margin-bottom:12px">系统里大量动作会产出文件：报告生成、致函、导出 Excel、eTMF 归档、PDF 签名。所有这些动作都走同一套状态和动效，完整演示见 <a href="10-generation.html">生成与导出动效</a>。</p>
+      <div class="stage soft">
+        <div class="steps">
+          <div class="step done"><span class="s-dot"><i data-i="check" data-s="12"></i></span><span class="s-t">排队</span><span class="s-d">按钮进入 loading，任务进入右下角任务中心</span></div>
+          <div class="step done"><span class="s-dot"><i data-i="check" data-s="12"></i></span><span class="s-t">读取</span><span class="s-d">三点跳动 + “正在读取 32 份文件…”</span></div>
+          <div class="step cur"><span class="s-dot">3</span><span class="s-t">撰写</span><span class="s-d">顶部流动渐变；正文逐段写入并短暂高亮</span></div>
+          <div class="step"><span class="s-dot">4</span><span class="s-t">组装</span><span class="s-d">确定进度条，显示百分比和剩余时间</span></div>
+          <div class="step"><span class="s-dot">5</span><span class="s-t">完成</span><span class="s-d">图标弹跳变绿，文件卡片“落地”，Toast 提供打开 / 下载</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ i18n ============ -->
+    <section class="doc-sec" id="i18n">
+      <h2>国际化</h2>
+      <p class="lead">“国际化”包含两层：视觉上向 Linear、Stripe、Veeva 等国际 SaaS 看齐；工程上让每个组件都能承受英文的长度和格式。</p>
+      <div class="grid g-2">
+        <div class="card"><div class="card-hd"><h3>简体中文</h3><span class="badge sq">zh-CN</span></div><div class="card-bd form-grid" style="--cols:1">
+          <div class="field h" style="--label-w:96px"><label class="label">申办方</label><div class="ctrl"><div class="select"><span class="val">星河生物医药</span><i data-i="chevron-down" data-s="15"></i></div></div></div>
+          <div class="field h" style="--label-w:96px"><label class="label">首例入组日期</label><div class="ctrl"><div class="input"><span class="num">2026-03-18</span></div></div></div>
+          <div class="field h" style="--label-w:96px"><label class="label">合同金额</label><div class="ctrl"><div class="input"><span class="affix">CNY</span><span class="num" style="flex:1;text-align:right">1,280,000.00</span></div></div></div>
+          <div class="row end"><button class="btn">取消</button><button class="btn primary">保存</button></div>
+        </div></div>
+        <div class="card"><div class="card-hd"><h3>English</h3><span class="badge sq">en-US</span></div><div class="card-bd form-grid" style="--cols:1">
+          <div class="field" ><label class="label">Sponsor</label><div class="select"><span class="val">Galaxy Biopharma</span><i data-i="chevron-down" data-s="15"></i></div></div>
+          <div class="field"><label class="label">First patient in (FPI)</label><div class="input"><span class="num">Mar 18, 2026</span></div></div>
+          <div class="row end"><button class="btn">Cancel</button><button class="btn primary">Save changes</button></div>
+        </div></div>
+      </div>
+      <table class="tbl-spec" style="margin-top:12px">
+        <thead><tr><th>规则</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>标签宽度</td><td>英文平均比中文长 1.6–2.2 倍。横向表单的标签列用 <span class="code">--label-w</span> 变量，切换到英文时自动改为纵向布局。</td></tr>
+          <tr><td>按钮</td><td>不固定宽度，只设最小内边距，禁止截断按钮文字。</td></tr>
+          <tr><td>日期</td><td>界面展示用 <span class="code">formatDateTime</span> 按 locale 输出：中文 <span class="code">2026-11-27</span>，英文 <span class="code">Nov 27, 2026</span>；提交给接口一律 ISO。</td></tr>
+          <tr><td>金额</td><td><span class="code">Intl.NumberFormat</span>，币种前置（CNY / USD / ¥），两位小数，右对齐。</td></tr>
+          <tr><td>语言标记</td><td>根节点 <span class="code">&lt;html lang&gt;</span> 跟随用户语言（现为 <span class="code">en</span>，界面却是中文），影响断行、字体回退与读屏。</td></tr>
+          <tr><td>文案</td><td>英文用 Sentence case（“Save changes”，而不是 “Save Changes”）。中文不加句号，按钮用动词开头。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============ Icon ============ -->
+    <section class="doc-sec" id="icon">
+      <h2>图标</h2>
+      <p class="lead">统一使用 lucide（项目已安装），描边 1.75，三个尺寸：14（表格内、标签）、16（按钮、菜单）、20（空状态、头部）。不再混用 radix-icons 和自绘图标。</p>
+      <div class="stage"><div class="row wrap" style="gap:18px;color:var(--gray-700)" id="icon-grid"></div></div>
+    </section>
+
+    <!-- ============ Migration ============ -->
+    <section class="doc-sec" id="migrate">
+      <h2>落地映射</h2>
+      <p class="lead">只改 token 和基础组件就能让全站约八成页面变样，不需要逐页重写。</p>
+      <table class="tbl-spec">
+        <thead><tr><th>现状</th><th>新方案</th><th>影响范围</th></tr></thead>
+        <tbody>
+          <tr><td><span class="code">globals.css</span> 中 <span class="code">--background</span> 为白、<span class="code">--border</span> 为 zinc</td><td>替换为 tokens.css 的同名变量</td><td>全站</td></tr>
+          <tr><td><span class="code">tailwind.config.ts</span>（v3 写法，未被 v4 引入）</td><td>删除，所有扩展写进 <span class="code">@theme</span></td><td>无视觉影响，清理冗余</td></tr>
+          <tr><td><span class="code">styles/_variables.scss</span> 的 <span class="code">#14a672</span></td><td>改为 <span class="code">var(--primary)</span></td><td>侧栏选中色</td></tr>
+          <tr><td><span class="code">ui/button.tsx</span> outline / secondary / ghost 全部青绿</td><td>secondary → 中性；新增 soft；ghost → 灰文字</td><td>所有 XButton</td></tr>
+          <tr><td><span class="code">XInputForm</span> 去掉了聚焦环</td><td>恢复 3px <span class="code">--primary-ring</span></td><td>所有表单</td></tr>
+          <tr><td><span class="code">ui/table.tsx</span> h-12 / p-4</td><td><span class="code">--head-h</span> / <span class="code">--row-h</span> / <span class="code">--cell-px</span></td><td>所有 XTable</td></tr>
+          <tr><td><span class="code">ui/dialog.tsx</span> 遮罩 black/80</td><td><span class="code">--overlay</span> 36% + 2px 模糊</td><td>所有弹窗</td></tr>
+          <tr><td><span class="code">client-layout.scss</span> 的 inset-card 白卡</td><td>去掉，页面直接落在画布上</td><td>全部业务页</td></tr>
+          <tr><td>Geist 字体，<span class="code">lang="en"</span></td><td>Inter + 中文栈，<span class="code">lang</span> 跟随语言</td><td>全站</td></tr>
+          <tr><td>toast.tsx / XToast / ui/toast / sonner 四套</td><td>统一到 sonner，套用本规范样式</td><td>全站提示</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+</div>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  var teal = [["50","#ECFBF5"],["100","#D6F7EA"],["200","#AFEED8"],["300","#7FDDBF"],["400","#39BE9A"],["500","#009E7C"],["600","#008A6B"],["700","#00765B"],["800","#005F49"],["900","#004938"],["950","#003125"]];
+  var gray = [["0","#FFFFFF"],["25","#FAFBFC"],["50","#F5F7F8"],["100","#EDF1F2"],["150","#E6EAEC"],["200","#DDE2E4"],["300","#CCD2D5"],["400","#9DA6AA"],["500","#788286"],["600","#5B6568"],["700","#41494C"],["800","#282F31"],["900","#121719"]];
+  var tealNote = { "50": "选中底", "100": "选中强", "500": "焦点环", "600": "primary", "700": "链接文字" };
+  var grayNote = { "0": "内容面板 / 卡片", "50": "衬底", "200": "边框", "400": "占位", "600": "次要文字", "900": "正文" };
+  function sw(list, el, notes, darkFrom) {
+    el.innerHTML = list.map(function (c, i) {
+      var dark = i >= darkFrom;
+      return '<div class="sw" style="background:' + c[1] + ';color:' + (dark ? "#fff" : "var(--gray-800)") + '"><b>' + c[0] + (notes[c[0]] ? " · " + notes[c[0]] : "") + "</b>" + c[1] + "</div>";
+    }).join("");
+  }
+  sw(teal, document.getElementById("teal"), tealNote, 5);
+  sw(gray, document.getElementById("gray"), grayNote, 8);
+
+  document.getElementById("spacing").innerHTML = [4, 8, 12, 16, 20, 24, 32, 40, 48].map(function (n) {
+    return '<div class="col" style="align-items:center;gap:6px"><div style="width:' + n + "px;height:" + n + 'px;background:var(--teal-200);border-radius:3px"></div><span class="subtle num" style="font-size:11px">' + n + "</span></div>";
+  }).join("");
+
+  var icons = ["folder-kanban","hospital","users","file-text","file-check","clipboard-check","shield-alert","wallet","receipt","boxes","tube","calendar-days","clock-3","chart-gantt","archive","history","search","filter","download","upload","sparkles","bell","settings","circle-check","triangle-alert","circle-x","info","square-pen","trash-2","ellipsis"];
+  document.getElementById("icon-grid").innerHTML = icons.map(function (n) { return '<span title="' + n + '" style="display:inline-grid;place-items:center;width:36px;height:36px;border-radius:8px;border:1px solid var(--divider)">' + I(n, 18) + "</span>"; }).join("");
+  window.renderIcons(document.getElementById("icon-grid"));
+
+  var lbl = document.getElementById("dens-label");
+  var names = { compact: "紧凑 32", standard: "标准 36", comfortable: "舒适 40" };
+  var setL = function () { lbl.textContent = "当前：" + names[document.documentElement.getAttribute("data-density")]; };
+  setL();
+  document.addEventListener("density", setL);
+
+  document.getElementById("play-motion").onclick = function () {
+    document.querySelectorAll(".motion-track").forEach(function (t) {
+      var box = t.querySelector(".motion-box");
+      box.style.transition = "none";
+      t.classList.remove("go");
+      void box.offsetWidth;
+      box.style.transition = "left " + t.dataset.dur * 3 + "ms cubic-bezier(.16,1,.3,1)";
+      t.classList.add("go");
+    });
+  };
+
+  var links = document.querySelectorAll('.doc-nav a[href^="#"]');
+  var secs = Array.prototype.map.call(links, function (a) { return document.querySelector(a.getAttribute("href")); });
+  window.addEventListener("scroll", function () {
+    var y = window.scrollY + 120, cur = 0;
+    secs.forEach(function (s, i) { if (s && s.offsetTop <= y) cur = i; });
+    links.forEach(function (a, i) { a.classList.toggle("on", i === cur); });
+  }, { passive: true });
+});
+</script>
+</body>
+</html>

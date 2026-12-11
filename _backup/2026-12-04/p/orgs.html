@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 机构列表</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?v=sponsor 申办方列表（可展开卡片：产品 → 已承接项目）· ?v=supplier 供应商列表（卡片网格）*/
+window.OV = new URLSearchParams(location.search).get("v") === "supplier" ? "supplier" : "sponsor";
+window.PAGE = OV === "supplier" ? { ctx: "outer", top: "supplier", active: "supplier_list", crumbs: [["供应商"], ["供应商列表"]] } : { ctx: "outer", top: "sponsor", active: "sponsor_list", crumbs: [["申办方"], ["申办方列表"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .og-bar{display:flex;align-items:center;gap:8px;padding:10px var(--card-pad)}
+  .og-bar .sp{flex:1}
+  .og-list{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+  .og-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+  .og-card{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+  .og-card:hover{border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+  .og-card.sel{border-color:var(--primary)}
+  .og-hd{display:flex;align-items:flex-start;gap:12px;padding:14px 16px}
+  .og-logo{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;font-weight:600;background:var(--primary-soft);color:var(--primary-text)}
+  .og-hd .t{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .og-hd .en{font-size:12px;color:var(--subtle-foreground);margin-top:2px}
+  .og-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px;margin-top:8px;font-size:12px;color:var(--gray-700)}
+  .og-info span{display:inline-flex;align-items:center;gap:6px;min-width:0}
+  .og-info .ic{color:var(--gray-400);flex-shrink:0}
+  .og-acts{display:flex;gap:4px;margin-left:auto;flex-shrink:0}
+  .og-prod{border-top:1px solid var(--divider);display:grid;grid-template-columns:260px minmax(0,1fr)}
+  .og-prod .pl{border-right:1px solid var(--divider);padding:8px}
+  .og-prod .pl-hd,.og-prod .st-hd{display:flex;align-items:center;gap:8px;padding:4px 8px 8px;font-size:12px;color:var(--muted-foreground)}
+  .og-p{display:flex;align-items:center;gap:6px;width:100%;height:34px;padding:0 6px 0 10px;border:0;border-radius:6px;background:transparent;font-size:13px;text-align:left;cursor:pointer;color:var(--gray-800)}
+  .og-p:hover{background:var(--muted)}
+  .og-p.on{background:var(--primary-soft);color:var(--primary-text);font-weight:500}
+  .og-p .ops{margin-left:auto;display:flex;opacity:0}
+  .og-p:hover .ops,.og-p.on .ops{opacity:1}
+  .og-studies{padding:8px 12px}
+  .og-study{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--divider);font-size:13px}
+  .og-study:first-of-type{border-top:0}
+  .og-sup .og-hd{flex-direction:column;gap:8px}
+  .og-sup .top{display:flex;align-items:flex-start;gap:10px;width:100%}
+  .og-sup .desc{font-size:12px;color:var(--muted-foreground);line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .og-sup .og-info{grid-template-columns:1fr}
+  .og-sup .ft{display:flex;align-items:center;gap:6px;padding:10px 16px;border-top:1px solid var(--divider)}
+  @media (max-width:1100px){.og-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.og-prod{grid-template-columns:1fr}.og-prod .pl{border-right:0;border-bottom:1px solid var(--divider)}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以汇总某个申办方的合作情况（产品、已承接项目及状态），或按服务类别筛选可用的供应商。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="chart-column" data-s="15"></i>汇总各申办方进行中的项目数</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), OV = window.OV, kw = "", sel = {};
+  var STUDY_ST = { 0: ["", "筹备中"], 1: ["info", "进行中"], 2: ["success", "已完成"], 3: ["danger", "已终止"] };
+  var GEO = { "中国": { "上海": ["上海"], "北京": ["北京"], "江苏": ["南京", "苏州"], "广东": ["广州", "深圳"] }, "美国": { "California": ["San Diego", "San Francisco"], "Massachusetts": ["Boston", "Cambridge"] }, "新加坡": { "Singapore": ["Singapore"] } };
+  /* 虚构示例数据 */
+  var SPONSORS = [
+    { id: 1, name: "星光生物医药有限公司", tenant: "集团租户", en: "Starlight Biopharma Co., Ltd.", phone: "021-5888 1001", email: "bd@starlight-bio.example.com", country: "中国", prov: "上海", city: "上海", addr: "张江高科技园区蔡伦路 88 号", desc: "专注肿瘤与自身免疫领域的创新生物药企业。",
+      products: [{ id: 11, name: "XG-102 注射液", studies: [{ phase: "III期", name: "XG-102 联合化疗治疗晚期非小细胞肺癌 III 期研究", st: 1 }, { phase: "II期", name: "XG-102 单药二线治疗 NSCLC 的 II 期研究", st: 2 }] }, { id: 12, name: "XG-215 片", studies: [{ phase: "I期", name: "XG-215 在健康受试者中的 SAD/MAD 研究", st: 0 }] }] },
+    { id: 2, name: "恒瑞康达药业", tenant: "集团租户", en: "Hengrui Kangda Pharma", phone: "010-6555 2002", email: "contact@hrkd.example.com", country: "中国", prov: "北京", city: "北京", addr: "亦庄经济开发区科创十街 5 号", desc: "",
+      products: [{ id: 21, name: "MZ-310 胶囊", studies: [{ phase: "III期", name: "MZ-310 胶囊治疗慢性心力衰竭的多中心 III 期研究", st: 3 }] }] },
+    { id: 3, name: "博越生物科技", tenant: "华东分部", en: "Boyue Biotech", phone: "0512-6800 3003", email: "info@boyue.example.com", country: "中国", prov: "江苏", city: "苏州", addr: "苏州工业园区星湖街 218 号", desc: "细胞治疗与基因治疗 CDMO。", products: [] },
+    { id: 4, name: "Northwind Therapeutics", tenant: "海外租户", en: "Northwind Therapeutics Inc.", phone: "+1 617 555 0144", email: "clinops@northwind.example.com", country: "美国", prov: "Massachusetts", city: "Boston", addr: "200 Seaport Blvd", desc: "",
+      products: [{ id: 41, name: "NW-07", studies: [{ phase: "II期", name: "NW-07 治疗特应性皮炎的国际多中心 II 期研究", st: 1 }] }] }
+  ];
+  var TYPE = { 1: "中心实验室", 2: "影像评估机构", 3: "数据管理公司", 4: "统计分析公司", 5: "SMO公司", 6: "物流公司", 7: "翻译公司", 8: "印刷公司", 9: "会务公司", 10: "其他服务商" };
+  var SVC = { 1: "检测服务", 2: "临床服务", 3: "数据服务", 4: "物流服务", 5: "翻译服务", 6: "其他服务" };
+  var NATURE = { 1: "国有企业", 2: "民营企业", 3: "外资企业", 4: "合资企业", 5: "个体工商户", 6: "其他" };
+  var SST = { 1: ["success", "正常"], 2: ["", "已终止"], 3: ["danger", "暂停合作"] };
+  var SUPPLIERS = [
+    { id: 1, name: "华康冷链物流", no: "SUP-0001", type: 6, svc: 4, nature: 2, st: 3, phone: "021-6100 8801", email: "service@hk-cold.example.com", addr: "上海市浦东新区航头路 66 号", desc: "医药冷链运输，覆盖 2–8 ℃、-20 ℃ 与干冰运输。" },
+    { id: 2, name: "睿检中心实验室", no: "SUP-0002", type: 1, svc: 1, nature: 3, st: 1, phone: "010-8299 7700", email: "lab@ruijian-lab.example.com", addr: "北京市海淀区中关村生命科学园", desc: "中心实验室检测与 PK 样本分析，CAP 认证。" },
+    { id: 3, name: "清影影像评估", no: "SUP-0003", type: 2, svc: 2, nature: 2, st: 1, phone: "0571-8711 2233", email: "bd@qy-imaging.example.com", addr: "杭州市滨江区江南大道 3888 号", desc: "独立影像评估（IRC），RECIST 1.1 与 iRECIST 阅片。" },
+    { id: 4, name: "联盛 SMO", no: "SUP-0004", type: 5, svc: 2, nature: 2, st: 1, phone: "020-3866 5500", email: "smo@ls-smo.example.com", addr: "广州市天河区珠江新城华夏路 10 号", desc: "提供 CRC 派驻与中心管理服务。" },
+    { id: 5, name: "译达医学翻译", no: "SUP-0005", type: 7, svc: 5, nature: 2, st: 2, phone: "021-5466 9900", email: "pm@yida-trans.example.com", addr: "", desc: "" },
+    { id: 6, name: "智衡统计", no: "SUP-0006", type: 4, svc: 3, nature: 4, st: 1, phone: "0512-6266 1200", email: "stat@zhiheng.example.com", addr: "苏州工业园区独墅湖", desc: "生物统计与数据管理。" }
+  ];
+  var dash = function (s) { return s ? esc(s) : '<span class="subtle">-</span>'; };
+  var nid = function (a) { return Math.max.apply(null, [0].concat(a.map(function (x) { return x.id; }))) + 1; };
+  var selVal = function (id) { var el = document.getElementById(id); if (!el) return ""; if (el.matches("[data-select]")) return el.querySelector(".val.placeholder") ? "" : el.querySelector(".val").textContent; return el.value.trim(); };
+  var openP = {};   /* 每张申办方卡片当前选中的产品 */
+
+  /* ---------------- 申办方 ---------------- */
+  function sponsorCard(s) {
+    var p = s.products.filter(function (x) { return x.id === openP[s.id]; })[0] || s.products[0], cnt = 0; s.products.forEach(function (x) { cnt += x.studies.length; });
+    var loc = [s.country, s.prov, s.city].filter(Boolean).join(" / ");
+    return '<div class="og-card' + (sel[s.id] ? " sel" : "") + '" data-id="' + s.id + '"><div class="og-hd"><label class="check" style="margin-top:10px"><input type="checkbox" data-sel="' + s.id + '"' + (sel[s.id] ? " checked" : "") + '><span class="box">' + I("check", 12) + '</span></label><span class="og-logo">' + esc(s.name[0]) + '</span><div style="min-width:0;flex:1"><div class="t">' + esc(s.name) + '<span class="badge sq">' + esc(s.tenant) + '</span></div><div class="en">' + dash(s.en) + '</div>' +
+      '<div class="og-info"><span>' + I("phone", 13) + dash(s.phone) + "</span><span>" + I("mail", 13) + dash(s.email) + "</span><span>" + I("globe", 13) + dash(loc) + "</span><span>" + I("map-pin", 13) + '<span class="truncate">' + dash(s.addr) + "</span></span></div></div>" +
+      '<div class="og-acts"><button type="button" class="btn ghost sm" data-act="view">' + I("eye", 14) + '查看</button><button type="button" class="btn ghost sm" data-act="edit">' + I("pencil", 14) + '编辑</button><button type="button" class="btn ghost sm" style="color:var(--danger-text)" data-act="del">' + I("trash-2", 14) + "删除</button></div></div>" +
+      '<div class="og-prod"><div class="pl"><div class="pl-hd"><b style="color:var(--foreground);font-weight:600">产品列表</b><span class="badge sq num">' + s.products.length + '</span><button type="button" class="btn ghost sm" style="margin-left:auto" data-act="padd">' + I("plus", 13) + "添加</button></div>" +
+      (s.products.length ? s.products.map(function (x) { return '<button type="button" class="og-p' + (p && x.id === p.id ? " on" : "") + '" data-pid="' + x.id + '">' + I("pill", 14) + esc(x.name) + '<span class="subtle num" style="font-size:11px">' + x.studies.length + '</span><span class="ops"><span class="btn ghost icon sm" role="button" data-pe="' + x.id + '" title="编辑产品" aria-label="编辑产品">' + I("pencil", 13) + '</span><span class="btn ghost icon sm" role="button" data-pd="' + x.id + '" title="删除产品" aria-label="删除产品">' + I("trash-2", 13) + "</span></span></button>"; }).join("") : '<div class="subtle" style="font-size:12px;padding:8px 10px">暂无产品，点击「添加」</div>') +
+      '</div><div class="og-studies"><div class="st-hd">' + (p ? "<b style=\"color:var(--foreground);font-weight:600\">" + esc(p.name) + "</b> 的项目" : "已承接项目") + '<span style="margin-left:auto">已承接项目 <b class="num" style="color:var(--foreground)">' + cnt + "</b></span></div>" +
+      (p && p.studies.length ? p.studies.map(function (st) { return '<div class="og-study"><span class="badge sq info">' + esc(st.phase) + '</span><span class="grow truncate">' + esc(st.name) + "</span>" + K.status(STUDY_ST, st.st) + "</div>"; }).join("") : '<div class="subtle" style="font-size:12px;padding:8px 0">' + (p ? "该产品暂无项目" : "添加产品后显示该产品下的项目") + "</div>") + "</div></div></div>";
+  }
+  function sponsorDlg(s, view) {
+    var v = s || {}, st = { country: v.country || "", prov: v.prov || "" };
+    function body() {
+      var f = [
+        { field_name: "name", field_label: "申办方名称", field_type: "text", field_required: 1, value: v.name || "" }, { field_name: "tenant", field_label: "租户", field_type: "select", value: v.tenant || "", field_options: [{ label: "集团租户", value: "集团租户" }, { label: "华东分部", value: "华东分部" }, { label: "海外租户", value: "海外租户" }] },
+        { field_name: "en", field_label: "英文名称", field_type: "text", value: v.en || "" }, { field_name: "country", field_label: "国家", field_type: "select", value: st.country, field_options: Object.keys(GEO).map(function (k) { return { label: k, value: k }; }) },
+        { field_name: "prov", field_label: "州/省", field_type: "select", value: st.prov, field_options: st.country ? Object.keys(GEO[st.country]).map(function (k) { return { label: k, value: k }; }) : [], disabled: !st.country, placeholder: st.country ? "请选择" : "请先选择国家" },
+        { field_name: "city", field_label: "城市", field_type: "select", value: v.city && v.prov === st.prov ? v.city : "", field_options: st.prov ? GEO[st.country][st.prov].map(function (k) { return { label: k, value: k }; }) : [], disabled: !st.prov, placeholder: st.prov ? "请选择" : "请先选择州/省" },
+        { field_name: "addr", field_label: "详细地址", field_type: "textarea", rows: 2, value: v.addr || "" }, { field_name: "phone", field_label: "电话", field_type: "text", value: v.phone || "" }, { field_name: "email", field_label: "邮箱", field_type: "text", value: v.email || "" },
+        { field_name: "desc", field_label: "公司描述", field_type: "textarea", rows: 3, value: v.desc || "" }];
+      if (view) return K.dl(f.map(function (x) { return { field_label: x.field_label, value: x.value || "" }; }), 2);
+      return F.group(f, { cols: 2, prefix: "sp" });
+    }
+    var api = K.dialog({ title: (view ? "查看" : s ? "编辑" : "新增") + "申办方", desc: s ? esc(s.name) : "", icon: "building-2", size: "lg", body: body(),
+      footer: view ? '<button type="button" class="btn primary" data-x>关闭</button>' : undefined, okText: "提交",
+      onOk: view ? null : function () {
+        var nm = selVal("sp_name"); if (!nm.trim()) { window.toast({ type: "danger", title: "申办方名称不能只包含空格" }); return true; }
+        var rec = { name: nm, tenant: selVal("sp_tenant"), en: selVal("sp_en"), country: st.country, prov: st.prov, city: selVal("sp_city"), addr: selVal("sp_addr"), phone: selVal("sp_phone"), email: selVal("sp_email"), desc: selVal("sp_desc") };
+        if (s) Object.assign(s, rec); else SPONSORS.unshift(Object.assign({ id: nid(SPONSORS), products: [] }, rec));
+        render(); window.toast({ type: "success", title: s ? "保存成功" : "新增成功", desc: nm });
+      } });
+    if (!view) api.el.addEventListener("change", function (e) {
+      if (e.target.id === "sp_country" && e.detail) { st.country = e.detail.value; st.prov = ""; redraw(); }
+      if (e.target.id === "sp_prov" && e.detail) { st.prov = e.detail.value; redraw(); }
+      function redraw() { ["sp_prov", "sp_city"].forEach(function (id) { var fd = document.getElementById(id).closest(".field"), cfgs = body(); var tmp = document.createElement("div"); tmp.innerHTML = cfgs; var nf = tmp.querySelector("#" + id).closest(".field"); fd.replaceWith(nf); }); K.R(api.el); }
+    });
+  }
+  function productDlg(s, p) {
+    K.dialog({ title: p ? "编辑产品" : "新增产品", desc: esc(s.name), icon: "pill", okText: "提交",
+      body: F.group([{ field_name: "name", field_label: "产品名称", field_type: "text", field_required: 1, value: p ? p.name : "" }], { cols: 1, prefix: "pd" }),
+      onOk: function () { var n = selVal("pd_name"); if (p) p.name = n; else { var np = { id: nid([].concat.apply([], SPONSORS.map(function (x) { return x.products; }))), name: n, studies: [] }; s.products.push(np); openP[s.id] = np.id; } render(); window.toast({ type: "success", title: p ? "保存成功" : "新增成功", desc: n }); } });
+  }
+
+  /* ---------------- 供应商 ---------------- */
+  function supplierCard(s) {
+    return '<div class="og-card og-sup' + (sel[s.id] ? " sel" : "") + '" data-id="' + s.id + '"><div class="og-hd"><div class="top"><label class="check" style="margin-top:2px"><input type="checkbox" data-sel="' + s.id + '"' + (sel[s.id] ? " checked" : "") + '><span class="box">' + I("check", 12) + '</span></label><div style="min-width:0;flex:1"><div class="t">' + esc(s.name) + "</div><div class=\"en num\">" + esc(s.no) + " · " + TYPE[s.type] + "</div></div>" + K.status(SST, s.st) + "</div>" +
+      '<div class="og-info"><span>' + I("phone", 13) + dash(s.phone) + "</span><span>" + I("mail", 13) + dash(s.email) + '</span><span class="truncate">' + I("map-pin", 13) + dash(s.addr) + "</span></div>" +
+      '<div style="font-size:12px"><span class="subtle">服务类别：</span><span class="badge sq">' + (SVC[s.svc] || "未知") + "</span></div>" +
+      '<div class="desc"><span class="subtle">公司描述：</span>' + (s.desc ? esc(s.desc) : "-") + "</div></div>" +
+      '<div class="ft"><button type="button" class="btn ghost sm" data-act="view">' + I("eye", 14) + '查看</button><button type="button" class="btn ghost sm" data-act="edit">' + I("pencil", 14) + '编辑</button><button type="button" class="btn ghost sm" style="color:var(--danger-text);margin-left:auto" data-act="del">' + I("trash-2", 14) + "删除</button></div></div>";
+  }
+  function supplierDlg(s, view) {
+    var v = s || { st: 1 }, o = function (m) { return Object.keys(m).map(function (k) { return { label: Array.isArray(m[k]) ? m[k][1] : m[k], value: k }; }); };
+    var f = [
+      { field_name: "name", field_label: "供应商名称", field_type: "text", field_required: 1, value: v.name || "" }, { field_name: "no", field_label: "供应商编号", field_type: "text", field_required: 1, value: v.no || "" },
+      { field_name: "type", field_label: "供应商类型", field_type: "select", field_required: 1, value: v.type ? String(v.type) : "", field_options: o(TYPE) }, { field_name: "svc", field_label: "服务类别", field_type: "select", field_required: 1, value: v.svc ? String(v.svc) : "", field_options: o(SVC) },
+      { field_name: "nature", field_label: "公司性质", field_type: "select", value: v.nature ? String(v.nature) : "", field_options: o(NATURE) }, { field_name: "st", field_label: "状态", field_type: "select", field_required: 1, value: String(v.st), field_options: o(SST) },
+      { field_name: "phone", field_label: "电话", field_type: "text", value: v.phone || "" }, { field_name: "email", field_label: "邮箱", field_type: "text", value: v.email || "" },
+      { field_name: "addr", field_label: "地址", field_type: "textarea", rows: 3, value: v.addr || "" }, { field_name: "desc", field_label: "公司描述", field_type: "textarea", rows: 3, value: v.desc || "" }];
+    K.dialog({ title: (view ? "查看" : s ? "编辑" : "新增") + "供应商", desc: s ? esc(s.name) : "", icon: "package", size: "lg",
+      body: view ? K.dl(f.map(function (x) { return x; }), 2) : F.group(f, { cols: 2, prefix: "su" }), footer: view ? '<button type="button" class="btn primary" data-x>关闭</button>' : undefined, okText: "提交",
+      onOk: view ? null : function () {
+        var em = selVal("su_email"); if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { window.toast({ type: "danger", title: "请输入正确的邮箱格式" }); return true; }
+        var kOf = function (m, lb) { return +Object.keys(m).filter(function (k) { return (Array.isArray(m[k]) ? m[k][1] : m[k]) === lb; })[0] || 0; };
+        var rec = { name: selVal("su_name"), no: selVal("su_no"), type: kOf(TYPE, selVal("su_type")), svc: kOf(SVC, selVal("su_svc")), nature: kOf(NATURE, selVal("su_nature")), st: kOf(SST, selVal("su_st")), phone: selVal("su_phone"), email: em, addr: selVal("su_addr"), desc: selVal("su_desc") };
+        if (s) Object.assign(s, rec); else SUPPLIERS.unshift(Object.assign({ id: nid(SUPPLIERS) }, rec));
+        render(); window.toast({ type: "success", title: s ? "保存成功" : "新增成功", desc: rec.name });
+      } });
+  }
+
+  /* ---------------- 页面 ---------------- */
+  var SP = OV === "sponsor", LIST = SP ? SPONSORS : SUPPLIERS;
+  function render() {
+    var rows = LIST.filter(function (x) { return !kw || (x.name + (x.en || "") + (x.no || "")).toLowerCase().indexOf(kw.toLowerCase()) > -1; });
+    var n = Object.keys(sel).filter(function (k) { return sel[k]; }).length;
+    host.innerHTML = K.header({ title: SP ? "申办方列表" : "供应商列表", desc: SP ? "维护申办方与其产品；展开卡片可查看每个产品下承接的项目。" : "维护合作供应商的类型、服务类别与合作状态。" }) +
+      '<div class="card" style="margin-top:var(--section-gap)"><div class="og-bar"><label class="check"><input type="checkbox" data-all' + (n && n === rows.length ? " checked" : "") + '><span class="box' + (n && n < rows.length ? " ind" : "") + '">' + I("check", 12) + '</span><span style="font-size:13px">全选</span></label>' + (n ? '<span class="subtle" style="font-size:12px">已选 ' + n + " 项</span>" : "") +
+      '<div class="input search" style="width:280px;margin-left:8px">' + I("search", 15) + '<input data-kw placeholder="' + (SP ? "搜索申办方名称、英文名称" : "搜索供应商名称、编号") + '" value="' + esc(kw) + '"></div><span class="sp"></span><button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button></div></div>" +
+      (rows.length ? '<div class="' + (SP ? "og-list" : "og-grid") + '">' + rows.map(SP ? sponsorCard : supplierCard).join("") + "</div>" : '<div class="card" style="margin-top:12px"><div class="empty"><span class="e-art">' + I(SP ? "building-2" : "package", 24) + "</span><h4>" + (SP ? "暂无申办方数据" : "暂无供应商数据") + "</h4><p>调整搜索条件或点击「新增」。</p></div></div>") +
+      '<div class="pager" style="border:0;padding:12px 0"><span>共 <b class="num">' + rows.length + '</b> 条</span><span class="sp"></span><button type="button" class="pg on">1</button><div class="select sm" style="width:96px" data-select data-opts=\'[{"label":"10 条/页","value":10},{"label":"20 条/页","value":20}]\'><span class="val num">10 条/页</span>' + I("chevron-down", 14, "chev") + "</div></div>";
+    K.R(host);
+    var k = host.querySelector("[data-kw]"); if (k && document.activeElement !== k && kw) { k.focus(); k.setSelectionRange(kw.length, kw.length); }
+  }
+  host.addEventListener("input", function (e) { if (e.target.hasAttribute("data-kw")) { kw = e.target.value.trim(); render(); var k = host.querySelector("[data-kw]"); k.focus(); k.setSelectionRange(k.value.length, k.value.length); } });
+  host.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.hasAttribute("data-all")) { LIST.forEach(function (x) { sel[x.id] = t.checked; }); render(); }
+    else if (t.hasAttribute("data-sel")) { sel[t.getAttribute("data-sel")] = t.checked; render(); }
+  });
+  host.addEventListener("click", function (e) {
+    var t, card = e.target.closest(".og-card"), r = card && LIST.filter(function (x) { return x.id === +card.getAttribute("data-id"); })[0];
+    if (e.target.closest("[data-new]")) { (SP ? sponsorDlg : supplierDlg)(null); return; }
+    if (!r) return;
+    if ((t = e.target.closest("[data-pe]"))) { e.stopPropagation(); productDlg(r, r.products.filter(function (p) { return p.id === +t.getAttribute("data-pe"); })[0]); return; }
+    if ((t = e.target.closest("[data-pd]"))) { e.stopPropagation(); var pp = r.products.filter(function (p) { return p.id === +t.getAttribute("data-pd"); })[0]; K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？<br><span class=\"subtle\">" + esc(pp.name) + (pp.studies.length ? " · 该产品下有 " + pp.studies.length + " 个项目" : "") + "</span>", onOk: function () { r.products.splice(r.products.indexOf(pp), 1); render(); window.toast({ type: "success", title: "删除成功", desc: pp.name }); } }); return; }
+    if ((t = e.target.closest("[data-pid]"))) { openP[r.id] = +t.getAttribute("data-pid"); render(); return; }
+    if ((t = e.target.closest("[data-act]"))) {
+      var a = t.getAttribute("data-act");
+      if (a === "padd") productDlg(r, null);
+      else if (a === "view") (SP ? sponsorDlg : supplierDlg)(r, true);
+      else if (a === "edit") (SP ? sponsorDlg : supplierDlg)(r, false);
+      else if (a === "del") K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？<br><span class=\"subtle\">" + esc(r.name) + "</span>", onOk: function () { LIST.splice(LIST.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功", desc: r.name }); } });
+    }
+  });
+  render();
+});
+</script>
+</body>
+</html>

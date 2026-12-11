@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 我的项目</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "outer", top: "project", active: "project_list", crumbs: [["项目", "04-project-list.html"], ["我的项目"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .recent{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .rc{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-xs);text-decoration:none;color:inherit;transition:border-color var(--dur-2),box-shadow var(--dur-2),transform var(--dur-2) var(--ease-out)}
+  .rc:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md);transform:translateY(-1px);text-decoration:none}
+  .rc .rc-top{display:flex;align-items:flex-start;gap:10px}
+  .rc .rc-title{flex:1;min-width:0}
+  .rc .rc-title b{display:block;font-weight:600;font-size:13px}
+  .rc .rc-title small{display:block;margin-top:1px;font-size:12px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rc .rc-foot{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--subtle-foreground)}
+  .rc .rc-foot .progress{flex:1}
+  .rc .proj-avatar{width:28px;height:28px;border-radius:8px;font-size:12px}
+  .phase{font-family:var(--font-num);font-size:12px;color:var(--gray-700)}
+  .sponsor-cell{display:flex;align-items:center;gap:8px}
+  .sponsor-cell .avatar{border-radius:6px}
+  .mini-bar{display:flex;align-items:center;gap:8px;min-width:120px}
+  .mini-bar .progress{flex:1;height:4px}
+  .filter-pop .opt-group{margin-top:6px}
+  tr.loading-row td{opacity:.6}
+  .row-go-spin{display:inline-flex;align-items:center;vertical-align:-2px;margin-right:6px;color:var(--muted-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main">
+      <h1 class="ph-title">我的项目</h1>
+      <p class="ph-desc">你参与的 <b class="num">23</b> 个项目，其中 <b class="num">14</b> 个进行中</p>
+    </div>
+    <div class="ph-actions">
+      <button class="btn"><i data-i="trash-2" data-s="15"></i>回收站</button>
+      <a class="btn primary" href="07-form.html"><i data-i="plus" data-s="15"></i>新增项目</a>
+    </div>
+  </div>
+
+  <section aria-labelledby="recent-h">
+    <div class="row between" style="margin-bottom:10px">
+      <h2 id="recent-h" style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px"><i data-i="history" data-s="15" style="color:var(--gray-500)"></i>最近进入</h2>
+      <button class="btn ghost sm">管理固定项目</button>
+    </div>
+    <div class="recent" id="recent"></div>
+  </section>
+
+  <div class="list-top">
+      <div class="input search"><i data-i="search" data-s="15"></i><input id="kw" placeholder="搜索项目名称、编号、申办方"><kbd>/</kbd></div>
+      <button class="btn filter-btn" id="filter-btn" aria-haspopup="true"><i data-i="list-filter" data-s="15"></i>筛选<span class="n" id="fcount" hidden>0</span></button>
+      <span class="sp"></span>
+      <div class="seg" role="radiogroup" aria-label="视图"><button class="on" id="list-btn"><i data-i="layout-list" data-s="14"></i>列表</button><button id="tree-btn"><i data-i="folder-tree" data-s="14"></i>目录树</button></div>
+      <button class="btn ghost icon" title="列设置" aria-label="列设置"><i data-i="columns-3" data-s="16"></i></button>
+      <button class="btn ghost icon" title="导出" aria-label="导出"><i data-i="download" data-s="16"></i></button>
+  </div>
+  <div class="card flush">
+    <div class="active-filters" id="afilters" hidden></div>
+    <div class="tbl-wrap" id="list-view">
+      <table class="tbl" aria-label="项目列表">
+        <thead><tr>
+          <th style="min-width:340px"><span class="sort">项目名称 / 编号<i data-i="arrow-down-up" data-s="12"></i></span></th>
+          <th>状态</th>
+          <th>申办方</th>
+          <th>研究分期</th>
+          <th>项目经理</th>
+          <th>入组进度</th>
+          <th class="r"><span class="sort">中心<i data-i="arrow-down-up" data-s="12"></i></span></th>
+          <th class="sorted"><span class="sort">最近更新<i data-i="arrow-down-up" data-s="12"></i></span></th>
+          <th class="r sticky-r" style="width:1%"></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="tree-view" hidden></div>
+    <div class="pager" id="pager"><span>共 <b class="num" id="count-n">23</b> 个项目</span><span class="sp"></span><button class="pg" aria-label="上一页"><i data-i="chevron-left" data-s="14"></i></button><button class="pg on">1</button><button class="pg">2</button><button class="pg">3</button><button class="pg" aria-label="下一页"><i data-i="chevron-right" data-s="14"></i></button><div class="select sm" style="width:96px"><span class="val num">10 条/页</span><i data-i="chevron-down" data-s="14"></i></div></div>
+  </div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>你好，李娜。你今天有 <b>6 项待审批</b>，另外 <b>RT-118</b> 的伦理批件将在 12 天后到期。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="chart-column" data-s="15"></i>对比我所有进行中项目的入组进度</button>
+    <button><i data-i="triangle-alert" data-s="15"></i>哪些项目本月有逾期的监查访视？</button>
+    <button><i data-i="file-spreadsheet" data-s="15"></i>导出项目清单（含 PM 与中心数）</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var C = window.CTMS, I = C.I, esc = C.esc;
+  var data = [
+    { code: "XG102-301", short: "XG", name: "XG-102 联合化疗治疗晚期非小细胞肺癌 III 期研究", st: 1, sp: "星河生物医药", spc: "t1", ph: "III 期", pm: "李娜", pmc: "t1", enr: [286, 400], sites: 24, up: "10 分钟前", alert: 2 },
+    { code: "HY-2207", short: "HY", name: "HY-2207 片在中重度斑块状银屑病中的 II 期研究", st: 1, sp: "恒远制药", spc: "t2", ph: "II 期", pm: "王芳", pmc: "t2", enr: [92, 180], sites: 12, up: "1 小时前" },
+    { code: "RT-118", short: "RT", name: "RT-118 注射液治疗复发性多发性骨髓瘤 Ib/II 期研究", st: 0, sp: "澜海生物科技", spc: "t3", ph: "Ib/II 期", pm: "李娜", pmc: "t1", enr: [0, 60], sites: 6, up: "今天 09:12", alert: 1 },
+    { code: "MZ-310", short: "MZ", name: "MZ-310 胶囊治疗慢性心力衰竭的多中心 III 期研究", st: 1, sp: "北辰医药集团", spc: "t4", ph: "III 期", pm: "赵敏", pmc: "t3", enr: [512, 600], sites: 38, up: "昨天 18:40" },
+    { code: "LP-045", short: "LP", name: "LP-045 在 2 型糖尿病患者中的生物等效性研究", st: 2, sp: "星河生物医药", spc: "t1", ph: "BE", pm: "陈晨", pmc: "t4", enr: [48, 48], sites: 1, up: "11-20" },
+    { code: "QX-920", short: "QX", name: "QX-920 吸入剂治疗中重度哮喘的 III 期确证性研究", st: 1, sp: "恒远制药", spc: "t2", ph: "III 期", pm: "王芳", pmc: "t2", enr: [140, 520], sites: 31, up: "11-19" },
+    { code: "SN-017", short: "SN", name: "SN-017 片治疗阿尔茨海默病早期患者的 II 期研究", st: 3, sp: "澜海生物科技", spc: "t3", ph: "II 期", pm: "陈晨", pmc: "t4", enr: [36, 120], sites: 9, up: "11-12" },
+    { code: "KB-501", short: "KB", name: "KB-501 注射液用于术后镇痛的 I 期剂量递增研究", st: 0, sp: "北辰医药集团", spc: "t4", ph: "I 期", pm: "赵敏", pmc: "t3", enr: [0, 32], sites: 2, up: "11-08" },
+    { code: "VT-233", short: "VT", name: "VT-233 治疗年龄相关性黄斑变性的 III 期研究", st: 1, sp: "星河生物医药", spc: "t1", ph: "III 期", pm: "李娜", pmc: "t1", enr: [210, 360], sites: 22, up: "11-02" },
+    { code: "DX-088", short: "DX", name: "DX-088 用于幽门螺杆菌根除的四联疗法 II 期研究", st: 1, sp: "恒远制药", spc: "t2", ph: "II 期", pm: "陈晨", pmc: "t4", enr: [74, 150], sites: 8, up: "10-28" }
+  ];
+  var ST = { 0: ["info", "筹备中"], 1: ["success", "进行中"], 2: ["", "已完成"], 3: ["warning", "已终止"] };
+  var phaseF = [], statusF = [], kw = "";
+
+  /* recent cards */
+  document.getElementById("recent").innerHTML = data.slice(0, 4).map(function (p) {
+    var pct = p.enr[1] ? Math.round(p.enr[0] / p.enr[1] * 100) : 0;
+    return '<a class="rc" href="05-project-overview.html"><div class="rc-top"><span class="proj-avatar">' + p.short + '</span><div class="rc-title"><b class="num">' + p.code + "</b><small>" + esc(p.name) + "</small></div>" +
+      '<span class="badge ' + ST[p.st][0] + '"><span class="d"></span>' + ST[p.st][1] + "</span></div>" +
+      '<div class="rc-foot"><span class="num">入组 ' + p.enr[0] + "/" + p.enr[1] + '</span><div class="progress sm"><i style="width:' + pct + '%"></i></div><span>' + p.up + "</span></div></a>";
+  }).join("");
+
+  function render() {
+    var list = data.filter(function (p) {
+      if (statusF.length && statusF.indexOf(p.st) < 0) return false;
+      if (phaseF.length && phaseF.indexOf(p.ph) < 0) return false;
+      if (kw && (p.code + p.name + p.sp + p.pm).toLowerCase().indexOf(kw.toLowerCase()) < 0) return false;
+      return true;
+    });
+    var body = document.getElementById("rows");
+    if (!list.length) {
+      body.innerHTML = '<tr><td colspan="9" style="height:auto"><div class="empty"><span class="e-art">' + I("search", 24) + "</span><h4>没有匹配的项目</h4><p>试试减少筛选条件，或换个关键字。</p><button class=\"btn\" data-clear>清除筛选</button></div></td></tr>";
+    } else {
+      body.innerHTML = list.map(function (p) {
+        var pct = p.enr[1] ? Math.round(p.enr[0] / p.enr[1] * 100) : 0;
+        var barColor = p.st === 3 ? "var(--gray-400)" : pct >= 100 ? "var(--success)" : "var(--primary)";
+        return '<tr class="clickable" data-go="05-project-overview.html">' +
+          '<td><div class="cell-2l" style="max-width:420px"><b>' + esc(p.name) + '</b><small class="num">' + p.code + (p.alert ? ' · <span style="color:var(--warning-text)">' + p.alert + " 项待处理</span>" : "") + "</small></div></td>" +
+          '<td><span class="badge ' + ST[p.st][0] + '"><span class="d"></span>' + ST[p.st][1] + "</span></td>" +
+          '<td><span class="sponsor-cell"><span class="avatar sm ' + p.spc + '">' + p.sp[0] + "</span>" + esc(p.sp) + "</span></td>" +
+          '<td><span class="phase">' + p.ph + "</span></td>" +
+          '<td><span class="row" style="gap:6px"><span class="avatar sm ' + p.pmc + '">' + p.pm[0] + "</span>" + p.pm + "</span></td>" +
+          '<td><div class="mini-bar"><div class="progress"><i style="width:' + Math.min(pct, 100) + "%;background:" + barColor + '"></i></div><span class="num subtle" style="font-size:12px;width:62px">' + p.enr[0] + " / " + p.enr[1] + "</span></div></td>" +
+          '<td class="r num">' + p.sites + "</td>" +
+          '<td class="num subtle">' + p.up + "</td>" +
+          '<td class="r sticky-r"><div class="acts"><button class="btn ghost icon sm" title="收藏" aria-label="收藏">' + I("star", 14) + '</button><button class="btn ghost icon sm" data-more aria-label="更多操作">' + I("ellipsis", 14) + "</button></div></td></tr>";
+      }).join("");
+    }
+    document.getElementById("count-n").textContent = list.length;
+    window.renderIcons(body);
+  }
+  render();
+
+  /* row click */
+  document.getElementById("rows").addEventListener("click", function (e) {
+    if (e.target.closest("[data-clear]")) { phaseF = []; statusF = []; kw = ""; document.getElementById("kw").value = ""; syncChips(); render(); return; }
+    var more = e.target.closest("[data-more]");
+    if (more) {
+      e.stopPropagation();
+      window.pop(more, '<button class="menu-i">' + I("eye", 15) + '进入项目</button><button class="menu-i">' + I("square-pen", 15) + '编辑基本信息</button><button class="menu-i">' + I("copy", 15) + '复制为新项目</button><button class="menu-i">' + I("star", 15) + '固定到最近进入</button><div class="menu-sep"></div><button class="menu-i danger">' + I("trash-2", 15) + "删除项目</button>", { width: 200, align: "right" });
+      return;
+    }
+    var tr = e.target.closest("tr[data-go]");
+    if (tr && !e.target.closest("button")) {
+      tr.classList.add("loading-row");
+      var cell = tr.cells[0], sp = document.createElement("span");
+      sp.className = "row-go-spin"; sp.innerHTML = I("loader-circle", 13, "spin");
+      cell.insertBefore(sp, cell.firstChild); window.renderIcons(sp);
+      setTimeout(function () { window.location.href = tr.dataset.go; }, 500);
+    }
+  });
+
+
+  /* search */
+  var kwEl = document.getElementById("kw");
+  kwEl.addEventListener("input", function () { kw = kwEl.value; render(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") { e.preventDefault(); kwEl.focus(); } });
+
+  /* filter popover */
+  var phases = ["I 期", "Ib/II 期", "II 期", "III 期", "BE"];
+  function syncChips() {
+    var n = phaseF.length + statusF.length;
+    var fc = document.getElementById("fcount"); fc.hidden = !n; fc.textContent = n;
+    var af = document.getElementById("afilters");
+    af.hidden = !n;
+    af.innerHTML = phaseF.map(function (p) { return '<span class="fchip">分期 <b>' + p + '</b><span class="x" data-rm-p="' + p + '">' + I("x", 12) + "</span></span>"; }).join("") +
+      statusF.map(function (s) { return '<span class="fchip">状态 <b>' + ST[s][1] + '</b><span class="x" data-rm-s="' + s + '">' + I("x", 12) + "</span></span>"; }).join("") +
+      (n ? '<button class="btn ghost sm" data-clear-all>清除全部</button>' : "");
+    window.renderIcons(af);
+  }
+  document.getElementById("afilters").addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-rm-p]"))) phaseF = phaseF.filter(function (x) { return x !== t.dataset.rmP; });
+    else if ((t = e.target.closest("[data-rm-s]"))) statusF = statusF.filter(function (x) { return String(x) !== t.dataset.rmS; });
+    else if (e.target.closest("[data-clear-all]")) { phaseF = []; statusF = []; }
+    else return;
+    syncChips(); render();
+  });
+  document.getElementById("filter-btn").onclick = function (e) {
+    var p = window.pop(e.currentTarget, '<div class="filter-pop" style="padding:8px 8px 4px">' +
+      '<div class="label" style="font-size:12px">研究分期</div><div class="opt-group" id="f-ph">' + phases.map(function (p) { return '<button class="opt' + (phaseF.indexOf(p) > -1 ? " on" : "") + '" data-v="' + p + '">' + p + "</button>"; }).join("") + "</div>" +
+      '<div class="label" style="font-size:12px;margin-top:14px">项目状态</div><div class="opt-group" id="f-st">' + [1, 0, 2, 3].map(function (s) { return '<button class="opt' + (statusF.indexOf(s) > -1 ? " on" : "") + '" data-v="' + s + '"><span class="status ' + ST[s][0] + '" style="gap:0"></span>' + ST[s][1] + "</button>"; }).join("") + "</div>" +
+      '<div class="label" style="font-size:12px;margin-top:14px">申办方</div><div class="select sm" style="margin-top:6px"><span class="val placeholder">全部申办方</span>' + I("chevron-down", 14) + "</div>" +
+      '<div class="menu-sep" style="margin:12px -12px 8px"></div><div class="row between"><button class="btn ghost sm" id="f-reset">重置</button><span class="subtle" style="font-size:11px">结果实时更新</span></div></div>', { width: 300 });
+    if (!p) return;
+    p.querySelectorAll("#f-ph .opt").forEach(function (b) { b.onclick = function () { var v = b.dataset.v; var i = phaseF.indexOf(v); i > -1 ? phaseF.splice(i, 1) : phaseF.push(v); b.classList.toggle("on"); syncChips(); render(); }; });
+    p.querySelectorAll("#f-st .opt").forEach(function (b) { b.onclick = function () { var v = +b.dataset.v; var i = statusF.indexOf(v); i > -1 ? statusF.splice(i, 1) : statusF.push(v); b.classList.toggle("on"); syncChips(); render(); }; });
+    p.querySelector("#f-reset").onclick = function () { phaseF = []; statusF = []; p.querySelectorAll(".opt.on").forEach(function (b) { b.classList.remove("on"); }); syncChips(); render(); };
+  };
+  /* ---- tree view: sponsor → project → sites ---- */
+  var open = { "星河生物医药": true, "XG102-301": true };
+  function treeView() {
+    var by = {};
+    data.forEach(function (p) { (by[p.sp] = by[p.sp] || []).push(p); });
+    var h = '<div class="tbl-wrap" style="border-top:1px solid var(--divider)"><table class="tbl"><thead><tr><th style="min-width:420px">申办方 / 项目 / 中心</th><th>状态</th><th>研究分期</th><th>负责人</th><th>入组进度</th><th class="r">中心</th></tr></thead><tbody>';
+    Object.keys(by).forEach(function (sp) {
+      var list = by[sp], o = !!open[sp];
+      var enr = list.reduce(function (a, p) { return [a[0] + p.enr[0], a[1] + p.enr[1]]; }, [0, 0]);
+      h += '<tr class="group-row" data-tg="' + sp + '" style="cursor:pointer"><td><div class="row" style="gap:8px"><span class="expand" style="margin:0;transform:rotate(' + (o ? 90 : 0) + 'deg);transition:transform var(--dur-2) var(--ease-out)">' + I("chevron-right", 14) + '</span><span class="avatar sm ' + list[0].spc + '" style="border-radius:5px">' + sp[0] + "</span>" + sp + '<span class="tag-count">' + list.length + '</span></div></td><td></td><td></td><td></td><td><span class="num subtle" style="font-size:12px">' + enr[0] + " / " + enr[1] + '</span></td><td class="r num">' + list.reduce(function (a, p) { return a + p.sites; }, 0) + "</td></tr>";
+      if (!o) return;
+      list.forEach(function (p) {
+        var po = !!open[p.code], pct = p.enr[1] ? Math.round(p.enr[0] / p.enr[1] * 100) : 0;
+        h += '<tr class="clickable" data-tp="' + p.code + '"><td><div class="row" style="gap:8px;padding-left:26px"><span class="expand" data-tx="' + p.code + '" style="margin:0;transform:rotate(' + (po ? 90 : 0) + 'deg);transition:transform var(--dur-2) var(--ease-out)">' + I("chevron-right", 14) + '</span><span class="proj-avatar">' + p.short + '</span><b class="truncate" style="font-weight:500;max-width:420px">' + esc(p.name) + '</b><span class="num subtle" style="font-size:12px">' + p.code + "</span></div></td>" +
+          '<td><span class="badge ' + ST[p.st][0] + '"><span class="d"></span>' + ST[p.st][1] + '</span></td><td><span class="phase">' + p.ph + '</span></td><td><span class="row" style="gap:6px"><span class="avatar sm ' + p.pmc + '">' + p.pm[0] + "</span>" + p.pm + '</span></td><td><div class="mini-bar"><div class="progress"><i style="width:' + Math.min(pct, 100) + '%"></i></div><span class="num subtle" style="font-size:12px;width:62px">' + p.enr[0] + " / " + p.enr[1] + '</span></div></td><td class="r num">' + p.sites + "</td></tr>";
+        if (po) window.CTMS.SITES.forEach(function (st, i) {
+          var n = [38, 22, 4, 29][i], t = [40, 30, 20, 32][i];
+          h += '<tr><td><div class="row" style="gap:8px;padding-left:78px;position:relative"><span style="position:absolute;left:61px;top:-20px;bottom:50%;width:10px;border-left:1px solid var(--border-strong);border-bottom:1px solid var(--border-strong);border-bottom-left-radius:4px"></span><span class="proj-avatar" style="background:var(--info-bg);color:var(--info-text)">' + st.no + "</span>" + st.name + '</div></td><td><span class="status ' + (i === 2 ? "danger" : "success") + '">' + (i === 2 ? "入组滞后" : "入组中") + '</span></td><td></td><td class="subtle">PI ' + st.pi + '</td><td><div class="mini-bar"><div class="progress"><i style="width:' + Math.round(n / t * 100) + "%;background:" + (i === 2 ? "var(--destructive)" : "var(--primary)") + '"></i></div><span class="num subtle" style="font-size:12px;width:62px">' + n + " / " + t + '</span></div></td><td class="r"></td></tr>';
+        });
+      });
+    });
+    h += "</tbody></table></div>";
+    var tv = document.getElementById("tree-view"); tv.innerHTML = h; window.renderIcons(tv);
+  }
+  document.getElementById("tree-view").addEventListener("click", function (e) {
+    var g = e.target.closest("[data-tg]"); if (g) { open[g.dataset.tg] = !open[g.dataset.tg]; treeView(); return; }
+    var x = e.target.closest("[data-tx]"); if (x) { e.stopPropagation(); open[x.dataset.tx] = !open[x.dataset.tx]; treeView(); return; }
+    var p = e.target.closest("[data-tp]"); if (p) window.location.href = "05-project-overview.html";
+  });
+  function setView(v) {
+    document.getElementById("list-btn").classList.toggle("on", v === "list");
+    document.getElementById("tree-btn").classList.toggle("on", v === "tree");
+    document.getElementById("list-view").hidden = v !== "list";
+    document.getElementById("pager").hidden = v !== "list";
+    document.getElementById("tree-view").hidden = v !== "tree";
+    if (v === "tree") treeView();
+  }
+  document.getElementById("tree-btn").onclick = function () { setView("tree"); };
+  document.getElementById("list-btn").onclick = function () { setView("list"); };
+});
+</script>
+</body>
+</html>

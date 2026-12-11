@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 机构联系人</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 单个机构的联系人页：?v=sponsor|supplier & id=<机构 id>
+   从「申办方列表 / 供应商列表」卡片上的「联系人」按钮进入；页头是该机构名称，下面是它的联系人。*/
+var Q = new URLSearchParams(location.search);
+window.OC = { v: Q.get("v") === "supplier" ? "supplier" : "sponsor", id: +Q.get("id") || 1 };
+(function () {
+  var SP = OC.v === "sponsor";
+  window.PAGE = SP
+    ? { ctx: "outer", top: "sponsor", active: "sponsor_list", crumbs: [["申办方"], ["申办方列表"], ["联系人"]] }
+    : { ctx: "outer", top: "supplier", active: "supplier_list", crumbs: [["供应商"], ["供应商列表"], ["联系人"]] };
+})();
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .oc-back{display:inline-flex;margin-left:-8px}
+  .oc-name small{font-size:12px;color:var(--subtle-foreground);font-weight:400;margin-left:8px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), V = window.OC.v, ID = window.OC.id, SP = V === "sponsor";
+  var ORGS = {
+    sponsor: {
+      1: { name: "星光生物医药有限公司", sub: "Starlight Biopharma Co., Ltd." },
+      2: { name: "恒瑞康达药业", sub: "Hengrui Kangda Pharma" },
+      3: { name: "博越生物科技", sub: "Boyue Biotech" },
+      4: { name: "Northwind Therapeutics", sub: "Northwind Therapeutics Inc." }
+    },
+    supplier: {
+      1: { name: "华康冷链物流", sub: "SUP-0001 · 物流公司" },
+      2: { name: "睿检中心实验室", sub: "SUP-0002 · 中心实验室" },
+      3: { name: "清影影像评估", sub: "SUP-0003 · 影像评估机构" },
+      4: { name: "联盛 SMO", sub: "SUP-0004 · SMO公司" },
+      5: { name: "译达医学翻译", sub: "SUP-0005 · 翻译公司" },
+      6: { name: "智衡统计", sub: "SUP-0006 · 统计分析公司" }
+    }
+  };
+  var JOB_POSITION = ["项目经理", "医学经理", "临床运营总监", "注册经理", "质量保证", "财务"];
+  var PROV_JOB = ["总经理", "项目经理", "技术总监", "业务经理", "销售经理", "客户经理", "技术专员", "商务专员", "其他"];
+  var DATA = {
+    sponsor: {
+      1: [{ id: 1, name: "蒋涛", en: "Tao Jiang", job: ["项目经理"], phone: "13511110001", email: "tao.jiang@starlight-bio.example.com", primary: 1, remark: "项目整体对接" },
+          { id: 2, name: "林雪", en: "Xue Lin", job: ["医学经理"], phone: "13511110002", email: "xue.lin@starlight-bio.example.com", primary: 0, remark: "医学问题对接" },
+          { id: 3, name: "何俊", en: "", job: ["财务"], phone: "13511110003", email: "jun.he@starlight-bio.example.com", primary: 0, remark: "付款审批" }],
+      2: [{ id: 4, name: "钱程", en: "Cheng Qian", job: ["临床运营总监"], phone: "13522220001", email: "qc@hrkd.example.com", primary: 1, remark: "" }],
+      3: [{ id: 5, name: "唐悦", en: "Yue Tang", job: ["注册经理", "质量保证"], phone: "13533330001", email: "tangyue@boyue.example.com", primary: 1, remark: "" }],
+      4: [{ id: 6, name: "Emily Chen", en: "Emily Chen", job: ["临床运营总监"], phone: "+1 617 555 0188", email: "emily.chen@northwind.example.com", primary: 1, remark: "" }]
+    },
+    supplier: {
+      1: [{ id: 1, name: "罗斌", en: "", job: ["项目经理"], phone: "13644440001", email: "luobin@hk-cold.example.com", primary: 1, remark: "冷链运输" },
+          { id: 2, name: "陶丽", en: "", job: ["客户经理"], phone: "13644440002", email: "taoli@hk-cold.example.com", primary: 0, remark: "" }],
+      2: [{ id: 3, name: "许诺", en: "", job: ["技术总监"], phone: "13655550001", email: "xunuo@ruijian-lab.example.com", primary: 1, remark: "中心实验室" }],
+      3: [{ id: 4, name: "韩冰", en: "", job: ["业务经理"], phone: "13666660001", email: "hanbing@qy-imaging.example.com", primary: 1, remark: "" }],
+      4: [{ id: 5, name: "孔洁", en: "", job: ["项目经理"], phone: "13677770001", email: "kongjie@ls-smo.example.com", primary: 1, remark: "" }],
+      5: [{ id: 6, name: "宋茜", en: "", job: ["商务专员"], phone: "13688880001", email: "pm@yida-trans.example.com", primary: 1, remark: "" }],
+      6: [{ id: 7, name: "程立", en: "", job: ["项目经理"], phone: "13699990001", email: "stat@zhiheng.example.com", primary: 1, remark: "" }]
+    }
+  };
+  var org = ORGS[V][ID] || { name: "未知机构", sub: "" };
+  var rows = DATA[V][ID] || [];
+  var BACK = V === "supplier" ? "orgs.html?v=supplier" : "orgs.html?v=sponsor";
+  var BACK_NAME = SP ? "申办方列表" : "供应商列表";
+  var selVal = function (id) { var el = document.getElementById(id); if (!el) return ""; if (el.matches("[data-select]")) return el.querySelector(".val.placeholder") ? "" : el.querySelector(".val").textContent; return el.value.trim(); };
+  var checked = function (id) { var el = document.getElementById(id); if (!el) return []; return Array.prototype.map.call(el.querySelectorAll("input:checked, .opt.on"), function (x) { return x.value || x.textContent; }); };
+  var nid = function (a) { return Math.max.apply(null, [0].concat(a.map(function (x) { return x.id; }))) + 1; };
+  var tags = function (a) { return a && a.length ? a.map(function (x) { return '<span class="badge sq outline">' + esc(x) + "</span>"; }).join(" ") : '<span class="subtle">-</span>'; };
+
+  function dlg(r) {
+    var v = r || {}, opt = function (a) { return a.map(function (x) { return { label: x, value: x }; }); };
+    var fields = [
+      { field_name: "name", field_label: "姓名", field_type: "text", field_required: 1, value: v.name || "" },
+      { field_name: "en", field_label: "英文姓名", field_type: "text", value: v.en || "" },
+      SP ? { field_name: "job", field_label: "职位", field_type: "checkbox", value: v.job || [], field_options: opt(JOB_POSITION), hint: "可多选" }
+         : { field_name: "job", field_label: "职位", field_type: "select", value: (v.job || [])[0] || "", field_options: opt(PROV_JOB) },
+      { field_name: "phone", field_label: "电话", field_type: "text", field_required: 1, value: v.phone || "" },
+      { field_name: "email", field_label: "邮箱", field_type: "text", field_required: 1, value: v.email || "" },
+      { field_name: "primary", field_label: "是否为主要联系人", field_type: "radio", value: String(v.primary || 0), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }] },
+      { field_name: "remark", field_label: "备注", field_type: "textarea", rows: 2, value: v.remark || "", full: true }
+    ];
+    var api = K.dialog({ title: (r ? "编辑" : "新增") + "联系人", desc: esc(org.name), icon: r ? "user" : "user-plus", size: "lg", body: F.group(fields, { cols: 2, prefix: "oc" }), okText: "提交",
+      onOk: function () {
+        var em = selVal("oc_email");
+        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { window.toast({ type: "danger", title: "请输入正确的邮箱格式" }); return true; }
+        var job = SP ? checked("oc_job") : [selVal("oc_job")].filter(Boolean);
+        var rec = { name: selVal("oc_name"), en: selVal("oc_en"), job: job, phone: selVal("oc_phone"), email: em, primary: +(document.querySelector('input[name="oc_primary"]:checked') || { value: 1 }).value, remark: selVal("oc_remark") };
+        if (r) Object.assign(r, rec); else rows.unshift(Object.assign({ id: nid(rows) }, rec));
+        render(); window.toast({ type: "success", title: r ? "保存成功" : "新增成功", desc: rec.name });
+      } });
+    return api;
+  }
+  function viewDlg(r) {
+    K.drawer({ title: "查看联系人", desc: esc(r.name), icon: "user", width: 520,
+      footer: '<button type="button" class="btn" data-x>关闭</button><button type="button" class="btn primary" data-edit>' + I("pencil", 15) + "编辑</button>",
+      body: K.dl([
+        { field_label: "姓名", value: r.name }, { field_label: "英文姓名", value: r.en || "" },
+        { field_label: "职位", value: (r.job || []).join("、") }, { field_label: "电话", value: r.phone },
+        { field_label: "邮箱", value: r.email }, { field_label: "是否主要联系人", value: r.primary ? "是" : "否" },
+        { field_label: "备注", value: r.remark || "" }
+      ], 2),
+      onOpen: function (api) { api.el.addEventListener("click", function (e) { if (e.target.closest("[data-edit]")) { api.close(); dlg(r); } }); } });
+  }
+
+  function render() {
+    host.innerHTML = '<a class="btn ghost sm oc-back" href="' + BACK + '">' + I("arrow-left", 14) + "返回" + BACK_NAME + "</a>" +
+      K.header({ title: org.name,
+        desc: (org.sub ? '<span class="num">' + esc(org.sub) + "</span> · " : "") + "该" + (SP ? "申办方" : "供应商") + "的联系人资料 · 共 " + rows.length + " 人。项目关联时从这里选择。",
+        actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增联系人</button>" }) +
+      '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    K.R(host);
+    K.list(host.querySelector("[data-lst]"), {
+      title: "联系人", key: "id", rows: rows, search: true, searchPh: "搜索姓名、职位、电话、邮箱", searchKeys: ["name", "en", "phone", "email"], colsBtn: true,
+      cols: [
+        { label: "姓名", w: 140, render: function (r) { return '<span style="display:inline-flex;align-items:center;gap:6px">' + K.avatar(r.name) + (r.primary ? ' <span class="badge sq brand">主要</span>' : "") + "</span>"; } },
+        { label: "英文姓名", render: function (r) { return r.en ? esc(r.en) : '<span class="subtle">-</span>'; } },
+        { label: "职位", render: function (r) { return tags(r.job); } },
+        { label: "电话", render: function (r) { return '<span class="num">' + esc(r.phone) + "</span>"; } },
+        { label: "邮箱", render: function (r) { return esc(r.email); } },
+        { label: "是否主要联系人", render: function (r) { return r.primary ? '<span class="badge sq brand">是</span>' : '<span class="subtle">否</span>'; } },
+        { label: "备注", w: 180, wrap: true, render: function (r) { return r.remark ? esc(r.remark) : '<span class="subtle">-</span>'; } }
+      ],
+      actions: function (r) {
+        return [
+          { key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { viewDlg(r); } },
+          { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { dlg(r); } },
+          { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () {
+            K.confirm({ title: "删除联系人", danger: true, okText: "确定", desc: "确定要删除这个联系人吗？此操作无法撤销。<br><span class=\"subtle\">" + esc(r.name) + "</span>", onOk: function () { rows.splice(rows.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功", desc: r.name }); } });
+          } }
+        ];
+      },
+      onRow: function (r) { viewDlg(r); },
+      emptyIcon: "users", emptyTitle: "暂无联系人", emptyDesc: "点击「新增联系人」为" + esc(org.name) + "添加联系人。"
+    });
+  }
+  host.addEventListener("click", function (e) { if (e.target.closest("[data-new]")) dlg(null); });
+  render();
+});
+</script>
+</body>
+</html>

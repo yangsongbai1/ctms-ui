@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 合同管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "contract", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["费用管理"], ["合同管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .view-hd{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--divider);margin-bottom:16px}
+  .view-hd h2{font-size:18px;font-weight:600;margin:0}
+  .view-hd .sp{flex:1}
+  .stack{display:flex;flex-direction:column;gap:16px}
+  .ct-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .ct-card{padding:14px 16px;cursor:pointer;transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+  .ct-card:hover{border-color:var(--gray-400);box-shadow:var(--shadow-md)}
+  .ct-card .t{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted-foreground)}
+  .ct-card .t .go{margin-left:auto;color:var(--gray-500)}
+  .ct-card .v{margin:6px 0 10px;font:600 22px/30px var(--font-num);letter-spacing:-.01em}
+  .ct-card .m{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--muted-foreground)}
+  .ct-card .m b{font-family:var(--font-num);color:var(--gray-800)}
+  .ct-fund{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .ct-fund>div{padding:4px 16px;text-align:center;border-left:1px solid var(--divider)}
+  .ct-fund>div:first-child{border-left:0}
+  .ct-fund .v{font:600 22px/30px var(--font-num)}
+  .ct-fund .k{margin-top:2px;font-size:13px;color:var(--muted-foreground)}
+  .ct-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+  .ct-type{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);cursor:pointer;font-size:13px;font-weight:500;color:var(--gray-700)}
+  .ct-type.on{border-color:var(--primary);background:var(--primary-soft);color:var(--primary-text)}
+  .ct-type.dis{opacity:.55;pointer-events:none}
+  .ct-sw{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 6px}
+  .ct-cc{flex:0 0 calc((100% - 24px)/3);min-width:260px;padding:14px 16px;cursor:pointer;border:2px solid transparent}
+  .ct-cc.on{border-color:var(--gray-900)}
+  .ct-cc .h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .ct-cc .h b{font:600 14px var(--font-num)}
+  .ct-cc .row2{display:flex;justify-content:space-between;font-size:12px;color:var(--muted-foreground);margin-top:4px}
+  .ct-cc .row2 b{font-family:var(--font-num);color:var(--gray-800)}
+  .ct-kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 24px}
+  .ct-kv .k{font-size:12px;color:var(--muted-foreground)}
+  .ct-kv .v{margin-top:4px;font-weight:500;word-break:break-all}
+  @media (max-width:900px){.ct-cards,.ct-fund,.ct-kv{grid-template-columns:1fr}.ct-fund>div{border-left:0}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你查看合同执行情况：汇总三类合同的付款进度，提示即将到期或付款异常的合同。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="calendar-clock" data-s="15"></i>列出 30 天内触发付款的计划</button>
+    <button><i data-i="triangle-alert" data-s="15"></i>找出异常收款的合同</button>
+    <button><i data-i="file-text" data-s="15"></i>对比合同金额与实际已付款</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+
+  /* ---------------- 枚举（取自 contract_content_box/const.ts 与 add_contract/_components/const.ts）---------------- */
+  var CAT = { 1: '申办方', 2: '研究中心', 3: '供应商' };
+  var CAT_FULL = { 1: '申办方合同', 2: '研究中心合同', 3: '供应商合同' };
+  var CAT_ICON = { 1: 'building-2', 2: 'hospital', 3: 'package' };
+  var CTYPE = { 1: '主合同', 2: '补充协议', 3: '修订合同' };
+  var CST = { 0: ['dashed', '草稿'], 1: ['warning', '审批中'], 2: ['danger', '审批驳回'], 3: ['neutral', '未开始'], 4: ['info', '执行中'], 5: ['success', '已完成'] };
+  var PST = { 1: ['neutral', '待触发'], 2: ['warning', '已触发'], 3: ['success', '已收款'], 4: ['danger', '异常收款'] };
+  var SPONSOR = '博远生物医药有限公司';
+  var PARTY = { 2: ['华东医科大学附属第一医院', '北方肿瘤医院', '南江市人民医院', '西岭大学华西临床中心'], 3: ['华检医学检验有限公司', '云启数据科技有限公司', '安达冷链物流有限公司'] };
+
+  /* ---------------- 合同示例数据（金额单位 CNY；paid 为已收 / 已付金额）---------------- */
+  var ROWS = [
+    { id: 1, code: 'HT-2026-S01', cat: 1, ctype: 1, party: SPONSOR, amount: 2400000, paid: 1440000, signed: '2026-01-15', eff: '2026-02-01', end: '2027-12-31', status: 4, desc: 'XG102-301 研究服务主合同，含监查、数据管理与医学事务。' },
+    { id: 2, code: 'HT-2026-S02', cat: 1, ctype: 2, party: SPONSOR, amount: 360000, paid: 0, signed: '2026-10-20', eff: '2026-11-01', end: '2027-12-31', status: 3, desc: '新增 2 家研究中心的补充协议。' },
+    { id: 3, code: 'HT-2026-C01', cat: 2, ctype: 1, party: PARTY[2][0], amount: 520000, paid: 260000, signed: '2026-02-10', eff: '2026-03-01', end: '2027-09-30', status: 4, desc: '01 中心研究费与受试者补偿。' },
+    { id: 4, code: 'HT-2026-C02', cat: 2, ctype: 1, party: PARTY[2][1], amount: 480000, paid: 144000, signed: '2026-03-05', eff: '2026-03-20', end: '2027-09-30', status: 4, desc: '02 中心研究费与伦理费用。' },
+    { id: 5, code: 'HT-2026-C03', cat: 2, ctype: 1, party: PARTY[2][2], amount: 360000, paid: 0, signed: '', eff: '', end: '2027-09-30', status: 1, desc: '03 中心研究费，合同审批中。' },
+    { id: 6, code: 'HT-2026-V01', cat: 3, ctype: 1, party: PARTY[3][0], amount: 184000, paid: 184000, signed: '2026-02-18', eff: '2026-03-01', end: '2026-10-31', status: 5, desc: '中心实验室 PK 样本检测服务。' },
+    { id: 7, code: 'HT-2026-V02', cat: 3, ctype: 1, party: PARTY[3][1], amount: 96000, paid: 48000, signed: '2026-01-28', eff: '2026-02-01', end: '2026-12-31', status: 4, desc: 'EDC 系统年度服务。' },
+    { id: 8, code: 'HT-2026-V03', cat: 3, ctype: 1, party: PARTY[3][2], amount: 52000, paid: 0, signed: '', eff: '', end: '2027-06-30', status: 0, desc: '生物样本冷链运输，草稿。' }
+  ];
+  function cOf(id) { return ROWS.filter(function (x) { return x.id === id; })[0]; }
+  function progOf(r) { return r.amount > 0 ? Math.round(r.paid / r.amount * 100) : 0; }
+
+  /* 付款计划（对应 costManagementListPaymentPlan）：状态为 待触发 / 已触发 / 已收款 / 异常收款 */
+  var PLANS = [
+    { id: 1, cid: 1, node: '首付款（30%）', amount: 720000, status: 3 },
+    { id: 2, cid: 1, node: '里程碑付款：首例入组', amount: 720000, status: 3 },
+    { id: 3, cid: 1, node: '里程碑付款：中期数据锁定', amount: 480000, status: 1 },
+    { id: 4, cid: 1, node: '尾款', amount: 480000, status: 1 },
+    { id: 5, cid: 3, node: '首付款（50%）', amount: 260000, status: 3 },
+    { id: 6, cid: 3, node: '尾款（50%）', amount: 260000, status: 2 },
+    { id: 7, cid: 4, node: '启动费', amount: 144000, status: 3 },
+    { id: 8, cid: 7, node: '年度服务费（上半年）', amount: 48000, status: 3 },
+    { id: 9, cid: 7, node: '年度服务费（下半年）', amount: 48000, status: 4 },
+    { id: 10, cid: 6, node: '一次性付款', amount: 184000, status: 3 }
+  ].map(function (p) { var c = cOf(p.cid); p.code = c.code; p.cat = c.cat; p.party = c.party; return p; });
+
+  /* ---------------- 统计：三类合同进度卡 + 资金流概括 ---------------- */
+  var TAB = 'summary';
+  function statOf(cat) {
+    var t = 0, p = 0, n = 0;
+    ROWS.forEach(function (r) { if (r.cat === cat) { n++; t += r.amount; p += r.paid; } });
+    return { n: n, t: t, p: p, pct: t > 0 ? p / t * 100 : 0 };
+  }
+  function cardsHtml() {
+    var defs = [[1, '申办方合同（收款）', '合同执行进度'], [2, '研究中心合同（付款）', '付款进度'], [3, '供应商合同（付款）', '付款进度']];
+    return '<div class="ct-cards">' + defs.map(function (d) {
+      var s = statOf(d[0]);
+      return '<div class="card ct-card" data-card="' + d[0] + '" role="link" tabindex="0"><div class="t">' + I(CAT_ICON[d[0]], 15) + esc(d[1]) + '<span class="go">' + I('chevron-right', 14) + '</span></div><div class="v">' + K.money(s.t, 'CNY') + '</div><div class="m"><span>总金额 / 使用金额</span><b>' + K.money(s.p, 'CNY') + ' / ' + K.money(s.t, 'CNY') + '</b></div><div class="progress sm" style="margin-top:6px"><i style="width:' + Math.min(100, s.pct) + '%"></i></div><div class="m"><span>' + d[2] + '</span><b>' + s.pct.toFixed(2) + '%</b></div><div class="m"><span>' + s.n + ' 个合同</span></div></div>';
+    }).join('') + '</div>';
+  }
+  function fundHtml() {
+    var inc = 0, out = 0, pend = 0;
+    ROWS.forEach(function (r) { if (r.cat === 1) inc += r.paid; else { out += r.paid; pend += r.amount - r.paid; } });
+    var items = [['总收入', inc], ['总支出', out], ['当前余额', inc - out], ['待支付金额', pend]];
+    return K.section('资金流概括', '<div class="ct-fund">' + items.map(function (x) { return '<div><div class="v">' + K.money(x[1], 'CNY') + '</div><div class="k">' + x[0] + '</div></div>'; }).join('') + '</div>');
+  }
+  function progCell(p) { return '<div class="row" style="gap:8px;min-width:120px"><div class="progress sm" style="flex:1"><i style="width:' + Math.min(100, p) + '%"></i></div><span class="num subtle" style="width:40px;text-align:right">' + p + '%</span></div>'; }
+  function partyCell(r) { return '<div class="truncate" style="max-width:240px" title="' + esc(r.party) + '">' + esc(r.party) + '</div>'; }
+
+  /* ---------------- 列表：合同概括 / 付款计划（合同汇总表的“状态”列在真实页面里被注释掉，这里不画）---------------- */
+  function delContract(r) {
+    K.confirm({ danger: true, title: '删除合同', desc: '确定要删除合同“' + esc(r.code) + '”吗？其付款计划也会一并删除，删除后将无法恢复。', okText: '确定', onOk: function () {
+      ROWS.splice(ROWS.indexOf(r), 1); PLANS = PLANS.filter(function (p) { return p.cid !== r.id; });
+      window.toast({ type: 'success', title: '已删除', desc: r.code }); paint();
+    } });
+  }
+  function delPlan(p) {
+    K.confirm({ danger: true, title: '删除付款计划', desc: '确定要删除付款计划“' + esc(p.node) + '”吗？', okText: '确定', onOk: function () {
+      PLANS.splice(PLANS.indexOf(p), 1); window.toast({ type: 'success', title: '已删除', desc: p.node }); paint();
+    } });
+  }
+  function crud(open, del) {
+    return function (r) {
+      return [
+        { key: 'view', label: '查看', icon: 'eye', inline: true, iconOnly: true, run: function () { open('view', r); } },
+        { key: 'edit', label: '编辑', icon: 'square-pen', inline: true, iconOnly: true, run: function () { open('edit', r); } },
+        { key: 'del', label: '删除', icon: 'trash-2', inline: true, iconOnly: true, run: function () { del(r); } }
+      ];
+    };
+  }
+  function mountTable() {
+    var box = host.querySelector('[data-ctbl]');
+    if (TAB === 'summary') {
+      K.list(box, { title: '合同汇总', key: 'id', rows: ROWS, search: false, colsBtn: false,
+        filters: [{ name: 'cat', label: '类型', w: 130, options: [1, 2, 3].map(function (k) { return { label: CAT[k], value: String(k) }; }) }],
+        cols: [
+          { label: '合同编号', w: 130, num: true, render: function (r) { return '<b>' + esc(r.code) + '</b>'; } },
+          { label: '类型', w: 100, render: function (r) { return esc(CAT[r.cat]); } },
+          { label: '合作方', w: 220, render: partyCell },
+          { label: '合同金额', align: 'r', w: 130, render: function (r) { return K.money(r.amount, 'CNY'); } },
+          { label: '执行进度', w: 160, render: function (r) { return progCell(progOf(r)); } }
+        ],
+        actions: crud(openForm, delContract), onRow: function (r) { openForm('view', r); } });
+    } else {
+      K.list(box, { title: '付款计划', key: 'id', rows: PLANS, search: false, colsBtn: false,
+        filters: [{ name: 'status', label: '状态', w: 140, options: Object.keys(PST).map(function (k) { return { label: PST[k][1], value: k }; }) }],
+        cols: [
+          { label: '合同编号', w: 130, num: true, render: function (p) { return esc(p.code); } },
+          { label: '计划名称', w: 200, render: function (p) { return '<b>' + esc(p.node) + '</b>'; } },
+          { label: '类型', w: 100, render: function (p) { return esc(CAT[p.cat]); } },
+          { label: '合作方', w: 220, render: partyCell },
+          { label: '合同金额', align: 'r', w: 130, render: function (p) { return K.money(p.amount, 'CNY'); } },
+          { label: '状态', render: function (p) { return K.status(PST, p.status); } }
+        ],
+        actions: crud(openPlan, delPlan), onRow: function (p) { openPlan('view', p); } });
+    }
+    K.R(host);
+  }
+  function paint() {
+    var body = host.querySelector('[data-body]');
+    var tabs = [['summary', '合同概括'], ['plan', '付款计划']].map(function (t) { return '<button type="button" role="tab" class="' + (TAB === t[0] ? 'on' : '') + '" data-ctab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+    body.innerHTML = cardsHtml() + fundHtml() + '<div><div class="seg" role="tablist" style="margin-bottom:12px">' + tabs + '</div><div data-ctbl></div></div>';
+    mountTable();
+  }
+  function viewList() {
+    host.innerHTML = K.header({ title: '合同管理', desc: '申办方收款合同、研究中心与供应商付款合同的执行进度；点击上方卡片查看该类合同详情。金额单位 CNY。', actions: '<button type="button" class="btn primary" data-new>' + I('plus', 15) + '新增</button>' }) + '<div class="stack" data-body style="margin-top:16px"></div>';
+    host.onclick = function (e) {
+      var t;
+      if (e.target.closest('[data-new]')) openForm('new', null);
+      else if ((t = e.target.closest('[data-card]'))) go('detail', +t.getAttribute('data-card'));
+      else if ((t = e.target.closest('[data-ctab]'))) { TAB = t.getAttribute('data-ctab'); paint(); }
+    };
+    host.onkeydown = function (e) {
+      var t = e.target.closest && e.target.closest('[data-card]');
+      if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go('detail', +t.getAttribute('data-card')); }
+    };
+    paint();
+  }
+
+  /* ---------------- 合同弹窗：新增 / 编辑 / 查看（add_contract/page.tsx + BaseInfoForm.tsx）---------------- */
+  var VIEW = 'list', UPF = [{ n: '合同_盖章版.pdf', m: '1.8 MB', k: 'pdf' }, { n: '补充协议扫描件.pdf', m: '920 KB', k: 'pdf' }];
+  function refresh() { if (VIEW === 'detail') paintDetail(); else paint(); }
+  function opt(m) { return Object.keys(m).map(function (k) { return { label: m[k], value: k }; }); }
+  function keyOf(m, label) { return Object.keys(m).filter(function (k) { return m[k] === label; })[0]; }
+  function rd(el, n) {
+    var fd = el.querySelector('[data-field="' + n + '"]'); if (!fd) return '';
+    var s = fd.querySelector('.select .val'); if (s) return s.classList.contains('placeholder') ? '' : s.textContent;
+    var i = fd.querySelector('input,textarea'); return i ? i.value.trim() : '';
+  }
+  function ctBlank(cat) { return { cat: cat, code: '', party: '', signed: '', eff: '', end: '', amount: '', ctype: '', desc: '', files: [] }; }
+  function upField(D) { return F.field({ field_name: 'attach', field_label: '合同文档上传', field_type: 'file', files: D.files, accept: '单个文件 ≤ 50 MB', full: true }, { prefix: 'c' }); }
+  function ctBody(D, ro, isNew, lock) {
+    var q = ro ? 0 : 1, o = { prefix: 'c' }, f = [{ field_name: 'code', field_label: '合同编号', field_type: 'text', field_required: q, disabled: ro, value: D.code, placeholder: '请输入合同编号' }];
+    if (D.cat > 1) f.push({ field_name: 'party', field_label: D.cat === 2 ? '研究中心名称' : '供应商名称', field_type: 'select', field_required: q, disabled: ro, field_options: PARTY[D.cat], value: D.party, placeholder: D.cat === 2 ? '请选择研究中心名称' : '请选择供应商名称' });
+    f.push(
+      { field_name: 'signed', field_label: '签署日期', field_type: 'date', field_required: q, disabled: ro, value: D.signed, placeholder: '请选择签署日期' },
+      { field_name: 'eff', field_label: '生效日期', field_type: 'date', field_required: q, disabled: ro, value: D.eff, placeholder: '请选择生效日期' },
+      { field_name: 'end', field_label: '结束日期', field_type: 'date', field_required: q, disabled: ro, value: D.end, placeholder: '请选择结束日期' },
+      { field_name: 'amount', field_label: '合同金额', field_type: 'money', currency: 'CNY', field_required: q, disabled: ro, value: D.amount },
+      { field_name: 'ctype', field_label: '合同类型', field_type: 'select', field_required: q, disabled: ro, field_options: opt(CTYPE), value: D.ctype, placeholder: '请选择合同类型' },
+      { field_name: 'desc', field_label: '合同描述', field_type: 'textarea', rows: 4, disabled: ro, value: D.desc, placeholder: '请输入合同描述' });
+    var cards = '<div class="ct-types">' + [1, 2, 3].map(function (k) { return '<button type="button" class="ct-type' + (D.cat === k ? ' on' : '') + (lock && D.cat !== k ? ' dis' : '') + '" data-ct="' + k + '">' + I(CAT_ICON[k], 20) + CAT_FULL[k] + '</button>'; }).join('') + '</div>';
+    return cards + '<div class="form-grid" style="--cols:2">' + f.map(function (x) { return F.field(x, o); }).join('') + (isNew ? upField(D) : '') + '</div>';
+  }
+  function openForm(mode, r, lockCat) {
+    var ro = mode === 'view', isNew = mode === 'new', lock = ro || !!lockCat;
+    var D = r ? { cat: r.cat, code: r.code, party: r.cat === 1 ? '' : r.party, signed: r.signed, eff: r.eff, end: r.end, amount: r.amount, ctype: String(r.ctype), desc: r.desc, files: [] } : ctBlank(lockCat || 1);
+    K.dialog({
+      title: isNew ? '新增' : ro ? '查看' : '编辑', desc: isNew ? '选择合同类型并填写基本信息' : esc(r.code), icon: isNew ? 'plus' : ro ? 'eye' : 'square-pen', size: 'lg',
+      body: ctBody(D, ro, isNew, lock), okText: '保存', footer: ro ? '<button type="button" class="btn primary" data-x>关闭</button>' : undefined, validate: !ro,
+      onOpen: function (api) {
+        var bd = api.el.querySelector('.dlg-bd');
+        api.el.addEventListener('click', function (e) {
+          var t = e.target.closest('[data-ct]'), rm = e.target.closest('button[aria-label="移除"]'), fd;
+          if (t) { var k = +t.getAttribute('data-ct'); if (k !== D.cat) { D = ctBlank(k); bd.innerHTML = ctBody(D, ro, isNew, lock); K.R(bd); } return; }
+          if (!isNew) return;
+          if (rm) D.files.splice(Array.prototype.indexOf.call(bd.querySelectorAll('.file-row'), rm.closest('.file-row')), 1);
+          else if (e.target.closest('.dropzone')) D.files.push(Object.assign({}, UPF[D.files.length % UPF.length]));
+          else return;
+          fd = bd.querySelector('[data-field="attach"]'); fd.outerHTML = upField(D); K.R(bd);
+        });
+      },
+      onOk: function (api) {
+        var el = api.el, code = rd(el, 'code'), amt = parseFloat(rd(el, 'amount').replace(/,/g, '')) || 0, eff = rd(el, 'eff'), end = rd(el, 'end'), err = '';
+        if (ROWS.some(function (x) { return x.code === code && x !== r; })) err = '合同编号“' + code + '”已存在';
+        else if (eff && end && end < eff) err = '结束日期不能早于生效日期';
+        else if (amt <= 0) err = '合同金额必须大于 0';
+        if (err) { window.toast({ type: 'danger', title: err }); return true; }
+        var rec = { cat: D.cat, code: code, party: D.cat === 1 ? SPONSOR : rd(el, 'party'), amount: amt, signed: rd(el, 'signed'), eff: eff, end: end, ctype: +keyOf(CTYPE, rd(el, 'ctype')), desc: rd(el, 'desc') };
+        if (r) { Object.assign(r, rec); PLANS.forEach(function (p) { if (p.cid === r.id) { p.code = rec.code; p.cat = rec.cat; p.party = rec.party; } }); }
+        else ROWS.push(Object.assign({ id: Math.max.apply(null, ROWS.map(function (x) { return x.id; })) + 1, paid: 0, status: 3 }, rec));
+        window.toast({ type: 'success', title: r ? '更新成功' : '新增成功', desc: code });
+        refresh();
+      }
+    });
+  }
+
+  /* ---------------- 付款计划弹窗（CollectionPlanDialog.tsx：触发条件 + 付款方式）；列表里没有“新增”，计划在合同详情的计划 Tab 中创建 ---------------- */
+  var TRIG = { time: '时间', milestone: '里程碑', quantity: '数量', immediate: '立即付款' };
+  var TTIME = { start_date: '按开始日期', effective_date: '按生效日期', signing_date: '按签署日期' };
+  var MS = ['项目立项', '首家中心启动', '首例入组', '末例入组', '数据库锁定', '总结报告提交'];
+  var SVC = ['监查服务', '项目管理', '数据管理', '医学事务'];
+  function planCond(D, ro) {
+    var q = ro ? 0 : 1, p = { prefix: 'p' };
+    if (D.trig === 'time') return F.field({ field_name: 'tt', field_label: '触发时间基准', field_type: 'select', field_required: q, disabled: ro, field_options: opt(TTIME), value: D.tt, placeholder: '请选择' }, p) + F.field({ field_name: 'tn', field_label: '基准日之后', field_type: 'number', suffix: '天', field_required: q, disabled: ro, value: D.tn }, p);
+    if (D.trig === 'milestone') return F.field({ field_name: 'ms', field_label: '触发里程碑', field_type: 'select', field_required: q, disabled: ro, field_options: MS, value: D.ms, placeholder: '请选择里程碑', full: true }, p);
+    if (D.trig === 'quantity') return F.field({ field_name: 'qty', field_label: '触发数量', field_type: 'number', suffix: '例', field_required: q, disabled: ro, value: D.qty, full: true }, p);
+    return '<div class="subtle" style="grid-column:1/-1;font-size:13px">立即付款无需配置触发条件。</div>';
+  }
+  function planPay(D, ro) {
+    var q = ro ? 0 : 1, p = { prefix: 'p' };
+    if (D.method === '2') {
+      var cols = [['type', '服务类型', 'select', SVC], ['item', '服务内容', 'text'], ['price', '单价', 'number'], ['unit', '单位', 'text']].map(function (c) { return { columnName: c[0], label: c[1], columnType: c[2], options: c[3], readonly: ro }; });
+      return F.field({ field_name: 'detail', field_label: '付款明细（按量付款）', field_type: 'table', rows_data: D.rows, table_config: { allow_add_row: ro ? 1 : undefined, table_columns: cols } }, p);
+    }
+    return F.field({ field_name: 'amt', field_label: '计划付款金额', field_type: 'money', currency: 'CNY', field_required: q, disabled: ro, value: D.amount }, p) + F.field({ field_name: 'pct', field_label: '占合同金额比例', field_type: 'number', suffix: '%', disabled: ro, value: D.pct, hint: '与金额联动，合同金额 ' + K.money(D.total, 'CNY') }, p);
+  }
+  function planBody(D, ro) {
+    var q = ro ? 0 : 1, c = cOf(D.cid), o = { prefix: 'p' };
+    return '<div style="padding:10px 12px;margin-bottom:14px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);font-size:13px">所属合同 <b>' + esc(c.code) + '</b> · ' + esc(c.party) + ' · 合同金额 <b class="num">' + K.money(c.amount, 'CNY') + '</b></div>' +
+      '<div class="form-grid" style="--cols:2">' +
+      F.field({ field_name: 'node', field_label: '计划名称', field_type: 'text', field_required: q, disabled: ro, value: D.node, full: true, placeholder: '例如：首付款（30%）' }, o) +
+      F.field({ field_name: 'trig', field_label: '触发条件', field_type: 'radio', field_required: q, field_options: opt(TRIG), value: D.trig, full: true }, o) +
+      '<div style="display:contents" data-cond>' + planCond(D, ro) + '</div>' +
+      F.field({ field_name: 'method', field_label: '付款方式', field_type: 'select', field_required: q, disabled: ro, field_options: [{ label: '固定付款', value: '1' }, { label: '按量付款', value: '2' }], value: D.method, full: true }, o) +
+      '<div style="display:contents" data-pay>' + planPay(D, ro) + '</div></div>';
+  }
+  function openPlan(mode, p) {
+    var ro = mode === 'view', c = cOf(p.cid), nm = c.cat === 1 ? '收款计划' : '付款计划';
+    var D = { cid: p.cid, node: p.node, trig: p.trig || 'time', tt: p.tt || 'effective_date', tn: p.tn == null ? 30 : p.tn, ms: p.ms || '', qty: p.qty || '', method: p.method || '1', amount: p.amount, total: c.amount, pct: c.amount && p.amount ? +(p.amount / c.amount * 100).toFixed(2) : '', rows: p.rows || [{ type: SVC[0], item: '常规监查访视', price: 3200, unit: '次' }] };
+    K.dialog({
+      title: (ro ? '查看' : p.isNew ? '新增' : '编辑') + nm, desc: esc(p.code) + (p.node ? ' · ' + esc(p.node) : ''), eyebrow: p.isNew ? undefined : K.status(PST, p.status), icon: ro ? 'eye' : p.isNew ? 'plus' : 'square-pen', size: 'lg',
+      body: planBody(D, ro), okText: '保存', footer: ro ? '<button type="button" class="btn primary" data-x>关闭</button>' : undefined, validate: !ro,
+      onOpen: function (api) {
+        var el = api.el, bd = el.querySelector('.dlg-bd');
+        function lock() { if (ro) bd.querySelectorAll('input[type=radio]').forEach(function (x) { x.disabled = true; }); }
+        function sub(sel, html) { var b = bd.querySelector(sel); b.innerHTML = html; K.R(b); lock(); }
+        lock();
+        el.addEventListener('change', function (e) {
+          var t = e.target, v = e.detail && e.detail.value;
+          if (t.name === 'p_trig') { D.trig = t.value; sub('[data-cond]', planCond(D, ro)); }
+          else if (t.id === 'p_method' && v) { D.method = v; sub('[data-pay]', planPay(D, ro)); }
+        });
+        el.addEventListener('input', function (e) {
+          var t = e.target, n, pc, am;
+          if (t.id === 'p_amt') { n = parseFloat(t.value.replace(/,/g, '')) || 0; pc = bd.querySelector('#p_pct'); if (pc && D.total) pc.value = +(n / D.total * 100).toFixed(2); }
+          else if (t.id === 'p_pct') { n = parseFloat(t.value) || 0; am = bd.querySelector('#p_amt'); if (am) am.value = +(D.total * n / 100).toFixed(2); }
+        });
+      },
+      onOk: function (api) {
+        var el = api.el, fixed = D.method !== '2', amt = parseFloat(rd(el, 'amt').replace(/,/g, '')) || 0, tt = keyOf(TTIME, rd(el, 'tt')), err = '';
+        if (fixed && amt <= 0) err = '计划付款金额必须大于 0';
+        else if (fixed && amt > c.amount) err = '计划付款金额不能超过合同金额 ' + K.money(c.amount, 'CNY');
+        if (err) { window.toast({ type: 'danger', title: err }); return true; }
+        p.node = rd(el, 'node'); p.trig = D.trig; p.method = D.method;
+        if (tt) p.tt = tt;
+        if (rd(el, 'tn')) p.tn = rd(el, 'tn');
+        if (rd(el, 'ms')) p.ms = rd(el, 'ms');
+        if (rd(el, 'qty')) p.qty = rd(el, 'qty');
+        if (fixed) p.amount = amt;
+        var wasNew = p.isNew; if (wasNew) { delete p.isNew; PLANS.push(p); } window.toast({ type: 'success', title: wasNew ? '新增成功' : '更新成功', desc: p.node });
+        refresh();
+      }
+    });
+  }
+
+  /* ---------------- 详情视图：#detail-1 / 2 / 3（contract_management_detail/[contractId]，contractId 即合同类型）---------------- */
+  var DS = null, SERV = {}, DOCS = {}, PAGE_N = 3;
+  function servOf(cid) {
+    var c = cOf(cid);
+    if (!SERV[cid]) SERV[cid] = c.cat === 1 ? [{ id: cid * 10 + 1, type: '监查服务', content: '常规监查访视', hours: 480, qty: 24, price: 3200, unit: '次' }, { id: cid * 10 + 2, type: '项目管理', content: '项目经理统筹', hours: 360, qty: 12, price: 6800, unit: '月' }] : [{ id: cid * 10 + 1, type: '数据管理', content: '服务内容见合同附件', qty: 1, price: c.amount, unit: '项' }];
+    return SERV[cid];
+  }
+  function docsOf(cid) { if (!DOCS[cid]) DOCS[cid] = [{ id: cid * 10 + 1, name: cOf(cid).code + ' 合同_盖章版.pdf' }]; return DOCS[cid]; }
+  function catRows() { return ROWS.filter(function (r) { return r.cat === DS.cat; }); }
+  function curOf() { var l = catRows(); return l.filter(function (r) { return r.id === DS.sel; })[0] || l[0]; }
+  function kvx(k, v, full) { return `<div${full ? ` style='grid-column:1/-1'` : ''}><div class='k'>${k}</div><div class='v'>${v === '' || v == null ? '—' : v}</div></div>`; }
+  function tbl(head, rows, empty) { return rows ? `<div class='tbl-wrap' style='border:1px solid var(--border);border-radius:var(--radius)'><table class='tbl'><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class='empty'><span class='e-art'>${I('inbox', 24)}</span><h4>${empty}</h4></div>`; }
+  function ib(attr, ic, tt) { return `<button type='button' class='btn ghost icon sm' ${attr} aria-label='${tt}' title='${tt}'>${I(ic, 14)}</button>`; }
+  function bar(btn, n) { return `<div class='row between' style='margin-bottom:10px'><span class='subtle' style='font-size:13px'>共 <b class='num'>${n}</b> 项</span>${btn}</div>`; }
+  function addBtn(attr, text) { return `<button type='button' class='btn sm' ${attr}>${I('plus', 14)}${text}</button>`; }
+
+  /* 合同卡片：每页 3 张，上一页 / 下一页翻页；选中卡片决定下方 Tab 展示哪份合同 */
+  function ccHtml() {
+    var l = catRows(), max = Math.max(0, Math.ceil(l.length / PAGE_N) - 1), cur = curOf(), lb = DS.cat === 1 ? ['已收', '待收', '收款进度'] : ['已付', '待付', '付款进度'];
+    if (DS.page > max) DS.page = max;
+    var cards = l.slice(DS.page * PAGE_N, DS.page * PAGE_N + PAGE_N).map(function (r) {
+      var p = progOf(r), line = function (k, v) { return `<div class='row2'><span>${k}</span><b>${K.money(v, 'CNY')}</b></div>`; };
+      return `<div class='card ct-cc${cur && cur.id === r.id ? ' on' : ''}' data-cc='${r.id}' tabindex='0'><div class='h'><b>${esc(r.code)}</b><span class='subtle' style='margin-left:auto;font-size:12px'>${esc(CTYPE[r.ctype])}</span></div>${line('合同金额', r.amount)}${line(lb[0] + '金额', r.paid)}${line(lb[1] + '金额', r.amount - r.paid)}<div class='row2' style='margin-top:10px'><span>${lb[2]}</span><b>${p}%</b></div><div class='progress sm' style='margin-top:4px'><i style='width:${p}%'></i></div></div>`;
+    }).join('');
+    var nav = function (d, ic, off) { return `<button type='button' class='btn icon' data-pg='${d}' ${off ? 'disabled' : ''} aria-label='${d < 0 ? '上一页' : '下一页'}'>${I(ic, 16)}</button>`; };
+    return `<div class='row' style='gap:8px'>${nav(-1, 'chevron-left', DS.page === 0)}<div class='ct-sw' style='flex:1'>${cards}</div>${nav(1, 'chevron-right', DS.page >= max)}</div>`;
+  }
+
+  /* 基本信息 Tab：只读展示 / 编辑（编辑时其他 Tab 禁用）；状态在真实页面里被注释掉，这里不画 */
+  function editFields(r) {
+    var o = { prefix: 'e' }, d = function (n, l) { return { field_name: n, field_label: l, field_type: 'date', field_required: 1, value: r[n], placeholder: '请选择' + l }; };
+    var f = [{ field_name: 'code', field_label: '合同编号', field_type: 'text', field_required: 1, value: r.code }];
+    if (r.cat > 1) f.push({ field_name: 'party', field_label: r.cat === 2 ? '研究中心名称' : '供应商名称', field_type: 'select', field_required: 1, field_options: PARTY[r.cat], value: r.party });
+    f.push(d('signed', '签署日期'), d('eff', '生效日期'), d('end', '结束日期'), { field_name: 'amount', field_label: '合同金额', field_type: 'money', currency: 'CNY', field_required: 1, value: r.amount }, { field_name: 'ctype', field_label: '合同类型', field_type: 'select', field_required: 1, field_options: opt(CTYPE), value: String(r.ctype) }, { field_name: 'desc', field_label: '合同描述', field_type: 'textarea', rows: 4, value: r.desc });
+    return `<div class='form-grid' style='--cols:2'>${f.map(function (x) { return F.field(x, o); }).join('')}</div>`;
+  }
+  function baseHtml(r) {
+    var btns = DS.editing ? `<button type='button' class='btn' data-bcancel>取消</button><button type='button' class='btn primary' data-bok>确认</button>` : `<button type='button' class='btn' data-bedit>${I('square-pen', 14)}编辑</button>`;
+    var body = DS.editing ? editFields(r) : `<div class='ct-kv'>${kvx('合同编号', esc(r.code))}${kvx('合同类型', esc(CTYPE[r.ctype]))}${kvx(CAT[r.cat] + '名称', esc(r.party))}${kvx('合同金额', K.money(r.amount, 'CNY'))}${kvx('签署日期', r.signed)}${kvx('生效日期', r.eff)}${kvx('结束日期', r.end)}${kvx('合同描述', esc(r.desc), true)}</div>`;
+    return `<div class='row' style='justify-content:flex-end;gap:8px;margin-bottom:12px'>${btns}</div>${body}`;
+  }
+
+  /* 服务内容 / 付款（收款）计划 / 合同文档 Tab */
+  function servHtml(r) {
+    var l = servOf(r.id), c1 = r.cat === 1;
+    var rows = l.map(function (s) { return `<tr data-s='${s.id}'><td>${esc(s.type)}</td><td>${esc(s.content)}</td>${c1 ? `<td class='r num'>${s.hours}</td>` : ''}<td class='r num'>${s.qty}</td><td class='r num'>${K.money(s.price, 'CNY')}</td><td>${esc(s.unit)}</td><td class='r num'>${K.money(s.qty * s.price, 'CNY')}</td><td class='r'><div class='acts'>${ib('data-sedit', 'square-pen', '编辑')}${ib('data-sdel', 'trash-2', '删除')}</div></td></tr>`; }).join('');
+    return bar(addBtn('data-snew', '新增'), l.length) + tbl(`<th>服务类型</th><th>服务内容</th>${c1 ? `<th class='r'>合同工时</th>` : ''}<th class='r'>数量</th><th class='r'>单价</th><th>单位</th><th class='r'>总价</th><th class='r' style='width:90px'>操作</th>`, rows, '暂无服务内容');
+  }
+  function planHtml(r) {
+    var l = PLANS.filter(function (p) { return p.cid === r.id; });
+    var rows = l.map(function (p) { return `<tr data-p='${p.id}'><td><b>${esc(p.node)}</b></td><td class='r num'>${K.money(p.amount, 'CNY')}</td><td>${K.status(PST, p.status)}</td><td class='r'><div class='acts'>${ib('data-pv', 'eye', '查看')}${ib('data-pedit', 'square-pen', '编辑')}${ib('data-pdel', 'trash-2', '删除')}</div></td></tr>`; }).join('');
+    return bar(addBtn('data-pnew', '新增' + (r.cat === 1 ? '收款计划' : '付款计划')), l.length) + tbl(`<th>计划名称</th><th class='r'>计划金额</th><th>状态</th><th class='r' style='width:120px'>操作</th>`, rows, '暂无计划');
+  }
+  function docHtml(r) {
+    var l = docsOf(r.id);
+    var rows = l.map(function (d) { return `<tr data-d='${d.id}'><td><span class='row' style='gap:8px'><span class='file-ic pdf'>PDF</span>${esc(d.name)}</span></td><td class='r'><div class='acts'>${ib('data-dpv', 'eye', '预览')}${ib('data-ddel', 'trash-2', '删除')}</div></td></tr>`; }).join('');
+    return bar(addBtn('data-dnew', '新增'), l.length) + tbl(`<th>合同名称</th><th class='r' style='width:90px'>操作</th>`, rows, '暂无合同文档');
+  }
+
+  /* ---------------- 详情页：渲染 + 服务内容弹窗（AddServiceContent.tsx；合同类型 1 才有合同工时表）---------------- */
+  var ROLES = ['项目经理', '临床监查员 (CRA)', '数据管理员', '医学监查员'];
+  var SVCC = { '监查服务': ['常规监查访视', '中心启动与关闭访视'], '项目管理': ['项目经理统筹', '申办方沟通'], '数据管理': ['EDC 数据核查', '质疑管理'], '医学事务': ['SAE 审核', '医学监查'] };
+  var UNITS = ['次', '月', '项', '份', '例'];
+  function paintDetail() {
+    var r = curOf(), main = host.querySelector('[data-dmain]'), tabs = [['base', '基本信息'], ['service', '服务内容'], ['plan', DS.cat === 1 ? '收款计划' : '付款计划'], ['doc', '合同文档']];
+    if (!r) { main.innerHTML = `<section class='card'><div class='card-bd'><div class='empty'><span class='e-art'>${I('inbox', 24)}</span><h4>暂无${CAT_FULL[DS.cat]}</h4><p>点击右上角“新增”创建第一份合同。</p></div></div></section>`; K.R(host); return; }
+    DS.sel = r.id;
+    var seg = tabs.map(function (t) { return `<button type='button' role='tab' class='${DS.tab === t[0] ? 'on' : ''}' data-dtab='${t[0]}'${DS.editing ? ` disabled style='opacity:.5'` : ''}>${t[1]}</button>`; }).join('');
+    var cur = tabs.filter(function (t) { return t[0] === DS.tab; })[0][1];
+    var inner = DS.tab === 'base' ? baseHtml(r) : DS.tab === 'service' ? servHtml(r) : DS.tab === 'plan' ? planHtml(r) : docHtml(r);
+    main.innerHTML = ccHtml() + `<div class='seg' role='tablist' style='align-self:flex-start'>${seg}</div>` + K.section(cur, inner, { desc: esc(r.code) });
+    K.R(host);
+  }
+  function hoursField(rows) {
+    var cols = [{ columnName: 'role', label: '角色', columnType: 'select', options: ROLES, required: 1 }, { columnName: 'hours', label: '工时（小时）', columnType: 'number', required: 1 }];
+    return F.field({ field_name: 'hours', field_label: '合同工时（角色与时长均必填）', field_type: 'table', rows_data: rows.length ? rows : [{}], table_config: { table_columns: cols } }, { prefix: 's' });
+  }
+  function readHours(el) {
+    return Array.prototype.map.call(el.querySelectorAll('[data-field=hours] tbody tr'), function (tr) {
+      var c = tr.querySelectorAll('td.cell-edit'), v = c[0] && c[0].querySelector('.val'), i = c[1] && c[1].querySelector('input');
+      return { role: v && !v.classList.contains('placeholder') ? v.textContent : '', hours: i ? parseFloat(i.value) || 0 : 0 };
+    });
+  }
+  function svcContents(t) { return t ? (SVCC[t] || []) : [].concat.apply([], Object.keys(SVCC).map(function (k) { return SVCC[k]; })); }
+  function openServ(r, s) {
+    var c1 = r.cat === 1, o = { prefix: 's' }, D = s ? { type: s.type, content: s.content, qty: s.qty, unit: s.unit, price: s.price, rows: s.roles || (s.hours ? [{ role: ROLES[1], hours: s.hours }] : []) } : { type: '', content: '', qty: '', unit: '', price: '', rows: [] };
+    var f = function (n, l, t, x) { return F.field(Object.assign({ field_name: n, field_label: l, field_type: t, field_required: 1, value: D[n] }, x), o); };
+    var body = `<div class='form-grid' style='--cols:2'>` +
+      (c1 ? f('type', '服务类型', 'select', { field_options: Object.keys(SVCC), placeholder: '请选择' }) + f('content', '服务内容', 'select', { field_options: svcContents(D.type), placeholder: '请选择' })
+        : f('type', '服务类型', 'text', { placeholder: '请输入' }) + f('content', '服务内容', 'text', { placeholder: '请输入' })) +
+      (c1 ? hoursField(D.rows) : '') + f('qty', '数量', 'number', { placeholder: '请输入' }) + f('unit', '单位', 'select', { field_options: UNITS, placeholder: '请输入或选择单位' }) + f('price', '单价', 'money', { currency: 'CNY' }) + `</div>`;
+    K.dialog({
+      title: s ? '编辑服务内容' : '新增服务内容', desc: esc(r.code), icon: s ? 'square-pen' : 'plus', size: 'lg', body: body, okText: '保存',
+      onOpen: function (api) {
+        if (!c1) return;
+        api.el.addEventListener('change', function (e) {
+          var t = e.target, v = e.detail && e.detail.value, c, cv, p, tv;
+          if (!v) return;
+          if (t.id === 's_type') {
+            c = api.el.querySelector('#s_content'); cv = c.querySelector('.val');
+            c.setAttribute('data-opts', JSON.stringify(svcContents(v).map(function (x) { return { label: x, value: x }; })));
+            if (svcContents(v).indexOf(cv.textContent) < 0) { cv.textContent = '请选择'; cv.classList.add('placeholder'); }
+          } else if (t.id === 's_content') {
+            p = Object.keys(SVCC).filter(function (k) { return SVCC[k].indexOf(v) > -1; })[0];
+            if (p) { tv = api.el.querySelector('#s_type .val'); tv.textContent = p; tv.classList.remove('placeholder'); }
+          }
+        });
+      },
+      onOk: function (api) {
+        var el = api.el, qty = parseFloat(rd(el, 'qty')) || 0, price = parseFloat(rd(el, 'price').replace(/,/g, '')) || 0, rows = c1 ? readHours(el) : [], err = '';
+        if (c1 && (!rows.length || rows.some(function (x) { return !x.role || x.hours <= 0; }))) err = '请完善工时记录，角色和时长都为必填项';
+        else if (qty <= 0) err = '数量必须大于 0';
+        else if (price <= 0) err = '单价必须大于 0';
+        if (err) { window.toast({ type: 'danger', title: err }); return true; }
+        var rec = { id: s ? s.id : Date.now(), type: rd(el, 'type'), content: rd(el, 'content'), qty: qty, price: price, unit: rd(el, 'unit') };
+        if (c1) { rec.roles = rows; rec.hours = rows.reduce(function (a, x) { return a + x.hours; }, 0); }
+        var l = servOf(r.id); if (s) l[l.indexOf(s)] = rec; else l.push(rec);
+        window.toast({ type: 'success', title: s ? '更新成功' : '新增成功', desc: rec.content });
+        paintDetail();
+      }
+    });
+  }
+  function delServ(r, s) {
+    K.confirm({ danger: true, title: '删除服务内容', desc: '确定要删除“' + esc(s.content) + '”吗？', okText: '确定', onOk: function () { var l = servOf(r.id); l.splice(l.indexOf(s), 1); window.toast({ type: 'success', title: '已删除', desc: s.content }); paintDetail(); } });
+  }
+
+  /* ---------------- 详情：文档上传 / 基本信息保存 / 视图与路由 ---------------- */
+  var seq = 1000;
+  function openDoc(r) {
+    var D = { files: [] };
+    var body = function () { return `<div class='form-grid' style='--cols:1'>` + F.field({ field_name: 'attach', field_label: '合同文档上传', field_type: 'file', files: D.files, accept: '单个文件 ≤ 50 MB，数量不限', full: true }, { prefix: 'u' }) + `</div>`; };
+    K.dialog({
+      title: '上传', desc: esc(r.code), icon: 'upload', body: body(), okText: '上传', validate: false,
+      onOpen: function (api) {
+        var bd = api.el.querySelector('.dlg-bd');
+        api.el.addEventListener('click', function (e) {
+          var rm = e.target.closest(`button[aria-label='移除']`);
+          if (rm) D.files.splice(Array.prototype.indexOf.call(bd.querySelectorAll('.file-row'), rm.closest('.file-row')), 1);
+          else if (e.target.closest('.dropzone')) D.files.push(Object.assign({}, UPF[D.files.length % UPF.length]));
+          else return;
+          bd.innerHTML = body(); K.R(bd);
+        });
+      },
+      onOk: function () {
+        if (!D.files.length) { window.toast({ type: 'warning', title: '请先选择文件' }); return true; }
+        D.files.forEach(function (f) { docsOf(r.id).push({ id: ++seq, name: f.n }); });
+        window.toast({ type: 'success', title: '上传成功', desc: D.files.length + ' 个文件' });
+        paintDetail();
+      }
+    });
+  }
+  function saveBase(r) {
+    if (F.validate(host)) { window.toast({ type: 'danger', title: '请检查表单填写是否完整' }); return; }
+    var code = rd(host, 'code'), amt = parseFloat(rd(host, 'amount').replace(/,/g, '')) || 0, eff = rd(host, 'eff'), end = rd(host, 'end'), err = '';
+    if (ROWS.some(function (x) { return x.code === code && x !== r; })) err = '合同编号“' + code + '”已存在';
+    else if (eff && end && end < eff) err = '结束日期不能早于生效日期';
+    else if (amt <= 0) err = '合同金额必须大于 0';
+    if (err) { window.toast({ type: 'danger', title: err }); return; }
+    Object.assign(r, { code: code, party: r.cat === 1 ? r.party : rd(host, 'party'), amount: amt, signed: rd(host, 'signed'), eff: eff, end: end, ctype: +keyOf(CTYPE, rd(host, 'ctype')), desc: rd(host, 'desc') });
+    PLANS.forEach(function (p) { if (p.cid === r.id) { p.code = r.code; p.party = r.party; } });
+    DS.editing = false; window.toast({ type: 'success', title: '更新成功', desc: code }); paintDetail();
+  }
+  function delPlanD(p) { K.confirm({ danger: true, title: '删除计划', desc: '确定要删除“' + esc(p.node) + '”吗？', okText: '确定', onOk: function () { PLANS.splice(PLANS.indexOf(p), 1); window.toast({ type: 'success', title: '已删除', desc: p.node }); paintDetail(); } }); }
+  function delDoc(r, d) { K.confirm({ danger: true, title: '删除合同文档', desc: '确定要删除“' + esc(d.name) + '”吗？', okText: '确定', onOk: function () { var l = docsOf(r.id); l.splice(l.indexOf(d), 1); window.toast({ type: 'success', title: '已删除', desc: d.name }); paintDetail(); } }); }
+  function openPlanNew(r) { openPlan('edit', { id: ++seq, cid: r.id, code: r.code, cat: r.cat, party: r.party, node: '', amount: '', status: 1, isNew: true }); }
+  function pick(list, attr, v) { return list.filter(function (x) { return String(x.id) === v; })[0]; }
+  function viewDetail(cat) {
+    VIEW = 'detail'; DS = { cat: cat, page: 0, sel: 0, tab: 'base', editing: false };
+    host.innerHTML = `<div class='view-hd'><button type='button' class='btn ghost icon' data-back aria-label='返回'>` + I('arrow-left', 18) + `</button><h2>合同详情</h2><span class='badge info sq'>` + CAT_FULL[cat] + `</span><span class='sp'></span><button type='button' class='btn primary' data-new>` + I('plus', 15) + `新增</button></div><div class='stack' data-dmain></div>`;
+    host.onclick = function (e) {
+      var t, tr, r = curOf(), l;
+      if (e.target.closest('[data-back]')) { go('list'); return; }
+      if (e.target.closest('[data-new]')) { openForm('new', null, DS.cat); return; }
+      if (!r) return;
+      if ((t = e.target.closest('[data-pg]'))) { DS.page += +t.getAttribute('data-pg'); l = catRows(); DS.sel = (l[DS.page * PAGE_N] || l[0]).id; DS.tab = 'base'; DS.editing = false; paintDetail(); return; }
+      if ((t = e.target.closest('[data-cc]'))) { DS.sel = +t.getAttribute('data-cc'); DS.tab = 'base'; DS.editing = false; paintDetail(); return; }
+      if ((t = e.target.closest('[data-dtab]'))) { if (!DS.editing) { DS.tab = t.getAttribute('data-dtab'); paintDetail(); } return; }
+      if (e.target.closest('[data-bedit]')) { DS.editing = true; paintDetail(); return; }
+      if (e.target.closest('[data-bcancel]')) { DS.editing = false; paintDetail(); return; }
+      if (e.target.closest('[data-bok]')) { saveBase(r); return; }
+      if (e.target.closest('[data-snew]')) { openServ(r, null); return; }
+      if (e.target.closest('[data-pnew]')) { openPlanNew(r); return; }
+      if (e.target.closest('[data-dnew]')) { openDoc(r); return; }
+      if ((tr = e.target.closest('tr[data-s]'))) {
+        t = pick(servOf(r.id), 's', tr.getAttribute('data-s'));
+        if (e.target.closest('[data-sedit]')) openServ(r, t); else if (e.target.closest('[data-sdel]')) delServ(r, t);
+        return;
+      }
+      if ((tr = e.target.closest('tr[data-p]'))) {
+        t = pick(PLANS, 'p', tr.getAttribute('data-p'));
+        if (e.target.closest('[data-pv]')) openPlan('view', t); else if (e.target.closest('[data-pedit]')) openPlan('edit', t); else if (e.target.closest('[data-pdel]')) delPlanD(t);
+        return;
+      }
+      if ((tr = e.target.closest('tr[data-d]'))) {
+        t = pick(docsOf(r.id), 'd', tr.getAttribute('data-d'));
+        if (e.target.closest('[data-dpv]')) window.toast({ type: 'info', title: '预览文档', desc: t.name }); else if (e.target.closest('[data-ddel]')) delDoc(r, t);
+      }
+    };
+    host.onkeydown = function (e) {
+      var t = e.target.closest && e.target.closest('[data-cc]');
+      if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); DS.sel = +t.getAttribute('data-cc'); DS.tab = 'base'; DS.editing = false; paintDetail(); }
+    };
+    paintDetail();
+  }
+
+  /* ---------------- 路由：#list / #detail-1（申办方）/ #detail-2（研究中心）/ #detail-3（供应商）---------------- */
+  function show(view, cat) {
+    host.onclick = host.onkeydown = null;
+    if (view === 'detail' && CAT[cat]) viewDetail(cat);
+    else { VIEW = 'list'; DS = null; viewList(); }
+    var sc = document.querySelector('.main-scroll'); if (sc) sc.scrollTop = 0;
+  }
+  function go(view, cat) {
+    show(view, cat);
+    var h = view === 'detail' && CAT[cat] ? '#detail-' + cat : '';
+    try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* file:// 下忽略 */ }
+  }
+  function fromHash() {
+    var p = location.hash.replace('#', '').split('-');
+    if (p[0] === 'detail') show('detail', +p[1]); else show('list');
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 中心递交管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<link rel="stylesheet" href="../assets/submission.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "submission", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["文档管理"], ["中心递交管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/submission.js"></script>
+<script src="../assets/site-submission.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  #view{display:flex;flex-direction:column;gap:var(--section-gap)}
+  .seg .n{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 5px;border-radius:8px;font:600 10px/1 var(--font-num);background:var(--gray-200);color:var(--gray-600);margin-left:4px}
+  .seg button.on .n{background:var(--primary);color:#fff}
+
+  /* 任务维度：任务分组 + 文件行 + 状态分布 + 行内展开 */
+  .grp{display:flex;align-items:center;gap:10px;width:100%;min-width:0}
+  .grp b{font-weight:600;color:var(--foreground);white-space:nowrap}
+  .grp .sp{flex:1}
+  .tf-quick{flex-wrap:wrap;height:auto;min-height:var(--ctl-h)}
+  .tf-quick button{height:calc(var(--ctl-h) - 6px)}
+  .sb-ok{background:var(--success)}
+  .sb-sub{background:var(--success);opacity:.42}
+  .sb-wait{background:var(--warning)}
+  .sb-over{background:var(--danger)}
+  .sb-no{background:var(--gray-300)}
+  .dist-wrap{min-width:248px}
+  .dist{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 12px;margin-top:6px;font-size:11px;line-height:1.4;color:var(--muted-foreground)}
+  .dist span{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+  .dist b{font:600 11px/1.2 var(--font-num);font-variant-numeric:tabular-nums;color:var(--foreground);min-width:10px;text-align:right}
+  .dist .zero{opacity:.42}
+  .dist .zero b{font-weight:500;color:var(--muted-foreground)}
+  .dist .bh b{color:var(--warning-text)}
+  .dist .bd b{color:var(--danger-text)}
+  .dist .bn b{color:var(--gray-500)}
+  .pct-bar{display:flex;align-items:center;gap:8px;min-width:120px}
+  .pct-bar .progress{flex:1}
+  .pct-bar b{font:600 12px var(--font-num);width:34px;text-align:right}
+  .exp{display:inline-grid;place-items:center;width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:var(--gray-500);cursor:pointer}
+  .exp:hover{background:var(--muted);color:var(--foreground)}
+  .exp svg{transition:transform var(--dur-2)}
+  .exp.open svg{transform:rotate(90deg)}
+  .det td{padding:0;background:var(--sub-surface)}
+  .det-in{padding:12px 16px 14px}
+  .det-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:9px;font-size:12px}
+  .det-hd .sp{flex:1}
+  .det-hd input{height:28px;width:210px;padding:0 10px;border:1px solid var(--border);border-radius:6px;background:var(--card);font-size:12px;color:var(--foreground)}
+  .det-hd input::placeholder{color:var(--subtle-foreground)}
+  .det-body{max-height:286px;overflow:auto;border:1px solid var(--divider);border-radius:8px;background:var(--card)}
+  .det-row{display:grid;grid-template-columns:minmax(180px,1fr) 226px 226px;gap:12px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--divider);font-size:12px}
+  .det-row .dc{display:flex;align-items:center;gap:7px;min-width:0}
+  .det-row .dc-lb{flex-shrink:0;font-size:11px;color:var(--subtle-foreground)}
+  .det-row:last-child{border-bottom:0}
+  .det-row[data-edit-item]{cursor:pointer}
+  .det-row[data-edit-item]:hover{background:var(--accent)}
+  .det-row .cn{display:flex;align-items:center;gap:8px;min-width:0}
+  .det-row .cn b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .det-row .d{font-size:11px;color:var(--subtle-foreground);margin-left:6px}
+  .det-note{padding:14px 12px;font-size:12px;color:var(--muted-foreground);text-align:center}
+  .tk-prog{display:flex;flex-direction:column;gap:6px}
+  .tk-prog .row{display:flex;align-items:baseline;justify-content:space-between;font-size:12px;color:var(--muted-foreground)}
+  .tk-prog b{font:600 18px/1 var(--font-num);color:var(--foreground);letter-spacing:-.01em}
+  .tk-prog b small{font-size:12px;font-weight:500;color:var(--muted-foreground);margin-left:1px}
+  .tk-nums{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted-foreground)}
+  .tk-nums span{display:inline-flex;align-items:center;gap:5px}
+  .tk-nums i{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+  .tk-nums b{font:600 12px var(--font-num);color:var(--foreground)}
+  .tk-ft{display:flex;align-items:center;gap:8px;padding-top:11px;border-top:1px solid var(--divider);font-size:12px;color:var(--muted-foreground)}
+  .tk-ft .sp{flex:1}
+  .tk-ft .warn{color:var(--danger-text);font-weight:500}
+  .tk-ft .ok{color:var(--success-text);font-weight:500}
+  .tk-own{color:var(--subtle-foreground)}
+
+  /* 中心卡片 */
+  .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+  .ct-card{display:flex;flex-direction:column;gap:12px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer;transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+  .ct-card:hover,.ct-card:focus-visible{border-color:var(--border-strong);box-shadow:var(--shadow-md);outline:none}
+  .ct-hd{display:flex;align-items:center;gap:8px;min-width:0}
+  .ct-hd b{font-size:var(--text-sm);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ct-hd .badge{margin-left:auto;flex-shrink:0}
+  .ch-hd{display:inline-flex;align-items:center;gap:5px;font:600 12px var(--font-num);color:var(--muted-foreground);margin-left:2px}
+
+  .ct-tasks{display:flex;flex-direction:column;gap:14px}
+  .ct-task{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);overflow:hidden}
+  .ct-task .hd{display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap}
+  .ct-task .hd h3{font-size:var(--text-sm);font-weight:600}
+  .ct-task .hd .sp{flex:1}
+  .ct-task .hd .pct{font:600 14px var(--font-num)}
+  .ct-task .hd .pct small{font-size:12px;font-weight:500;color:var(--muted-foreground)}
+  .ct-task .tbl-wrap{margin-top:-1px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以汇总每个递交任务的完成度，列出还没递交的中心，也可以从伦理受理回执截图里识别递交时间和受理结果。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>哪些中心还没递交方案 V2.0</button>
+    <button><i data-i="clock" data-s="15"></i>列出已逾期的递交任务</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var C = window.CTMS, K = window.K, F = window.F, I = C.I, esc = C.esc;
+  var M = window.SUB(), SITES = M.SITES;
+  var host = document.getElementById("view");
+  var mode = "tasks", flt = "", kw = "", curSite = null;
+
+  var m = location.hash.match(/^#site-(\d+)$/);
+  if (m) { curSite = +m[1]; }
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("view") === "sites") { mode = "sites"; }
+
+  /* ---------------- 小工具 ---------------- */
+  function stateBadge(st) {
+    var x = M.stateMeta[st];
+    return '<span class="badge ' + x.cls + '"><i class="d"></i>' + x.label + "</span>";
+  }
+  function num(key, v, label) {
+    var color = { ok: "var(--success)", wait: "var(--warning)", no: "var(--gray-300)", acc: "var(--teal-400)" }[key];
+    return '<span><i style="background:' + color + '"></i><b>' + v + "</b>" + label + "</span>";
+  }
+  function finishedAt(t) {
+    var max = "";
+    t.items.forEach(function (r) {
+      ["ethics", "institution"].forEach(function (k) {
+        var s = r.subs[k];
+        var d = s && (s.ap || s.as);
+        if (d && d > max) { max = d; }
+      });
+    });
+    return max || "-";
+  }
+  function emptyCard(title, desc, icon) {
+    return '<div class="card"><div class="empty"><span class="e-art">' + I(icon || "send", 24) + "</span><h4>" + esc(title) + "</h4><p>" + esc(desc) + "</p></div></div>";
+  }
+  function modeSeg() {
+    return '<div class="seg" role="tablist">' +
+      '<button type="button" class="' + (!curSite && mode === "tasks" ? "on" : "") + '" data-mode="tasks">' + I("send", 14) + "递交任务</button>" +
+      '<button type="button" class="' + (!curSite && mode === "sites" ? "on" : "") + '" data-mode="sites">' + I("building-2", 14) + "中心视角</button>" +
+      "</div>";
+  }
+  function searchBox(ph) {
+    return '<div class="input search">' + I("search", 15) + '<input data-kw placeholder="' + esc(ph) + '" value="' + esc(kw) + '"></div>';
+  }
+  function channelBadge(key) {
+    var ch = M.CH[key] || M.CH.ethics;
+    return '<span class="badge sq ' + ch.cls + '">' + I(ch.icon, 11) + ch.name + "</span>";
+  }
+  function siteLabel(s) {
+    return '<span class="site-no">' + s.no + "</span>" + esc(s.name);
+  }
+
+  /* ---------------- 中心卡片 ---------------- */
+  function centerCard(i) {
+    var s = SITES[i], all = M.centerItems(i), o = M.stat(all);
+    var eth = M.channelCount(all, "ethics");
+    var ins = M.channelCount(all, "institution");
+    var files = {}; all.forEach(function (r) { files[r.fid] = 1; });
+    var over = all.filter(function (r) { return r.st === 1 && M.taskState(M.taskById(r.taskId)) === "overdue"; }).length;
+    return '<article class="ct-card" data-center="' + i + '" tabindex="0" role="button" aria-label="查看中心 ' + esc(s.name) + '">' +
+      '<div class="ct-hd">' + I("building-2", 16) + '<span class="site-no">' + s.no + "</span><b>" + esc(s.name) + "</b></div>" +
+      '<div class="tk-prog"><div class="row"><span>本中心完成度</span><b>' + o.pct + "<small>%</small></b></div>" +
+        '<div class="progress"><i style="width:' + o.pct + '%"></i></div></div>' +
+      '<div class="ct-nums">' +
+        '<div class="ok"><b>' + o.ok + "</b>已递交</div>" +
+        '<div class="wait"><b>' + o.wait + "</b>待递交</div>" +
+        '<div class="no"><b>' + o.no + "</b>不递交</div>" +
+      "</div>" +
+      '<div class="ct-ch">' +
+        "<span>" + channelBadge("ethics") + "<b>" + eth + "</b></span>" +
+        "<span>" + channelBadge("institution") + "<b>" + ins + "</b></span>" +
+      "</div>" +
+      '<div class="tk-ft">共 ' + Object.keys(files).length + " 个文件" +
+        (o.wait ? ' · <span class="warn">' + o.wait + " 个待递交" + (over ? "（" + over + " 个逾期）" : "") + "</span>" : ' · <span class="ok">全部完成</span>') +
+        '<span class="sp"></span>' + I("chevron-right", 14) + "</div>" +
+      "</article>";
+  }
+
+  /* ---------------- 单条递交记录 ---------------- */
+  function chCell(r, k) {
+    var s = r.subs[k];
+    var cs = M.channelState(r, k);
+    if (!s) { return '<span class="subtle">-</span>'; }
+    return '<div class="ch-cell"><span class="st ' + cs.cls + '">' + esc(cs.label) + "</span>" +
+      (s.as ? '<small class="ch-meta">' + s.as + (s.rd ? " · 审查 " + s.rd : "") + "</small>" : "") + "</div>";
+  }
+  function itemRow(r, t) {
+    var f = M.fileOf(r.fid);
+    var who = r.st === 0
+      ? '<span style="color:var(--danger-text)">' + esc(r.reason || "") + "</span>"
+      : (r.user ? K.avatar(r.user) : '<span class="subtle">-</span>');
+    return "<tr>" +
+      '<td><div style="display:flex;flex-direction:column;gap:2px">' +
+        '<div class="row" style="gap:8px"><span class="file-ic pdf">' + esc(f.tag.slice(0, 2)) + '</span><b style="font-weight:500">' + esc(f.name) + "</b></div>" +
+        (r.st === 2 ? "" : '<small class="ch-meta">' + esc(M.cellState(r, M.taskState(t) === "overdue").label) + "</small>") +
+      "</div></td>" +
+      "<td>" + chCell(r, "ethics") + "</td>" +
+      "<td>" + chCell(r, "institution") + "</td>" +
+      "<td>" + who + "</td>" +
+      '<td class="r"><button type="button" class="btn ghost icon sm" data-edit="' + r.id + '" title="编辑" aria-label="编辑">' + I("pencil", 14) + "</button></td>" +
+      "</tr>";
+  }
+
+  /* ---------------- 任务维度：按任务分组展示文件，文件行可就地展开中心明细 ----------------
+     中心数量不固定，所以不把中心展开成列；改用「状态分布」表示，
+     需要看具体中心时在文件行下方展开（可滚动、可搜索），不跳页 */
+  var TF = { task: "", pend: "", eth: "", ins: "" };
+  var TFILTERS = [
+    { key: "task", label: "递交任务", opts: [["", "全部"]].concat(M.TASKS.map(function (t) { return [String(t.id), t.name]; })) },
+    { key: "pend", label: "递交状态", opts: [["", "全部"], ["wait", "有待递交"], ["over", "有逾期"], ["done", "已完成"]] },
+    { key: "eth", label: "伦理递交", opts: [["", "全部"], ["done", "已递交"], ["res", "已出结果"], ["no", "未递交"]] },
+    { key: "ins", label: "机构递交", opts: [["", "全部"], ["done", "已递交"], ["res", "已出结果"], ["no", "未递交"]] }
+  ];
+  var TEXP = {};
+
+  function fileItems(t, fid) {
+    return t.items.filter(function (r) { return r.fid === fid; });
+  }
+  function fileState(t, r) {
+    if (r.st === 0) { return "no"; }
+    if (r.st === 2) {
+      var acc = (r.subs.ethics && r.subs.ethics.result) || (r.subs.institution && r.subs.institution.result);
+      return acc ? "ok" : "sub";
+    }
+    return M.taskState(t) === "overdue" ? "over" : "wait";
+  }
+  function fileDist(t, fid) {
+    var c = { ok: 0, sub: 0, wait: 0, over: 0, no: 0, total: 0 };
+    fileItems(t, fid).forEach(function (r) { c[fileState(t, r)]++; c.total++; });
+    return c;
+  }
+  function distBar(c) {
+    var segs = [["sb-ok", c.ok], ["sb-sub", c.sub], ["sb-wait", c.wait], ["sb-over", c.over], ["sb-no", c.no]];
+    var bar = '<div class="seg-bar">' + segs.filter(function (s) { return s[1]; }).map(function (s) {
+      return '<i class="' + s[0] + '" style="flex:' + s[1] + '"></i>';
+    }).join("") + "</div>";
+    var cols = [["", "已递交", c.ok + c.sub], ["bh", "待递交", c.wait], ["bd", "逾期", c.over], ["bn", "不递交", c.no]];
+    return '<div class="dist-wrap">' + bar + '<div class="dist">' + cols.map(function (x) {
+      return '<span class="' + x[0] + (x[2] ? "" : " zero") + '">' + x[1] + "<b>" + x[2] + "</b></span>";
+    }).join("") + "</div></div>";
+  }
+  function pctBar(pct) {
+    return '<div class="pct-bar"><div class="progress"><i style="width:' + pct + '%"></i></div>' +
+      '<b class="num">' + pct + '%</b></div>';
+  }
+  function fileRows(ignoreRowFilters) {
+    var out = [];
+    M.TASKS.forEach(function (t) {
+      if (TF.task && String(t.id) !== TF.task) { return; }
+      t.fileList.forEach(function (fid) {
+        var f = M.fileOf(fid), items = fileItems(t, fid);
+        var has = function (fn) { return items.some(fn); };
+        if (!ignoreRowFilters) {
+          if (kw && (f.name + f.tag + t.name).indexOf(kw) < 0) { return; }
+          if (TF.pend === "done") {
+            if (!items.every(function (r) { return r.st === 2 || r.st === 0; })) { return; }
+          } else if (TF.pend && !has(function (r) { return rowState(r) === TF.pend; })) { return; }
+          if (TF.eth && !has(function (r) { return chHas(r, "ethics", TF.eth); })) { return; }
+          if (TF.ins && !has(function (r) { return chHas(r, "institution", TF.ins); })) { return; }
+        }
+        out.push({ t: t, fid: fid, f: f, items: items });
+      });
+    });
+    return out;
+  }
+  function chBadge(r, k) {
+    if (!r) { return '<span class="subtle">—</span>'; }
+    if (r.st === 0) { return '<span class="st none">不递交</span>'; }
+    var cs = M.channelState(r, k), ch = r.subs[k];
+    return '<span class="st ' + cs.cls + '">' + esc(cs.label) + "</span>" +
+      (ch && ch.as ? '<span class="d">' + ch.as + "</span>" : "");
+  }
+  function detailRow(row) {
+    var c = fileDist(row.t, row.fid);
+    var lines = row.t.sites.map(function (si) {
+      var s = SITES[si], r = null;
+      row.items.forEach(function (x) { if (x.si === si) { r = x; } });
+      return '<div class="det-row"' + (r ? ' data-edit-item="' + r.id + '" title="编辑该中心的递交信息"' : "") +
+        ' data-q="' + esc(s.no + " " + s.name) + '"><div class="cn"><span class="site-no">' + s.no + "</span><b>" + esc(s.name) + "</b></div>" +
+        '<div class="dc"><span class="dc-lb">伦理</span>' + chBadge(r, "ethics") + "</div>" +
+        '<div class="dc"><span class="dc-lb">机构</span>' + chBadge(r, "institution") + "</div></div>";
+    }).join("");
+    return '<tr class="det"><td colspan="6"><div class="det-in">' +
+      '<div class="det-hd"><b>' + row.t.sites.length + " 家中心</b>" +
+        '<span class="ch-meta">已递交 ' + (c.ok + c.sub) + " · 待递交 " + c.wait + " · 逾期 " + c.over + " · 不递交 " + c.no + "</span>" +
+        '<span class="sp"></span>' +
+        '<input class="det-search" placeholder="搜索中心名称或编号">' +
+        '<a class="btn ghost sm" href="submission-task.html?id=' + row.t.id + '">任务矩阵</a>' +
+      "</div>" +
+      '<div class="det-body" data-body>' + lines + '<div class="det-note" data-note hidden>没有匹配的中心</div></div>' +
+      "</div></td></tr>";
+  }
+  function taskListView() {
+    var base = fileRows(true);
+    var rows = fileRows(false);
+    var nFlt = (TF.task ? 1 : 0) + (TF.pend ? 1 : 0) + (TF.eth ? 1 : 0) + (TF.ins ? 1 : 0);
+    var someState = function (x, st) { return x.items.some(function (r) { return rowState(r) === st; }); };
+    var allDone = function (x) { return x.items.every(function (r) { return r.st === 2 || r.st === 0; }); };
+    var quick = [
+      ["全部", "", base.length],
+      ["有待递交", "wait", base.filter(function (x) { return someState(x, "wait"); }).length],
+      ["有逾期", "over", base.filter(function (x) { return someState(x, "over"); }).length],
+      ["已完成", "done", base.filter(allDone).length]
+    ];
+    var byTask = {};
+    rows.forEach(function (x) { (byTask[x.t.id] = byTask[x.t.id] || []).push(x); });
+    var body = M.TASKS.filter(function (t) { return byTask[t.id]; }).map(function (t) {
+      var o = M.stat(t.items);
+      var h = '<tr class="group-row"><td colspan="6"><div class="grp"><b>' + esc(t.name) + "</b>" + stateBadge(M.taskState(t)) +
+        "<span>截止 " + t.due + " · " + t.fileList.length + " 文件 × " + t.sites.length + " 中心</span>" +
+        '<span class="sp"></span><span>总完成度 <b class="num">' + o.pct + "%</b></span>" +
+        '<a class="btn ghost sm" href="submission-task.html?id=' + t.id + '">任务矩阵</a></div></td></tr>';
+      byTask[t.id].forEach(function (x) {
+        var key = t.id + "-" + x.fid, open = !!TEXP[key];
+        var d = fileDist(t, x.fid), fo = M.stat(x.items);
+        h += "<tr>" +
+          '<td><div class="row" style="gap:5px"><button type="button" class="exp' + (open ? " open" : "") + '" data-exp="' + key + '" aria-label="展开中心明细" aria-expanded="' + !!open + '">' + I("chevron-right", 13) + "</button>" +
+          '<span class="file-ic pdf">' + esc(x.f.tag.slice(0, 2)) + '</span><b style="font-weight:500">' + esc(x.f.name) + "</b></div></td>" +
+          '<td class="num">' + t.sites.length + "</td>" +
+          "<td>" + distBar(d) + "</td>" +
+          "<td>" + pctBar(fo.pct) + "</td>" +
+          '<td><span class="ch-meta">伦 <b class="num">' + M.channelCount(x.items, "ethics") + '</b> · 机 <b class="num">' + M.channelCount(x.items, "institution") + "</b></span></td>" +
+          '<td class="r"><button type="button" class="btn ghost sm" data-exp="' + key + '">' + (open ? "收起" : "查看中心") + "</button></td></tr>";
+        if (open) { h += detailRow(x); }
+      });
+      return h;
+    }).join("");
+    host.innerHTML = K.header({
+      title: "中心递交管理",
+      desc: "按任务分组查看每个文件的递交进度；中心数量不固定，点文件行展开即可查看各中心明细。",
+      actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新建递交任务</button>"
+    }) +
+      '<div class="list-top">' + modeSeg() +
+        '<div class="seg tf-quick" role="group" aria-label="按递交状态筛选">' + quick.map(function (q, k) {
+          return '<button type="button" class="' + (TF.pend === q[1] ? "on" : "") + '" data-tquick="' + k + '">' + q[0] +
+            '<span class="n">' + q[2] + "</span></button>";
+        }).join("") + "</div>" +
+        '<button type="button" class="btn filter-btn' + (nFlt ? " soft" : "") + '" data-tflt aria-haspopup="true">' + I("list-filter", 15) + "更多筛选" + (nFlt ? '<span class="n">' + nFlt + "</span>" : "") + "</button>" +
+        '<span class="sp"></span>' + searchBox("搜索文件或任务...") +
+      "</div>" +
+      (nFlt ? '<div class="active-filters">' + TFILTERS.filter(function (g) { return TF[g.key]; }).map(function (g) {
+        var lab = g.opts.filter(function (x) { return x[0] === TF[g.key]; })[0][1];
+        return '<span class="fchip">' + g.label + " <b>" + esc(lab) + '</b><span class="x" data-untf="' + g.key + '">' + I("x", 12) + "</span></span>";
+      }).join("") + '<button type="button" class="btn link sm" data-tfclear>清除全部</button></div>' : "") +
+      '<section class="card flush">' +
+        '<div class="tbl-wrap"><table class="tbl" aria-label="文件递交进度"><thead><tr>' +
+          '<th style="min-width:300px">文件名称</th><th>中心</th><th style="min-width:262px">状态分布</th><th style="min-width:170px">完成度</th><th>渠道</th><th class="r">操作</th>' +
+        "</tr></thead><tbody>" +
+        (rows.length ? body : '<tr><td colspan="6" style="height:auto;white-space:normal"><div class="empty"><span class="e-art">' + I("file-search", 24) + "</span><h4>没有符合条件的文件</h4><p>换个筛选条件，或清除筛选查看全部。</p></div></td></tr>") +
+        "</tbody></table></div>" +
+        '<div class="pager"><span>共 <b class="num">' + rows.length + "</b> 个文件" +
+          (rows.length !== base.length ? "（全部 " + base.length + " 个）" : "") +
+          " · 筛选按文件计</span>" +
+          '<span class="sp"></span><span class="subtle">点箭头展开该文件的中心明细</span></div>' +
+      "</section>";
+  }
+
+  /* ---------------- 中心视角列表 ---------------- */
+  function centerListView() {
+    var list = SITES.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) {
+      return !kw || (x.s.name + x.s.no + x.s.pi).indexOf(kw) > -1;
+    });
+    host.innerHTML = K.header({
+      title: "中心递交管理",
+      desc: "中心视角：按文件查看每家中心的伦理 / 机构递交情况，进入中心后可筛选、批量编辑和新增递交文件。",
+      actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新建递交任务</button>"
+    }) +
+      '<div class="list-top">' + modeSeg() + '<span class="sp"></span>' + searchBox("搜索中心名称 / 编号 / PI...") + "</div>" +
+      (list.length
+        ? '<div class="ct-grid">' + list.map(function (x) { return centerCard(x.i); }).join("") + "</div>"
+        : emptyCard("没有匹配的中心", "换个关键词试试。", "building-2"));
+  }
+
+  /* ---------------- 中心详情：直接按文件维度展示（不再按任务分组） ----------------
+     同一文件可能来自多个任务（如不同版本的递交），每条递交项一行；任务只作为来源小字展示 */
+  /* 中心视角详情已抽到 assets/site-submission.js，项目页与中心模块共用 */
+  function chHas(r, k, v) {
+    var s = r.subs[k];
+    var done = !!(s && s.as), res = !!(s && s.result);
+    if (v === "done") { return done; }
+    if (v === "res") { return res; }
+    if (v === "no") { return r.st !== 0 && !done; }
+    return true;
+  }
+  function rowState(r) {
+    var t = M.taskById(r.taskId);
+    if (r.st === 0) { return "none"; }
+    if (r.st === 2) { return "sub"; }
+    return M.taskState(t) === "overdue" ? "over" : "wait";
+  }
+  var siteApi = null;
+
+  function render() {
+    var sc;
+    if (curSite != null) {
+      if (!siteApi) {
+        siteApi = window.SITE_SUBMISSION(host, {
+          back: "#", backText: "中心视角",
+          onBack: function () { curSite = null; go(null); }
+        });
+      }
+      siteApi.show(curSite);
+      sc = document.querySelector(".main-scroll");
+      if (sc && render.scroll) { sc.scrollTop = 0; }
+      render.scroll = false;
+      return;
+    }
+    document.querySelectorAll("body > .bulkfloat").forEach(function (x) { x.remove(); });
+    if (mode === "sites") { centerListView(); } else { taskListView(); }
+    K.R(host);
+    sc = document.querySelector(".main-scroll");
+    if (sc && render.scroll) { sc.scrollTop = 0; }
+    render.scroll = false;
+  }
+  function go(next) {
+    render.scroll = true;
+    render();
+    try {
+      history.replaceState(null, "", next == null ? location.pathname : "#site-" + next);
+    } catch (er) { /* file:// */ }
+  }
+
+  /* ---------------- 新建递交任务 ---------------- */
+  function newTaskDialog() {
+    var sf = {}, ss = {}, qf = "", qs = "";
+    var d = { name: "", due: "", remark: "" };
+    function readForm() {
+      var g = function (id) {
+        var el = document.getElementById(id);
+        if (!el) { return null; }
+        if (el.matches("[data-select]")) {
+          var v = el.querySelector(".val");
+          return v && !v.classList.contains("placeholder") ? v.textContent.trim() : "";
+        }
+        return el.value != null ? el.value.trim() : "";
+      };
+      var n = g("nt_name"); if (n !== null) { d.name = n; }
+      var du = g("nt_due"); if (du !== null) { d.due = du; }
+      var rm = g("nt_remark"); if (rm !== null) { d.remark = rm; }
+    }
+    function selCount(o) { return Object.keys(o).filter(function (k) { return o[k]; }).length; }
+    function filesCol() {
+      var list = M.FILES.filter(function (f) { return !qf || (f.name + f.tag).indexOf(qf) > -1; });
+      return '<div class="col"><div class="hd"><span>选择文件 <span class="subtle">已选 ' + selCount(sf) + "</span></span>" +
+        '<button type="button" class="btn link sm" data-allf>全选</button></div>' +
+        '<div class="srch"><div class="input sm">' + I("search", 13) + '<input data-qf placeholder="搜索文件名或类型..." value="' + esc(qf) + '"></div></div>' +
+        '<div class="ls">' + (list.length ? list.map(function (f) {
+          return '<label><span class="check"><input type="checkbox" data-pf="' + f.id + '"' + (sf[f.id] ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></span>" +
+            I("file-text", 15) + '<span class="nm">' + esc(f.name) + "<br><small>" + esc(f.tag) + "</small></span></label>";
+        }).join("") : '<div class="empty-ls">没有匹配的文件</div>') + "</div></div>";
+    }
+    function sitesCol() {
+      var list = SITES.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) {
+        return !qs || (x.s.name + x.s.no + x.s.pi).indexOf(qs) > -1;
+      });
+      return '<div class="col"><div class="hd"><span>选择中心 <span class="subtle">已选 ' + selCount(ss) + "</span></span>" +
+        '<button type="button" class="btn link sm" data-alls>全选</button></div>' +
+        '<div class="srch"><div class="input sm">' + I("search", 13) + '<input data-qs placeholder="搜索中心名称或编号..." value="' + esc(qs) + '"></div></div>' +
+        '<div class="ls">' + (list.length ? list.map(function (x) {
+          return '<label><span class="check"><input type="checkbox" data-ps="' + x.i + '"' + (ss[x.i] ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></span>" +
+            '<span class="site-no">' + x.s.no + '</span><span class="nm">' + esc(x.s.name) + "</span></label>";
+        }).join("") : '<div class="empty-ls">没有匹配的中心</div>') + "</div></div>";
+    }
+    function body() {
+      return '<div style="margin-bottom:var(--form-gap-y)">' + F.group([
+          { field_name: "name", field_label: "任务名称", field_type: "text", field_required: 1, placeholder: "如：方案 V2.0 递交", value: d.name },
+          { field_name: "due", field_label: "截止日期", field_type: "date", field_required: 1, value: d.due }
+        ], { cols: 2, prefix: "nt" }) + "</div>" +
+        '<div class="sm-pick">' + filesCol() + sitesCol() + "</div>" +
+        '<div class="hint" style="margin-top:10px">渠道在中心实际递交时再填，一个中心可以只做伦理、只做机构，或两个都做。</div>' +
+        '<div style="margin-top:var(--form-gap-y)">' + F.group([
+          { field_name: "remark", field_label: "说明", field_type: "textarea", rows: 2, placeholder: "递交说明、要求等，会随任务一起下发给中心", value: d.remark }
+        ], { cols: 1, prefix: "nt" }) + "</div>" +
+        '<div class="hint" style="margin-top:8px" data-nt-sum></div>';
+    }
+    function sumText() {
+      var a = selCount(sf), b = selCount(ss);
+      return a && b
+        ? "创建后立即下发：" + a + " 个文件 × " + b + " 家中心 = " + a * b + " 个递交项"
+        : "至少选择一个文件和一个中心";
+    }
+    var api = K.dialog({
+      title: "新建递交任务", desc: "只发起文件和中心，渠道在中心实际递交时填写。", icon: "send", size: "lg",
+      body: body(), okText: "创建并下发", validate: false,
+      onOk: function () {
+        readForm();
+        var fs = Object.keys(sf).filter(function (k) { return sf[k]; }).map(Number);
+        var sn = Object.keys(ss).filter(function (k) { return ss[k]; }).map(Number);
+        if (!d.name.trim()) { window.toast({ type: "danger", title: "请填写任务名称" }); return true; }
+        if (!d.due) { window.toast({ type: "danger", title: "请选择截止日期" }); return true; }
+        if (!fs.length || !sn.length) { window.toast({ type: "danger", title: "请至少选择一个文件和一个中心" }); return true; }
+        var t = M.createTask({ name: d.name.trim(), due: d.due, files: fs, sites: sn, remark: d.remark.trim() });
+        mode = "tasks"; flt = ""; kw = ""; curSite = null;
+        render();
+        window.toast({ type: "success", title: "任务已创建并下发", desc: t.fileList.length + " 个文件 × " + t.sites.length + " 家中心，共 " + t.items.length + " 个递交项" });
+      }
+    });
+    var ok = api.el.querySelector("[data-ok]");
+    function syncSum() {
+      var el = api.el.querySelector("[data-nt-sum]");
+      if (el) { el.textContent = sumText(); }
+      if (ok) { ok.disabled = !(selCount(sf) && selCount(ss)); }
+    }
+    function redraw(focus) {
+      readForm();
+      var bd = api.el.querySelector(".dlg-bd");
+      bd.innerHTML = body(); K.R(bd); syncSum();
+      if (focus) {
+        var i = bd.querySelector("[" + focus + "]");
+        if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+      }
+    }
+    syncSum();
+    api.el.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.hasAttribute("data-pf")) { sf[t.getAttribute("data-pf")] = t.checked; redraw(); }
+      else if (t.hasAttribute("data-ps")) { ss[t.getAttribute("data-ps")] = t.checked; redraw(); }
+    });
+    api.el.addEventListener("input", function (e) {
+      if (e.target.hasAttribute("data-qf")) { qf = e.target.value.trim(); redraw("data-qf"); }
+      else if (e.target.hasAttribute("data-qs")) { qs = e.target.value.trim(); redraw("data-qs"); }
+    });
+    api.el.addEventListener("click", function (e) {
+      if (e.target.closest("[data-allf]")) {
+        var list = M.FILES.filter(function (f) { return !qf || (f.name + f.tag).indexOf(qf) > -1; });
+        var all = list.every(function (f) { return sf[f.id]; });
+        list.forEach(function (f) { sf[f.id] = !all; });
+        redraw();
+      } else if (e.target.closest("[data-alls]")) {
+        var sl = SITES.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !qs || (x.s.name + x.s.no + x.s.pi).indexOf(qs) > -1; });
+        var all2 = sl.every(function (x) { return ss[x.i]; });
+        sl.forEach(function (x) { ss[x.i] = !all2; });
+        redraw();
+      }
+    });
+  }
+
+  /* ---------------- 任务维度：更多筛选浮层 ---------------- */
+  function taskFilterPop(anchor) {
+    var draft = { task: TF.task, pend: TF.pend, eth: TF.eth, ins: TF.ins };
+    var html = '<div class="flt-pop">' + TFILTERS.map(function (g) {
+      return '<div class="flt-g"><div class="ttl">' + g.label + '</div><div class="opt-group" data-single data-tfk="' + g.key + '">' + g.opts.map(function (o) {
+        return '<button type="button" class="opt' + (draft[g.key] === o[0] ? " on" : "") + '" data-v="' + o[0] + '">' + esc(o[1]) + "</button>";
+      }).join("") + "</div></div>";
+    }).join("") + '<div class="ft"><button type="button" class="btn ghost sm" data-tfreset>' + I("x", 13) + '重置筛选</button><span style="flex:1"></span><button type="button" class="btn sm" data-tfcancel>取消</button><button type="button" class="btn primary sm" data-tfok>确定</button></div></div>';
+    var p = window.pop(anchor, html, { width: 400, align: "right" });
+    if (!p) { return; }
+    p.addEventListener("click", function (e) {
+      if (e.target.closest("[data-tfreset]")) { TF.task = TF.pend = TF.eth = TF.ins = ""; window.closePop(); render(); return; }
+      if (e.target.closest("[data-tfcancel]")) { window.closePop(); return; }
+      if (e.target.closest("[data-tfok]")) {
+        p.querySelectorAll("[data-tfk]").forEach(function (g) { var on = g.querySelector(".opt.on"); TF[g.getAttribute("data-tfk")] = on ? on.getAttribute("data-v") : ""; });
+        window.closePop(); render();
+      }
+    });
+  }
+
+  /* ---------------- 事件 ---------------- */
+  host.addEventListener("click", function (e) {
+    var t;
+    if (mode === "tasks" && curSite == null) {
+      if ((t = e.target.closest("[data-tquick]"))) {
+        TF.pend = ["", "wait", "over", "done"][+t.getAttribute("data-tquick")];
+        render(); return;
+      }
+      if ((t = e.target.closest("[data-tflt]"))) { taskFilterPop(t); return; }
+      if ((t = e.target.closest("[data-untf]"))) { TF[t.getAttribute("data-untf")] = ""; render(); return; }
+      if (e.target.closest("[data-tfclear]")) { TF.task = TF.pend = TF.eth = TF.ins = ""; render(); return; }
+      if ((t = e.target.closest("[data-exp]"))) {
+        var ek = t.getAttribute("data-exp");
+        if (TEXP[ek]) { delete TEXP[ek]; } else { TEXP[ek] = 1; }
+        render(); return;
+      }
+      if ((t = e.target.closest("[data-edit-item]"))) {
+        M.edit(M.byId(+t.getAttribute("data-edit-item")), render); return;
+      }
+    }
+    if ((t = e.target.closest("[data-task]"))) {
+      location.href = "submission-task.html?id=" + t.getAttribute("data-task"); return;
+    }
+    if ((t = e.target.closest("[data-center]"))) { curSite = +t.getAttribute("data-center"); go(curSite); return; }
+    if ((t = e.target.closest("[data-mode]"))) { mode = t.getAttribute("data-mode"); kw = ""; curSite = null; TF.task = TF.pend = TF.eth = TF.ins = ""; TEXP = {}; go(null); return; }
+    if ((t = e.target.closest("[data-flt]"))) { flt = t.getAttribute("data-flt"); render(); return; }
+    if (e.target.closest("[data-new]")) { newTaskDialog(); return; }
+  });
+  host.addEventListener("input", function (e) {
+    if (e.target.classList.contains("det-search")) {
+      var panel = e.target.closest(".det-in"), q = e.target.value.trim().toLowerCase(), n = 0;
+      panel.querySelectorAll(".det-row").forEach(function (row) {
+        var hit = !q || row.getAttribute("data-q").toLowerCase().indexOf(q) > -1;
+        row.hidden = !hit; if (hit) { n++; }
+      });
+      panel.querySelector("[data-note]").hidden = n > 0;
+      return;
+    }
+    if (!e.target.hasAttribute("data-kw")) { return; }
+    kw = e.target.value.trim();
+    render();
+    var k = host.querySelector("[data-kw]");
+    if (k) { k.focus(); k.setSelectionRange(kw.length, kw.length); }
+  });
+  host.addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-task],[data-center]")) {
+      e.preventDefault(); e.target.click();
+    }
+  });
+
+  render();
+  if (qs.get("new")) { newTaskDialog(); }
+});
+</script>
+</body>
+</html>

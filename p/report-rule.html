@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 报告规则配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 一个文件覆盖三个菜单（结构相同）：
+   ?v=global  通用配置 › 报告填写审批规则配置（公司通用规则，作为项目级规则的初始化来源）
+   ?v=project 权限管理 › 报告填写审批规则配置（项目级）
+   ?v=desc    权限管理 › 填写说明配置（字段填写说明 + 启用状态）*/
+(function () {
+  var v = new URLSearchParams(location.search).get("v");
+  window.RR = v === "project" ? "project" : v === "desc" ? "desc" : "global";
+  window.PAGE = RR === "global"
+    ? { ctx: "outer", top: "config", active: "rule", crumbs: [["通用配置"], ["报告填写审批规则配置"]] }
+    : { ctx: "project", top: "permission", active: RR === "desc" ? "field_desc" : "p_rule", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], [RR === "desc" ? "填写说明配置" : "报告填写审批规则配置"]] };
+})();
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .rr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--section-gap);margin-top:var(--section-gap)}
+  .rr-card{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer;text-align:left;transition:border-color var(--dur-2),box-shadow var(--dur-2),transform var(--dur-2)}
+  .rr-card:hover{border-color:var(--teal-300);box-shadow:var(--shadow-md);transform:translateY(-1px)}
+  .rr-card .hd{display:flex;align-items:center;gap:12px}
+  .rr-card .tile{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex-shrink:0}
+  .rr-card .t{font-weight:600}
+  .rr-card .d{font-size:12px;color:var(--muted-foreground);margin-top:2px}
+  .rr-card .ft{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground);padding-top:10px;border-top:1px solid var(--divider)}
+  .rr-card .ft .go{margin-left:auto;color:var(--primary-text);display:inline-flex;align-items:center;gap:4px;font-weight:500}
+  .rr-card .progress{flex:1;max-width:120px}
+  .t-blue{background:var(--info-bg);color:var(--info-text)}.t-green{background:var(--success-bg);color:var(--success-text)}.t-indigo{background:#eef0ff;color:#4b51c7}
+  .t-red{background:var(--danger-bg);color:var(--danger-text)}.t-purple{background:#f4efff;color:#7a4fd0}.t-yellow{background:var(--warning-bg);color:var(--warning-text)}.t-pink{background:#fdeef5;color:#c2447f}
+  .rr-blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:420px}
+  .rr-b{padding:8px 10px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);font-size:12px;line-height:1.55;white-space:normal}
+  .rr-b .k{font-weight:600;color:var(--gray-700);margin-bottom:2px}
+  .rr-b .v{color:var(--gray-800)}.rr-b .v.nil{color:var(--gray-400)}
+  .rr-b.full{grid-column:1/-1}
+  .rr-mini{width:100%;border-collapse:collapse;margin-top:4px}
+  .rr-mini th,.rr-mini td{border:1px solid var(--divider);padding:4px 6px;text-align:left;font-size:12px;vertical-align:top}
+  .rr-mini th{background:var(--card);font-weight:500;color:var(--gray-600);white-space:nowrap}
+  .tbl .rr-mini td,.tbl .rr-mini th{height:auto;padding:4px 6px;line-height:1.5;white-space:normal;background:var(--card)}
+  .tbl .rr-mini tr:hover td{background:var(--card)}
+  .rr-opts{display:flex;flex-wrap:wrap;gap:4px;max-width:180px}
+  .rr-opts span{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:5px;font-size:11px;background:var(--muted);color:var(--gray-700);white-space:nowrap}
+  .rr-desc{max-height:96px;overflow:auto;font-size:12px;line-height:1.6;white-space:normal;max-width:460px}
+  .rr-desc ul{margin:2px 0;padding-left:18px}
+  .rr-tabs{margin:-4px 0 14px}
+  .rr-tblrule td{vertical-align:top}
+  .rr-tblrule .c{font-weight:500}
+  .rr-tblrule .o{font-size:11px;color:var(--subtle-foreground);margin-top:2px}
+  .rr-tblrule textarea{width:100%;min-height:56px;border:1px solid var(--input);border-radius:var(--radius);padding:6px 8px;font:inherit;font-size:12px;resize:vertical;background:var(--card);color:var(--foreground)}
+  .rr-tblrule textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  .rr-rte{border:1px solid var(--input);border-radius:var(--radius);background:var(--card)}
+  .rr-rte .bar{display:flex;gap:2px;padding:4px;border-bottom:1px solid var(--divider);background:var(--sub-surface);border-radius:var(--radius) var(--radius) 0 0}
+  .rr-rte .ed{min-height:200px;padding:10px 12px;font-size:13px;line-height:1.7;outline:none}
+  .rr-rte .ed:empty:before{content:attr(data-ph);color:var(--placeholder)}
+  .rr-rte:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  @media (max-width:1100px){.rr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>这些规则会在 CRA 填写报告和 AI 撰写报告时作为参考。我可以根据历史报告的审核意见，为字段补充撰写规则和推荐示例。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="wand-sparkles" data-s="15"></i>为「监查访视」未配置规则的字段生成草稿</button>
+    <button><i data-i="scan-search" data-s="15"></i>对比项目规则与公司通用规则的差异</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), RR = window.RR, DESC = RR === "desc";
+  var TXT = {
+    global: { title: "报告填写审批规则配置", sub: "维护公司通用报告撰写规则，作为项目级规则初始化来源", link: "点击配置公司通用规则", dsub: "按模板字段维护公司通用报告撰写、示例、问题跟踪和审核规则" },
+    project: { title: "报告填写审批规则配置", sub: "按报告类型维护字段撰写规则，供用户填写和 AI 生成报告时参考", link: "点击配置填写审批规则", dsub: "按模板字段维护报告撰写、示例、问题跟踪和审核规则" },
+    desc: { title: "填写说明配置", sub: "为不同类型的报告配置字段填写说明，帮助用户正确填写表单", link: "点击配置字段填写说明", dsub: "" }
+  }[RR];
+  /* REPORT_TYPE_LIST */
+  var TYPES = [
+    { v: 1, name: "研究中心筛选访视", icon: "users", tone: "blue" }, { v: 2, name: "研究中心启动访视", icon: "play", tone: "green" },
+    { v: 3, name: "要求监查", icon: "clipboard-check", tone: "indigo" }, { v: 4, name: "盲态监查访视", icon: "eye-off", tone: "red" },
+    { v: 5, name: "研究中心关闭访视", icon: "circle-x", tone: "purple" }, { v: 6, name: "非盲态监查访视", icon: "eye", tone: "yellow" },
+    { v: 7, name: "沟通报告", icon: "message-square", tone: "pink" }
+  ];
+  var tdesc = function (t) { return t.v === 7 ? "沟通报告数据配置" : t.name + "数据报告配置"; };
+
+  /* ---------------- 模板字段（按报告类型的目录树展平）---------------- */
+  var R = function (cra, ex, track, audit) { return { cra: cra || "", ex: ex || "", track: track || "", audit: audit || "" }; };
+  function base(type) {
+    var visit = [
+      { cat: "一、访视信息", name: "监查日期", opts: [], rule: R("填写实际到达中心开展监查的起止日期，与监查报告列表中的实际监查日期一致。", "2026-11-10 至 2026-11-11", "", "日期须在计划监查时期内；超出 7 天需在异常说明中写明原因。") },
+      { cat: "一、访视信息", name: "监查方式", opts: ["现场监查", "远程监查"], rule: R("远程监查需写明使用的系统和访问的文件范围。", "", "", "") },
+      { cat: "二、知情同意", name: "知情同意书版本是否正确", opts: ["是", "否", "NA"], rule: R("核对受试者签署的 ICF 版本与伦理批准的现行版本一致；不一致须写明受试者编号与版本号。", "已核对 3 例新入组受试者 ICF，均为 V2.0（伦理批件日期 2025-11-20）。", "选择「否」时自动进入问题列表，分类「知情同意 > 版本错误」。", "PM 审核时确认已附 ICF 首页扫描件。"),
+        desc: "<p>核对 <b>本次监查期间新入组</b> 受试者签署的知情同意书版本。</p><ul><li>以伦理批件中的现行版本为准</li><li>如选择「否」，请在问题列表中登记</li></ul>" },
+      { cat: "二、知情同意", name: "新入组受试者 ICF 核查", opts: [], rule: R("逐例填写本次核查的受试者，未发现问题的写「无」。", "", "", ""), table: [{ col: "受试者编号", opts: "", rule: "使用 EDC 中的受试者编号，如 S01001" }, { col: "签署日期", opts: "", rule: "" }, { col: "版本", opts: "V1.1、V2.0", rule: "与伦理批件版本对照" }, { col: "问题描述", opts: "", rule: "无问题写「无」" }] },
+      { cat: "三、受试者入组与访视", name: "本次新筛选人数", opts: [], rule: R("统计上次监查结束至本次监查结束期间新签署 ICF 的人数。", "5", "", "与 EDC 筛选日志核对。") },
+      { cat: "三、受试者入组与访视", name: "本次新入组人数", opts: [], rule: R("", "", "", "") },
+      { cat: "三、受试者入组与访视", name: "访视超窗情况", opts: ["无超窗", "有超窗"], rule: R("有超窗时写明受试者编号、访视名称和超窗天数。", "S01003 C3D1 超窗 2 天，已登记方案偏离。", "超窗 ≥3 天自动生成 PD 草稿。", "") },
+      { cat: "四、安全性", name: "本次是否有新发 SAE", opts: ["是", "否"], rule: R("「是」时须核对 24 小时内上报记录。", "", "上报超时进入问题跟踪并关联风险 RSK-2026-001。", "PM 审核时必须查看 SAE 上报回执。") },
+      { cat: "五、试验用药品", name: "药品储存温度是否合规", opts: ["是", "否"], rule: R("核对监查期间的温度记录，存在偏离须写明时长与处理措施。", "", "温度偏离 >30 分钟进入问题跟踪。", "") },
+      { cat: "六、问题跟踪", name: "已解决的问题", opts: [], rule: R("列出上次报告遗留且本次确认已解决的问题。", "", "", ""), table: [{ col: "问题描述", opts: "", rule: "引用问题列表中的问题编号" }, { col: "解决情况", opts: "", rule: "" }], hidden: true },
+      { cat: "六、问题跟踪", name: "待跟进问题", opts: [], rule: R("", "", "", ""), table: [{ col: "问题描述", opts: "", rule: "" }, { col: "责任人", opts: "", rule: "写中心人员姓名与职务" }], hidden: true },
+      { cat: "七、总结", name: "监查总结", opts: [], rule: R("总结本次监查的主要发现、风险与下一步计划，200 字以内。", "本次监查共核查 12 例受试者源数据，发现 2 项问题已当场整改……", "", "总结中提到的问题须在问题列表中存在对应记录。"), desc: "<p>建议按「主要发现 → 风险 → 下一步计划」三段式填写。</p>" },
+      { cat: "七、总结", name: "下次监查计划日期", opts: [], rule: R("", "", "", "") }
+    ];
+    if (type === 7) return [
+      { cat: "沟通信息", name: "沟通主题", opts: [], rule: R("一句话概括沟通目的。", "关于 03 中心入组滞后的沟通", "", "") },
+      { cat: "沟通信息", name: "沟通对象", opts: ["PI", "研究护士", "机构办", "伦理委员会", "申办方"], rule: R("", "", "", "") },
+      { cat: "沟通信息", name: "沟通方式", opts: ["电话", "邮件", "会议", "现场"], rule: R("会议沟通请附会议纪要。", "", "", "") },
+      { cat: "沟通内容", name: "沟通内容", opts: [], rule: R("客观记录双方观点，不加主观评价。", "", "", "审核时确认无受试者隐私信息。"), desc: "<p>请勿填写受试者姓名、身份证号等隐私信息。</p>" },
+      { cat: "沟通内容", name: "结论与行动项", opts: [], rule: R("每个行动项写明责任人和截止日期。", "", "逾期未完成的行动项自动进入问题跟踪。", ""), table: [{ col: "行动项", opts: "", rule: "" }, { col: "责任人", opts: "", rule: "" }, { col: "截止日期", opts: "", rule: "不得早于沟通日期" }] }
+    ];
+    if (type === 1) visit = visit.filter(function (f) { return /访视信息|总结/.test(f.cat); }).concat([{ cat: "三、中心评估", name: "中心资质与设施评估", opts: ["满足", "不满足"], rule: R("说明 GCP 资质、药房、急救设备等评估结论。", "", "", "") }]);
+    if (type === 5) visit = visit.filter(function (f) { return !/受试者入组/.test(f.cat); }).concat([{ cat: "八、关闭事项", name: "文件归档是否完成", opts: ["是", "否"], rule: R("", "", "", "") }]);
+    return visit;
+  }
+  var STORE = {};
+  function fieldsOf(type) {
+    if (STORE[type]) return STORE[type];
+    var list = base(type).map(function (f, i) { var x = JSON.parse(JSON.stringify(f)); x.id = i + 1; x.on = x.desc ? 1 : i % 4 === 3 ? 0 : 1; if (!x.desc) x.desc = ""; return x; });
+    if (RR === "project" && type === 4) list[0].rule.cra = "【项目】" + list[0].rule.cra;   /* 项目级规则可在公司通用规则基础上修改 */
+    return (STORE[type] = list);
+  }
+  var configured = function (f) { return DESC ? !!f.desc : !!(f.rule.cra || f.rule.ex || f.rule.track || f.rule.audit || (f.table || []).some(function (c) { return c.rule; })); };
+
+  /* ---------------- 入口：报告类型卡片 ---------------- */
+  function viewCards() {
+    host.innerHTML = K.header({ title: TXT.title, desc: TXT.sub }) + '<div class="rr-grid">' + TYPES.map(function (t) {
+      var fs = fieldsOf(t.v), n = fs.filter(configured).length;
+      return '<button type="button" class="rr-card" data-type="' + t.v + '"><div class="hd"><span class="tile t-' + t.tone + '">' + I(t.icon, 20) + '</span><div><div class="t">' + t.name + '</div><div class="d">' + tdesc(t) + '</div></div></div>' +
+        '<div class="ft"><span class="num">' + (DESC ? "已填写说明 " : "已配置规则 ") + n + " / " + fs.length + '</span><span class="progress sm"><i style="width:' + Math.round(n / fs.length * 100) + '%"></i></span><span class="go">' + TXT.link + I("chevron-right", 14) + "</span></div></button>";
+    }).join("") + "</div>";
+    host.onclick = function (e) { var c = e.target.closest("[data-type]"); if (c) go(+c.getAttribute("data-type")); };
+    K.R(host);
+  }
+
+  /* ---------------- 详情：字段规则表 ---------------- */
+  function v0(s) { return s ? '<div class="v">' + esc(s) + "</div>" : '<div class="v nil">-</div>'; }
+  function ruleCell(f) {
+    var r = f.rule, cols = (f.table || []).filter(function (c) { return !(f.hidden && /^(number|discovery_time|solved_time|plan_time)$/.test(c.col)); });
+    return '<div class="rr-blocks"><div class="rr-b"><div class="k">CRA撰写规则</div>' + v0(r.cra) + '</div><div class="rr-b"><div class="k">推荐示例</div>' + v0(r.ex) + '</div><div class="rr-b"><div class="k">问题跟踪规则</div>' + v0(r.track) + '</div><div class="rr-b"><div class="k">审核规则</div>' + v0(r.audit) + "</div>" +
+      (cols.length ? '<div class="rr-b full"><div class="k">表格规则</div><table class="rr-mini"><thead><tr><th>列名</th><th>撰写规则</th></tr></thead><tbody>' + cols.map(function (c) { return "<tr><td>" + esc(c.col) + "</td><td>" + (c.rule ? esc(c.rule) : '<span class="subtle">-</span>') + "</td></tr>"; }).join("") + "</tbody></table></div>" : "") + "</div>";
+  }
+  function viewDetail(type) {
+    var t = TYPES.filter(function (x) { return x.v === type; })[0], rows = fieldsOf(type);
+    host.innerHTML = K.header({ title: t.name, back: "#", backText: TXT.title, desc: DESC ? tdesc(t) : TXT.dsub }) + "<div data-lst></div>";
+    var cols = [{ label: "目录名称", w: 140, render: function (f) { return '<span class="subtle">' + esc(f.cat) + "</span>"; } }, { label: "字段名称", w: 160, render: function (f) { return '<b style="font-weight:600">' + esc(f.name) + "</b>"; } }];
+    if (DESC) cols.push({ label: "填写说明", w: 420, wrap: true, render: function (f) { return f.desc ? '<div class="rr-desc">' + f.desc + "</div>" : '<span class="subtle">-</span>'; } },
+      { label: "启用状态", render: function (f) { return f.on ? '<span class="badge success"><span class="d"></span>已启用</span>' : '<span class="badge"><span class="d"></span>未启用</span>'; } });
+    else cols.push({ label: "字段选项", render: function (f) { return f.opts.length ? '<span class="rr-opts">' + f.opts.map(function (o) { return "<span>" + esc(o) + "</span>"; }).join("") + "</span>" : '<span class="subtle">-</span>'; } },
+      { label: "规则内容", w: 460, wrap: true, render: ruleCell });
+    var L = K.list(host.querySelector("[data-lst]"), {
+      title: t.name, key: "id", rows: rows, searchPh: DESC ? "按字段名称搜索..." : "按目录或字段名称搜索...", searchKeys: DESC ? ["name"] : ["cat", "name"], colsBtn: false,
+      totalExtra: function () { return (DESC ? "已填写说明 " : "已配置 ") + rows.filter(configured).length + " 个字段"; },
+      cols: cols,
+      actions: function (f) { return [{ key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { (DESC ? descDlg : ruleDlg)(f, L); } }]; },
+      onRow: function (f) { (DESC ? descDlg : ruleDlg)(f, L); }
+    });
+    host.onclick = function (e) { var a = e.target.closest('.ph a[href="#"]'); if (a) { e.preventDefault(); go(null); } };
+    K.R(host);
+  }
+  /* 编辑报告填写审批规则：基础信息 / 正文规则（默认）/ 表格规则 */
+  function ruleDlg(f, L) {
+    var tab = "body", draft = JSON.parse(JSON.stringify({ rule: f.rule, table: f.table || [] }));
+    function bodyHtml() {
+      var tabs = '<div class="tabs rr-tabs" role="tablist">' + [["base", "基础信息"], ["body", "正文规则"], ["table", "表格规则"]].map(function (x) { return '<button type="button" role="tab" class="' + (tab === x[0] ? "on" : "") + '" data-rt="' + x[0] + '">' + x[1] + "</button>"; }).join("") + "</div>";
+      if (tab === "base") return tabs + '<div class="ps-kv">' + K.dl([{ field_label: "字段名称", value: f.name }, { field_label: "字段选项", value: f.opts.join("、") || "-" }, { field_label: "所属目录", value: f.cat }], 3) + "</div>";
+      if (tab === "body") return tabs + F.group([
+        { field_name: "cra", field_label: "CRA撰写规则", field_type: "textarea", rows: 4, value: draft.rule.cra, placeholder: "请输入CRA在正式报告中应写什么" },
+        { field_name: "ex", field_label: "推荐示例", field_type: "textarea", rows: 4, value: draft.rule.ex, placeholder: "请输入推荐写法或示例" },
+        { field_name: "track", field_label: "问题跟踪规则", field_type: "textarea", rows: 4, value: draft.rule.track, placeholder: "请输入何时进入问题跟踪" },
+        { field_name: "audit", field_label: "审核规则", field_type: "textarea", rows: 4, value: draft.rule.audit, placeholder: "请输入审核规则" }
+      ].map(function (x) { x.full = false; return x; }), { cols: 2, prefix: "rl" }).replace(/field full/g, "field");
+      return tabs + (draft.table.length ? '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl rr-tblrule"><thead><tr><th style="width:200px">表格列</th><th>撰写规则</th></tr></thead><tbody>' + draft.table.map(function (c, i) {
+        return '<tr><td><div class="c">' + esc(c.col) + "</div>" + (c.opts ? '<div class="o">选项：' + esc(c.opts) + "</div>" : "") + '</td><td><textarea data-col="' + i + '" placeholder="请输入该列的撰写规则">' + esc(c.rule) + "</textarea></td></tr>";
+      }).join("") + "</tbody></table></div>" : R0("table", "当前字段没有表格规则", "只有表格类型的字段需要按列配置撰写规则。"));
+    }
+    function R0(ic, t, d) { return '<div class="empty" style="padding:28px 0"><span class="e-art">' + I(ic, 22) + "</span><h4>" + t + "</h4><p>" + d + "</p></div>"; }
+    function grab() { ["cra", "ex", "track", "audit"].forEach(function (k) { var el = document.getElementById("rl_" + k); if (el) draft.rule[k] = el.value.trim(); }); }
+    var api = K.dialog({ title: "编辑报告填写审批规则", desc: esc(f.name), icon: "list-checks", size: "lg", body: bodyHtml(), okText: "保存", validate: false,
+      onOk: function () { grab(); f.rule = draft.rule; f.table = draft.table; L.update(f.id, {}); window.toast({ type: "success", title: "保存成功", desc: f.name }); } });
+    api.el.addEventListener("click", function (e) { var t = e.target.closest("[data-rt]"); if (!t) return; grab(); tab = t.getAttribute("data-rt"); var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = bodyHtml(); K.R(bd); });
+    api.el.addEventListener("input", function (e) { var i = e.target.getAttribute && e.target.getAttribute("data-col"); if (i != null) draft.table[+i].rule = e.target.value.trim(); });
+  }
+  /* 编辑填写说明：富文本 + 启用开关 */
+  function descDlg(f, L) {
+    var bar = [["bold", "加粗", "bold"], ["italic", "斜体", "italic"], ["underline", "下划线", "underline"], ["list", "无序列表", "insertUnorderedList"], ["list-ordered", "有序列表", "insertOrderedList"]];
+    var api = K.dialog({ title: "编辑填写说明", desc: "字段名称：" + esc(f.name), icon: "info", size: "lg", okText: "保存", validate: false,
+      body: '<div class="field full"><span class="label">填写说明</span><div class="rr-rte"><div class="bar">' + bar.map(function (b) { return '<button type="button" class="btn ghost icon sm" data-cmd="' + b[2] + '" title="' + b[1] + '" aria-label="' + b[1] + '">' + I(b[0], 14) + "</button>"; }).join("") + '</div><div class="ed" contenteditable="true" data-ph="请输入字段填写说明..." role="textbox" aria-multiline="true">' + f.desc + "</div></div></div>" +
+        '<div class="row" style="gap:10px;margin-top:16px"><button type="button" id="fd_on" class="switch' + (f.on ? " on" : "") + '" aria-pressed="' + !!f.on + '"></button><span>启用该字段</span><span class="subtle" style="font-size:12px">关闭后填写报告时不显示该字段的说明</span></div>',
+      onOk: function () { var ed = api.el.querySelector(".ed"); f.desc = ed.textContent.trim() ? ed.innerHTML : ""; f.on = api.el.querySelector("#fd_on").classList.contains("on") ? 1 : 0; L.update(f.id, {}); window.toast({ type: "success", title: "保存成功", desc: f.name }); } });
+    api.el.addEventListener("mousedown", function (e) { var b = e.target.closest("[data-cmd]"); if (b) { e.preventDefault(); document.execCommand(b.getAttribute("data-cmd")); } });
+  }
+
+  function show(type) { host.onclick = null; if (type && TYPES.some(function (t) { return t.v === type; })) viewDetail(type); else { type = null; viewCards(); } var sc = document.querySelector(".main-scroll"); if (sc) sc.scrollTop = 0; return type; }
+  function go(type) { var v = show(type); try { history.replaceState(null, "", location.pathname + location.search + (v ? "#type-" + v : "")); } catch (e) { /* file:// */ } }
+  function fromHash() { var m = location.hash.match(/^#type-(\d)$/); show(m ? +m[1] : null); }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

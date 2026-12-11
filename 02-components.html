@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 组件库</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>window.PAGE = { shell: false };</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .old-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:6px;font-size:14px;font-weight:500;border:1px solid rgba(0,138,107,.28);background:rgba(0,138,107,.05);color:#008A6B}
+  .old-btn.solid{background:#008A6B;color:#fff;border-color:#008A6B}
+  .old-btn.sec{border-color:rgba(0,138,107,.14);background:#EEF8F6}
+  .old-btn.gh{border-color:transparent;background:transparent}
+  .old-input{height:40px;width:220px;padding:0 12px;border:1px solid #e4e4e7;border-radius:6px;font-size:14px;display:flex;align-items:center;color:#71717a}
+  .comp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .state-col{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .state-col small{font-size:11px;color:var(--subtle-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none">
+<div class="doc-layout">
+  <nav class="doc-nav" aria-label="文档导航">
+    <a class="brand" href="index.html"><span class="brand-mark"><i data-i="activity" data-s="15"></i></span><span class="brand-name">CTMS Design</span></a>
+    <div class="sb-title"><span>操作</span></div>
+    <a class="nav-i on" href="#button"><i data-i="mouse-pointer-click" data-s="15"></i><span class="lbl">按钮</span></a>
+    <a class="nav-i" href="#segmented"><i data-i="columns-3" data-s="15"></i><span class="lbl">分段 / 标签页</span></a>
+    <div class="sb-title"><span>输入</span></div>
+    <a class="nav-i" href="#input"><i data-i="pen-line" data-s="15"></i><span class="lbl">输入框</span></a>
+    <a class="nav-i" href="#select"><i data-i="chevrons-up-down" data-s="15"></i><span class="lbl">选择器</span></a>
+    <a class="nav-i" href="#choice"><i data-i="square-check" data-s="15"></i><span class="lbl">勾选 / 开关</span></a>
+    <a class="nav-i" href="#upload"><i data-i="upload" data-s="15"></i><span class="lbl">上传</span></a>
+    <a class="nav-i" href="#formlayout"><i data-i="layout-list" data-s="15"></i><span class="lbl">表单布局</span></a>
+    <div class="sb-title"><span>展示</span></div>
+    <a class="nav-i" href="#status"><i data-i="circle-dot" data-s="15"></i><span class="lbl">状态标签</span></a>
+    <a class="nav-i" href="#table"><i data-i="table" data-s="15"></i><span class="lbl">表格</span></a>
+    <a class="nav-i" href="#progress"><i data-i="activity" data-s="15"></i><span class="lbl">进度 / 步骤</span></a>
+    <div class="sb-title"><span>反馈</span></div>
+    <a class="nav-i" href="#overlay"><i data-i="maximize-2" data-s="15"></i><span class="lbl">弹窗 / 抽屉</span></a>
+    <a class="nav-i" href="#feedback"><i data-i="bell" data-s="15"></i><span class="lbl">提示 / Toast</span></a>
+    <a class="nav-i" href="#empty"><i data-i="inbox" data-s="15"></i><span class="lbl">空状态 / 加载</span></a>
+    <div class="sb-title"><span>更多</span></div>
+    <a class="nav-i" href="01-foundations.html"><i data-i="sun" data-s="15"></i><span class="lbl">设计基础</span></a>
+    <a class="nav-i" href="index.html"><i data-i="layout-grid" data-s="15"></i><span class="lbl">全部设计稿</span></a>
+  </nav>
+
+  <main class="doc-main">
+    <header class="doc-hero">
+      <div class="eyebrow">Components · v1.0</div>
+      <h1>组件</h1>
+      <p>与 <span class="code">components/Customize</span> 中的 X* 组件一一对应。每个组件都给出层级、状态和使用规则；切换底部密度控制条，可以看到同一组件在 40 / 36 / 32 下的变化。</p>
+    </header>
+
+    <!-- BUTTON -->
+    <section class="doc-sec" id="button">
+      <h2>按钮 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XButton</span></h2>
+      <p class="lead">现在的 outline、secondary、ghost 都是青绿色，一屏到处是绿色，主次分不清。新方案把<b>次级按钮改为中性白底</b>，青绿只留给主操作。</p>
+      <div class="dodont" style="margin-bottom:16px">
+        <div class="dont"><div class="dd-stage"><span class="old-btn solid"><i data-i="plus" data-s="15"></i>新增项目</span><span class="old-btn"><i data-i="download" data-s="15"></i>导出</span><span class="old-btn sec">回收站</span><span class="old-btn gh">重置</span></div><div class="dd-cap"><i data-i="circle-x" data-s="15"></i><span>现状：四个按钮四种青绿，视线没有落点。</span></div></div>
+        <div class="do"><div class="dd-stage"><button class="btn primary"><i data-i="plus" data-s="15"></i>新增项目</button><button class="btn"><i data-i="download" data-s="15"></i>导出</button><button class="btn"><i data-i="trash-2" data-s="15"></i>回收站</button><button class="btn ghost">重置</button></div><div class="dd-cap"><i data-i="circle-check" data-s="15"></i><span>新：一个主按钮，其余中性。</span></div></div>
+      </div>
+      <div class="stage">
+        <div class="stage-row"><span class="stage-lbl">Primary</span><button class="btn primary">提交审批</button><button class="btn primary"><i data-i="plus" data-s="15"></i>新增</button><button class="btn primary icon" aria-label="新增"><i data-i="plus" data-s="15"></i></button><button class="btn primary loading"><span>提交审批</span><span class="spin-wrap"><i data-i="loader-circle" data-s="15" class="spin"></i></span></button><button class="btn primary" disabled>不可用</button><span class="subtle" style="font-size:12px">每个视图最多 1 个</span></div>
+        <div class="stage-row"><span class="stage-lbl">Secondary</span><button class="btn">取消</button><button class="btn"><i data-i="download" data-s="15"></i>导出</button><button class="btn"><i data-i="filter" data-s="15"></i>筛选<span class="n" style="display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:8px;font:600 10px/1 var(--font-num);background:var(--primary);color:#fff">2</span></button><button class="btn icon" aria-label="更多"><i data-i="ellipsis" data-s="15"></i></button><div class="btn-group"><button class="btn"><i data-i="chevron-left" data-s="15"></i></button><button class="btn">本周</button><button class="btn"><i data-i="chevron-right" data-s="15"></i></button></div></div>
+        <div class="stage-row"><span class="stage-lbl">Soft</span><button class="btn soft"><i data-i="plus" data-s="15"></i>添加中心</button><button class="btn soft">查看详情</button><span class="subtle" style="font-size:12px">卡片内次要的正向操作</span></div>
+        <div class="stage-row"><span class="stage-lbl">Ghost</span><button class="btn ghost">重置</button><button class="btn ghost"><i data-i="refresh-cw" data-s="15"></i>刷新</button><button class="btn ghost icon" aria-label="编辑"><i data-i="square-pen" data-s="15"></i></button><button class="btn ghost icon" aria-label="复制"><i data-i="copy" data-s="15"></i></button><span class="subtle" style="font-size:12px">表格行操作、工具栏</span></div>
+        <div class="stage-row"><span class="stage-lbl">Danger</span><button class="btn danger">确认删除</button><button class="btn danger-outline"><i data-i="trash-2" data-s="15"></i>删除</button><button class="btn danger-ghost icon" aria-label="删除"><i data-i="trash-2" data-s="15"></i></button><span class="subtle" style="font-size:12px">实心只出现在二次确认弹窗中</span></div>
+        <div class="stage-row"><span class="stage-lbl">AI</span><button class="btn ai-solid"><i data-i="sparkles" data-s="15"></i>AI 生成报告</button><button class="btn ai"><i data-i="sparkles" data-s="15"></i>AI 填写</button><button class="btn ai icon" aria-label="AI 改写"><i data-i="wand-sparkles" data-s="15"></i></button></div>
+        <div class="stage-row"><span class="stage-lbl">Link</span><button class="btn link">查看全部</button><button class="btn link">S01-0012 <i data-i="arrow-up-right" data-s="13"></i></button></div>
+        <div class="stage-row"><span class="stage-lbl">Size</span><button class="btn primary sm">小 28</button><button class="btn primary">默认 32</button><button class="btn primary lg">大 36</button><span class="subtle" style="font-size:12px">随密度整体放大，表格内固定用 sm</span></div>
+      </div>
+    </section>
+
+    <!-- SEGMENTED & TABS -->
+    <section class="doc-sec" id="segmented">
+      <h2>分段控件与标签页 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XTabs · XTabSelector</span></h2>
+      <p class="lead">现在“选中态”至少有四种写法。统一为两种：<b>下划线标签</b>用于页面内切换内容，<b>分段控件</b>用于切换视图或筛选。</p>
+      <div class="comp-grid">
+        <div class="specimen"><div class="sp-stage" style="justify-content:flex-start;padding:16px 20px 0;background:var(--card)"><div class="tabs" style="width:100%"><button class="on">基本信息</button><button>人员 <span class="tag-count">8</span></button><button>里程碑</button><button>文件 <span class="tag-count">32</span></button><button>审计追踪</button></div></div><div class="sp-meta"><b>下划线标签</b>　页面级内容切换<br>2px 青绿下划线，计数用中性小徽标，选中时变浅青绿。</div></div>
+        <div class="specimen"><div class="sp-stage" style="gap:16px"><div class="seg"><button class="on"><i data-i="layout-list" data-s="14"></i>列表</button><button><i data-i="folder-tree" data-s="14"></i>目录树</button></div><div class="tabs pill"><button class="on">全部</button><button>待我审批</button><button>我发起的</button></div></div><div class="sp-meta"><b>分段控件</b>　视图切换、快速筛选<br>灰底槽 + 白色选中块，不使用品牌色。</div></div>
+      </div>
+    </section>
+
+    <!-- INPUT -->
+    <section class="doc-sec" id="input">
+      <h2>输入框 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XInputForm · XNumberInput</span></h2>
+      <p class="lead">现在的 <span class="code">XInputForm</span> 写了 <span class="code">focus:ring-0 focus:border-gray-300</span>，聚焦时几乎看不到变化。新方案恢复清晰的聚焦环，并补齐错误、禁用、只读、AI 填充等状态。</p>
+      <div class="stage">
+        <div class="row wrap" style="gap:16px;align-items:flex-start">
+          <div class="state-col" style="width:200px"><small>默认</small><div class="input"><input placeholder="请输入"></div></div>
+          <div class="state-col" style="width:200px"><small>聚焦</small><div class="input focus"><input value="华东医科大学"><span class="caret" style="background:var(--foreground);margin-left:-4px"></span></div></div>
+          <div class="state-col" style="width:200px"><small>错误</small><div class="input invalid"><input value="S01-00x2"></div><span class="err-msg"><i data-i="circle-alert" data-s="13"></i>受试者编号格式为 S##-####</span></div>
+          <div class="state-col" style="width:200px"><small>禁用</small><div class="input disabled"><input value="XG102-301" disabled></div></div>
+          <div class="state-col" style="width:200px"><small>只读（详情页可编辑字段）</small><div class="input readonly"><input value="2026-03-18" readonly></div></div>
+          <div class="state-col" style="width:200px"><small>AI 填充（待确认）</small><div class="input ai-filled"><input value="陈静"><span class="badge ai sq" style="height:18px"><i data-i="sparkles" data-s="10"></i>AI</span></div></div>
+        </div>
+        <div class="row wrap" style="gap:16px;align-items:flex-start;margin-top:18px">
+          <div class="state-col" style="width:260px"><small>搜索</small><div class="input"><i data-i="search" data-s="15"></i><input placeholder="搜索项目名称 / 编号"><kbd>/</kbd></div></div>
+          <div class="state-col" style="width:200px"><small>金额（右对齐 + 币种）</small><div class="input"><span class="affix">CNY</span><input class="num" style="text-align:right" value="3,280.00"></div></div>
+          <div class="state-col" style="width:200px"><small>带单位</small><div class="input"><input class="num" value="12"><span class="affix">例 / 月</span></div></div>
+          <div class="state-col" style="width:200px"><small>日期</small><div class="input"><i data-i="calendar" data-s="15"></i><input class="num" value="2026-11-27"></div></div>
+          <div class="state-col" style="width:260px"><small>多行</small><div class="textarea"><textarea>受试者 S01-0013 于 C2D8 访视窗口外 2 天完成…</textarea><span class="count num">38 / 500</span></div></div>
+        </div>
+      </div>
+      <div class="dodont" style="margin-top:12px">
+        <div class="dont"><div class="dd-stage"><div style="display:flex;flex-direction:column;gap:16px"><span style="font-size:14px;font-weight:500">申请标题 <span style="color:#ef4444">*</span></span><div class="old-input">请输入</div></div></div><div class="dd-cap"><i data-i="circle-x" data-s="15"></i><span>现状：标签与输入框间距 16px（mb-4），40px 高，纵向占位大。</span></div></div>
+        <div class="do"><div class="dd-stage"><div class="field" style="width:220px"><label class="label">申请标题<span class="req">*</span></label><div class="input"><input placeholder="例如：01 中心第 3 次监查差旅"></div><span class="hint">将显示在审批单标题中</span></div></div><div class="dd-cap"><i data-i="circle-check" data-s="15"></i><span>新：标签间距 6px，提示文字给出示例，一屏多放约 40% 字段。</span></div></div>
+      </div>
+    </section>
+
+    <!-- SELECT -->
+    <section class="doc-sec" id="select">
+      <h2>选择器 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XSelect · XMultiSelect · XDatePicker</span></h2>
+      <p class="lead">选项多于 7 个时自带搜索；多选用紧凑标签显示，超出部分折叠为“+N”。下拉面板统一 12px 圆角和 lg 阴影。</p>
+      <div class="comp-grid">
+        <div class="stage" style="min-height:300px">
+          <div class="field" style="width:280px"><label class="label">申办方</label><div class="select open"><span class="val">星河生物医药</span><i data-i="chevron-down" data-s="15" class="chev"></i></div></div>
+          <div class="pop static" style="width:280px;margin-top:6px">
+            <div style="padding:4px"><div class="input sm"><i data-i="search" data-s="14"></i><input placeholder="搜索申办方"></div></div>
+            <div class="pop-hd">最近使用</div>
+            <button class="menu-i on"><span class="avatar sm t1" style="border-radius:5px">星</span>星河生物医药<i data-i="check" data-s="15" style="margin-left:auto"></i></button>
+            <button class="menu-i hl"><span class="avatar sm t2" style="border-radius:5px">恒</span>恒远制药</button>
+            <div class="pop-hd">全部 · 24</div>
+            <button class="menu-i"><span class="avatar sm t3" style="border-radius:5px">澜</span>澜海生物科技</button>
+            <button class="menu-i"><span class="avatar sm t4" style="border-radius:5px">北</span>北辰医药集团</button>
+            <div class="menu-sep"></div>
+            <button class="menu-i" style="color:var(--primary-text)"><i data-i="plus" data-s="15" style="color:inherit"></i>新建申办方</button>
+          </div>
+        </div>
+        <div class="stage" style="min-height:300px">
+          <div class="field" style="width:100%"><label class="label">参与中心<span class="optional">（多选）</span></label><div class="select open" style="height:auto;min-height:var(--ctl-h);padding:3px 8px 3px 4px"><span class="val" style="flex-wrap:wrap"><span class="chip">01 华东医大一附院<span class="x"><i data-i="x" data-s="12"></i></span></span><span class="chip">02 北方肿瘤医院<span class="x"><i data-i="x" data-s="12"></i></span></span><span class="chip">+2</span></span><i data-i="chevron-down" data-s="15" class="chev"></i></div></div>
+          <div class="pop static" style="width:100%;margin-top:6px">
+            <label class="menu-i"><span class="check"><span class="box on"><i data-i="check" data-s="12" data-w="3"></i></span></span>01 · 华东医科大学附属第一医院</label>
+            <label class="menu-i"><span class="check"><span class="box on"><i data-i="check" data-s="12" data-w="3"></i></span></span>02 · 北方肿瘤医院</label>
+            <label class="menu-i hl"><span class="check"><span class="box on"><i data-i="check" data-s="12" data-w="3"></i></span></span>03 · 南江市人民医院</label>
+            <label class="menu-i"><span class="check"><span class="box on"><i data-i="check" data-s="12" data-w="3"></i></span></span>04 · 西岭大学华西临床中心</label>
+            <label class="menu-i"><span class="check"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span></span>05 · 东湖区中心医院</label>
+            <div class="menu-sep"></div>
+            <div class="row between" style="padding:4px 4px 2px"><button class="btn ghost sm">全选</button><span class="subtle num" style="font-size:12px">已选 4 / 12</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="stage" style="margin-top:12px">
+        <div class="row" style="gap:24px;align-items:flex-start">
+          <div class="field" style="width:280px"><label class="label">访视窗口</label><div class="select open"><span class="val"><i data-i="calendar" data-s="15"></i><span class="num">2026-11-24</span><span class="subtle">→</span><span class="num">2026-12-07</span></span><i data-i="x" data-s="14"></i></div></div>
+          <div class="pop static" style="width:520px;padding:12px;display:grid;grid-template-columns:120px 1fr;gap:12px">
+            <div class="col" style="gap:2px;border-right:1px solid var(--divider);padding-right:8px"><button class="menu-i">今天</button><button class="menu-i on" style="background:var(--primary-soft)">未来 2 周</button><button class="menu-i">本月</button><button class="menu-i">上个月</button><button class="menu-i">本季度</button></div>
+            <div id="cal"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHOICE -->
+    <section class="doc-sec" id="choice">
+      <h2>勾选、单选与开关 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XRadioGroup · XSwitch</span></h2>
+      <div class="comp-grid">
+        <div class="stage">
+          <div class="stage-row"><span class="stage-lbl">复选框</span><label class="check"><input type="checkbox" checked><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span>已选</label><label class="check"><input type="checkbox"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span>未选</label><label class="check"><span class="box ind"></span>部分</label></div>
+          <div class="stage-row"><span class="stage-lbl">单选</span><label class="check radio"><input type="radio" name="r1" checked><span class="box"></span>是</label><label class="check radio"><input type="radio" name="r1"><span class="box"></span>否</label><label class="check radio"><input type="radio" name="r1"><span class="box"></span>不适用</label></div>
+          <div class="stage-row"><span class="stage-lbl">开关</span><button class="switch on" aria-pressed="true" aria-label="自动保存"></button><span>自动保存</span><button class="switch" aria-pressed="false" aria-label="邮件提醒" style="margin-left:16px"></button><span>邮件提醒</span></div>
+        </div>
+        <div class="stage">
+          <div class="label" style="margin-bottom:8px">监查类型</div>
+          <div class="grid g-2" style="gap:8px">
+            <label class="radio-card on"><span class="check radio"><span class="box on"></span></span><span><b>常规监查</b><small>按监查计划周期执行</small></span></label>
+            <label class="radio-card"><span class="check radio"><span class="box"></span></span><span><b>启动访视</b><small>SIV · 中心启动前</small></span></label>
+            <label class="radio-card"><span class="check radio"><span class="box"></span></span><span><b>远程监查</b><small>不进入中心现场</small></span></label>
+            <label class="radio-card"><span class="check radio"><span class="box"></span></span><span><b>关闭访视</b><small>COV · 中心关闭</small></span></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UPLOAD -->
+    <section class="doc-sec" id="upload">
+      <h2>上传 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XUpload · XOssUpload</span></h2>
+      <div class="comp-grid">
+        <div class="stage"><div class="dropzone"><span class="dz-ic"><i data-i="cloud-upload" data-s="18"></i></span><span><b>点击或拖拽文件到这里</b></span><span class="hint">PDF、Word、Excel、图片，单个不超过 200 MB，支持断点续传</span></div></div>
+        <div class="stage col" style="gap:8px">
+          <div class="file-row"><span class="file-ic pdf">PDF</span><div class="fr-main"><span class="fr-name">伦理批件_华东医大一附院_2026.pdf</span><span class="fr-meta num">2.4 MB · 已上传</span></div><button class="btn ghost icon sm" aria-label="预览"><i data-i="eye" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="删除"><i data-i="trash-2" data-s="14"></i></button></div>
+          <div class="file-row"><span class="file-ic xls">XLS</span><div class="fr-main"><span class="fr-name">受试者筛选入选日志_V3.xlsx</span><div class="progress sm"><i style="width:64%"></i></div></div><span class="subtle num" style="font-size:11px;width:56px;text-align:right">64% · 8s</span><button class="btn ghost icon sm" aria-label="取消"><i data-i="x" data-s="14"></i></button></div>
+          <div class="file-row" style="border-color:var(--danger-bd);background:var(--danger-bg)"><span class="file-ic doc">DOC</span><div class="fr-main"><span class="fr-name">研究者简历_陈静.docx</span><span class="fr-meta" style="color:var(--danger-text)">上传失败：网络中断</span></div><button class="btn sm"><i data-i="rotate-ccw" data-s="13"></i>重试</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FORM LAYOUT -->
+    <section class="doc-sec" id="formlayout">
+      <h2>表单布局 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XForm · XFormDialog</span></h2>
+      <p class="lead">现在 <span class="code">XInputForm</span> 默认纵向，<span class="code">XFormDialog</span> 默认横向，同一个系统里两种表单节奏。新规则：<b>整页表单与抽屉一律纵向</b>，用双栏网格；<b>窄弹窗和筛选面板</b>才用横向标签。</p>
+      <div class="comp-grid">
+        <div class="specimen"><div class="sp-stage" style="display:block;background:var(--card)"><div class="form-grid">
+          <div class="field"><label class="label">中心名称<span class="req">*</span></label><div class="input"><input value="华东医科大学附属第一医院"></div></div>
+          <div class="field"><label class="label">中心编号<span class="req">*</span></label><div class="input"><input class="num" value="01"></div></div>
+          <div class="field"><label class="label">主要研究者（PI）</label><div class="select"><span class="val">陈静</span><i data-i="chevron-down" data-s="15"></i></div></div>
+          <div class="field"><label class="label">计划入组<span class="optional">例</span></label><div class="input"><input class="num" value="40"></div></div>
+          <div class="field full"><label class="label">备注</label><div class="textarea"><textarea style="min-height:48px"></textarea></div></div>
+        </div></div><div class="sp-meta"><b>纵向 · 双栏</b>　整页表单、抽屉<br>标签在上，长字段跨两栏。</div></div>
+        <div class="specimen"><div class="sp-stage" style="display:block;background:var(--card)"><div class="form-grid" style="--cols:1;--label-w:88px">
+          <div class="field h"><label class="label">费用类型<span class="req">*</span></label><div class="ctrl"><div class="select"><span class="val">差旅费</span><i data-i="chevron-down" data-s="15"></i></div></div></div>
+          <div class="field h"><label class="label">金额<span class="req">*</span></label><div class="ctrl"><div class="input invalid"><span class="affix">CNY</span><input class="num" style="text-align:right" placeholder="0.00"></div><span class="err-msg"><i data-i="circle-alert" data-s="13"></i>请填写金额</span></div></div>
+          <div class="field h"><label class="label">发生日期</label><div class="ctrl"><div class="input"><i data-i="calendar" data-s="15"></i><input class="num" value="2026-11-20"></div></div></div>
+        </div></div><div class="sp-meta"><b>横向</b>　窄弹窗（≤ 560px）、筛选面板<br>标签右对齐，宽度由 <span class="code">--label-w</span> 控制，英文环境自动改纵向。</div></div>
+      </div>
+    </section>
+
+    <!-- STATUS -->
+    <section class="doc-sec" id="status">
+      <h2>状态标签 <span class="badge sq" style="vertical-align:middle;margin-left:6px">StatusBadge</span></h2>
+      <p class="lead">把项目列表里已经做得不错的 <span class="code">status-badge.tsx</span> 推广到全站。同一种业务状态在任何页面颜色都一致。</p>
+      <table class="tbl-spec">
+        <thead><tr><th>业务域</th><th>状态与颜色</th></tr></thead>
+        <tbody>
+          <tr><td>项目</td><td class="row wrap gap-2"><span class="badge info"><span class="d"></span>筹备中</span><span class="badge success"><span class="d"></span>进行中</span><span class="badge"><span class="d"></span>已完成</span><span class="badge warning"><span class="d"></span>已终止</span></td></tr>
+          <tr><td>审批</td><td class="row wrap gap-2"><span class="badge dashed">草稿</span><span class="badge warning"><span class="d"></span>待审批</span><span class="badge info"><span class="d"></span>审批中</span><span class="badge success"><span class="d"></span>已通过</span><span class="badge danger"><span class="d"></span>已驳回</span><span class="badge"><span class="d"></span>已撤回</span></td></tr>
+          <tr><td>风险等级</td><td class="row wrap gap-2"><span class="badge danger sq">高</span><span class="badge warning sq">中</span><span class="badge info sq">低</span></td></tr>
+          <tr><td>报告</td><td class="row wrap gap-2"><span class="badge ai"><i data-i="sparkles" data-s="11"></i>AI 草稿</span><span class="badge dashed">编辑中</span><span class="badge warning"><span class="d"></span>待审核</span><span class="badge success"><span class="d"></span>已定稿</span><span class="badge brand"><i data-i="archive" data-s="11"></i>已归档 eTMF</span></td></tr>
+          <tr><td>密集表格（仅圆点）</td><td class="row wrap" style="gap:16px"><span class="status success live">入组中</span><span class="status warning">暂停入组</span><span class="status">已关闭</span><span class="status danger">逾期 3 天</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- TABLE -->
+    <section class="doc-sec" id="table">
+      <h2>表格 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XTable · XEditableTable · XTreeTable</span></h2>
+      <p class="lead">表头浅底 + 粘性固定；行高随密度变化；行操作默认半透明，悬停时显现；勾选后出现深色批量操作条。完整交互见 <a href="06-expense-list.html">费用申请列表</a>。</p>
+      <div class="card flush">
+        <div class="toolbar"><div class="input search"><i data-i="search" data-s="15"></i><input placeholder="搜索"></div><button class="btn"><i data-i="filter" data-s="15"></i>筛选</button><span class="sp"></span><button class="btn ghost icon" aria-label="列设置"><i data-i="columns-3" data-s="15"></i></button></div>
+        <div class="bulkbar"><span>已选 <b class="num">2</b> 项</span><button class="btn sm"><i data-i="list-checks" data-s="13"></i>批量审批</button><button class="btn sm"><i data-i="download" data-s="13"></i>导出</button><span class="sp"></span><button class="btn sm" style="--b-bd:transparent;--b-bg:transparent">取消选择</button></div>
+        <div class="tbl-wrap"><table class="tbl">
+          <thead><tr><th class="w-check"><label class="check"><span class="box ind"></span></label></th><th class="sorted"><span class="sort">单号<i data-i="arrow-down-up" data-s="12"></i></span></th><th>标题 / 申请人</th><th>状态</th><th class="r"><span class="sort">金额<i data-i="arrow-down-up" data-s="12"></i></span></th><th>更新时间</th><th class="r sticky-r">操作</th></tr></thead>
+          <tbody>
+            <tr class="sel"><td class="w-check"><label class="check"><span class="box on"><i data-i="check" data-s="12" data-w="3"></i></span></label></td><td class="num">FY-2026-0187</td><td><div class="cell-2l"><b>01 中心第 3 次监查差旅</b><small>张伟 · CRA</small></div></td><td><span class="badge warning"><span class="d"></span>待审批</span></td><td class="r num">¥ 3,280.00</td><td class="num subtle">11-26 16:20</td><td class="r sticky-r"><div class="acts"><button class="btn ghost icon sm" aria-label="查看"><i data-i="eye" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="更多"><i data-i="ellipsis" data-s="14"></i></button></div></td></tr>
+            <tr class="sel"><td class="w-check"><label class="check"><span class="box on"><i data-i="check" data-s="12" data-w="3"></i></span></label></td><td class="num">FY-2026-0186</td><td><div class="cell-2l"><b>伦理审查费 · 02 中心</b><small>王芳 · PM</small></div></td><td><span class="badge info"><span class="d"></span>审批中</span></td><td class="r num">¥ 12,000.00</td><td class="num subtle">11-25 10:02</td><td class="r sticky-r"><div class="acts"><button class="btn ghost icon sm" aria-label="查看"><i data-i="eye" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="更多"><i data-i="ellipsis" data-s="14"></i></button></div></td></tr>
+            <tr><td class="w-check"><label class="check"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span></label></td><td class="num">FY-2026-0185</td><td><div class="cell-2l"><b>研究者会议场地费</b><small>李娜 · PM</small></div></td><td><span class="badge success"><span class="d"></span>已通过</span></td><td class="r num">¥ 46,500.00</td><td class="num subtle">11-22 09:41</td><td class="r sticky-r"><div class="acts"><button class="btn ghost icon sm" aria-label="查看"><i data-i="eye" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="更多"><i data-i="ellipsis" data-s="14"></i></button></div></td></tr>
+            <tr><td class="w-check"><label class="check"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span></label></td><td class="num">FY-2026-0184</td><td><div class="cell-2l"><b>受试者交通补贴 · 03 中心</b><small>刘洋 · CRC</small></div></td><td class="editing"><div class="select sm" style="border:0;box-shadow:none"><span class="val"><span class="badge danger"><span class="d"></span>已驳回</span></span><i data-i="chevron-down" data-s="14"></i></div></td><td class="r num">¥ 860.00</td><td class="num subtle">11-21 18:12</td><td class="r sticky-r"><div class="acts"><button class="btn ghost icon sm" aria-label="查看"><i data-i="eye" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="更多"><i data-i="ellipsis" data-s="14"></i></button></div></td></tr>
+          </tbody>
+        </table></div>
+        <div class="pager"><span>共 <b class="num">128</b> 条</span><span class="sp"></span><button class="pg"><i data-i="chevron-left" data-s="14"></i></button><button class="pg on">1</button><button class="pg">2</button><button class="pg">3</button><span>…</span><button class="pg">13</button><button class="pg"><i data-i="chevron-right" data-s="14"></i></button><div class="select sm" style="width:96px"><span class="val num">10 条/页</span><i data-i="chevron-down" data-s="14"></i></div></div>
+      </div>
+    </section>
+
+    <!-- PROGRESS -->
+    <section class="doc-sec" id="progress">
+      <h2>进度与步骤 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XProgress · XStepProgress · ApprovalTimeline</span></h2>
+      <div class="comp-grid">
+        <div class="stage col" style="gap:16px">
+          <div><div class="row between" style="margin-bottom:6px;font-size:12px"><span>入组进度</span><span class="num"><b>286</b> / 400 · 71.5%</span></div><div class="progress"><i style="width:71.5%"></i></div></div>
+          <div><div class="row between" style="margin-bottom:6px;font-size:12px"><span>AI 生成中</span><span class="num subtle">约 20 秒</span></div><div class="progress ai"><i style="width:48%"></i></div></div>
+          <div><div class="row between" style="margin-bottom:6px;font-size:12px"><span>正在连接 eTMF…</span></div><div class="progress indeterminate"><i></i></div></div>
+          <div class="row gap-4"><div class="ring" style="--p:72"><span>72%</span></div><div class="ring" style="--p:100;--c:var(--success)"><span>✓</span></div><div class="ring" style="--p:35;--c:var(--warning)"><span>35%</span></div></div>
+        </div>
+        <div class="stage">
+          <div class="steps" style="margin-bottom:24px">
+            <div class="step done"><span class="s-dot"><i data-i="check" data-s="12"></i></span><span class="s-t">提交</span><span class="s-d">张伟 · 11-26</span></div>
+            <div class="step done"><span class="s-dot"><i data-i="check" data-s="12"></i></span><span class="s-t">PM 审批</span><span class="s-d">李娜 · 11-26</span></div>
+            <div class="step cur"><span class="s-dot">3</span><span class="s-t">财务审批</span><span class="s-d">赵敏 · 处理中</span></div>
+            <div class="step"><span class="s-dot">4</span><span class="s-t">付款</span></div>
+          </div>
+          <div class="tl">
+            <div class="tl-i"><span class="tl-dot cur"><i data-i="clock-3" data-s="12"></i></span><div class="tl-body"><div class="t1"><b>赵敏</b> 待审批</div><div class="t2">财务 · 已等待 6 小时</div></div></div>
+            <div class="tl-i"><span class="tl-dot success"><i data-i="check" data-s="12"></i></span><div class="tl-body"><div class="t1"><b>李娜</b> 通过</div><div class="t2 num">2026-11-26 17:02</div><div class="quote">金额与差旅标准一致，同意。</div></div></div>
+            <div class="tl-i"><span class="tl-dot"><i data-i="send" data-s="12"></i></span><div class="tl-body"><div class="t1"><b>张伟</b> 提交申请</div><div class="t2 num">2026-11-26 16:20</div></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OVERLAY -->
+    <section class="doc-sec" id="overlay">
+      <h2>弹窗与抽屉 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XFormDialog · XAlertDialog · XDrawer</span></h2>
+      <p class="lead">遮罩从 80% 纯黑降到 36% 石板灰 + 2px 模糊；底部操作栏浅灰底，与内容分开。<b>表单超过 8 个字段用抽屉</b>，保留列表上下文；<b>确认类</b>用小弹窗。</p>
+      <div class="row" style="margin-bottom:12px"><button class="btn" id="demo-dialog"><i data-i="maximize-2" data-s="15"></i>打开表单弹窗</button><button class="btn" id="demo-confirm"><i data-i="trash-2" data-s="15"></i>打开删除确认</button><button class="btn" id="demo-drawer"><i data-i="panel-right-open" data-s="15"></i>打开抽屉</button></div>
+      <div class="comp-grid">
+        <div class="stage soft" style="padding:24px">
+          <div class="dialog static">
+            <div class="dlg-hd"><div><h3>新增联系人</h3><p>联系人将同步到中心通讯录</p></div><button class="btn ghost icon sm close" aria-label="关闭"><i data-i="x" data-s="16"></i></button></div>
+            <div class="dlg-bd form-grid">
+              <div class="field"><label class="label">姓名<span class="req">*</span></label><div class="input"><input placeholder="请输入"></div></div>
+              <div class="field"><label class="label">角色</label><div class="select"><span class="val placeholder">请选择</span><i data-i="chevron-down" data-s="15"></i></div></div>
+              <div class="field full"><label class="label">邮箱</label><div class="input"><i data-i="mail" data-s="15"></i><input placeholder="name@hospital.cn"></div></div>
+            </div>
+            <div class="dlg-ft"><span class="left"><kbd>⌘</kbd><kbd>↵</kbd> 提交</span><button class="btn">取消</button><button class="btn primary">保存</button></div>
+          </div>
+        </div>
+        <div class="stage soft" style="padding:24px;display:flex;align-items:center">
+          <div class="dialog static sm" style="max-width:400px;margin:0 auto">
+            <div class="dlg-hd"><span class="dlg-icon danger"><i data-i="trash-2" data-s="18"></i></span><div><h3>删除项目 RT-118？</h3><p>项目将移入回收站，30 天后永久删除。关联的 4 个中心、28 份文件会一并移除。</p></div></div>
+            <div class="dlg-bd"><div class="field"><label class="label" style="font-weight:400;color:var(--muted-foreground)">输入项目编号 <b class="mono" style="color:var(--foreground)">RT-118</b> 以确认</label><div class="input"><input placeholder="RT-118"></div></div></div>
+            <div class="dlg-ft"><button class="btn">取消</button><button class="btn danger" disabled>删除项目</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEEDBACK -->
+    <section class="doc-sec" id="feedback">
+      <h2>提示与 Toast <span class="badge sq" style="vertical-align:middle;margin-left:6px">XToast · sonner</span></h2>
+      <p class="lead">现有四套提示（toast.tsx、XToast、ui/toast、sonner）合并为一套。位置从顶部居中改为<b>右下角</b>，不遮挡页面标题和主操作；可带操作按钮，例如“撤销”“打开文件”。</p>
+      <div class="row wrap" style="margin-bottom:12px"><button class="btn" data-t="success">成功</button><button class="btn" data-t="danger">失败</button><button class="btn" data-t="warning">警告</button><button class="btn" data-t="undo">可撤销</button><button class="btn ai" data-t="ai"><i data-i="sparkles" data-s="15"></i>AI 完成</button></div>
+      <div class="comp-grid">
+        <div class="stage soft col" style="gap:8px;align-items:flex-start">
+          <div class="toast static"><span class="t-ic success"><i data-i="circle-check" data-s="18"></i></span><div class="t-main"><b>已提交审批</b><p>FY-2026-0187 已发送给 李娜</p></div><button class="t-close"><i data-i="x" data-s="14"></i></button></div>
+          <div class="toast static"><span class="t-ic ai"><i data-i="sparkles" data-s="18"></i></span><div class="t-main"><b>监查报告草稿已生成</b><p>01 中心 · 第 3 次常规监查 · 12 页</p><div class="t-acts"><button class="btn link sm">打开报告</button><button class="btn link sm" style="color:var(--muted-foreground)">下载 .docx</button></div></div><button class="t-close"><i data-i="x" data-s="14"></i></button></div>
+        </div>
+        <div class="stage col" style="gap:8px">
+          <div class="alert"><i data-i="info" data-s="16"></i><span>本项目启用了双人复核，提交后需另一名 CRA 确认。</span></div>
+          <div class="alert warning"><i data-i="triangle-alert" data-s="16"></i><span><b>3 份文件即将过期</b>　研究者 GCP 证书将在 30 天内到期</span><span class="a-acts"><button class="btn link sm" style="color:inherit">查看</button></span></div>
+          <div class="alert danger"><i data-i="circle-x" data-s="16"></i><span>同步 eTMF 失败：目录 “05.02 伦理批件” 不存在</span></div>
+          <div class="alert ai"><i data-i="sparkles" data-s="16"></i><span>AI 发现 2 处数据与 EDC 不一致</span><span class="a-acts"><button class="btn ai sm">查看差异</button></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EMPTY & LOADING -->
+    <section class="doc-sec" id="empty">
+      <h2>空状态与加载 <span class="badge sq" style="vertical-align:middle;margin-left:6px">XLoading · LazyLoading</span></h2>
+      <p class="lead">现在加载时只显示居中的灰字“加载中...”。新方案用和最终布局一致的骨架屏，空状态说清原因并给出下一步。</p>
+      <div class="grid g-3">
+        <div class="card"><div class="empty"><span class="e-art"><i data-i="folder-kanban" data-s="24"></i></span><h4>还没有项目</h4><p>创建第一个项目，或让管理员把你加入已有项目。</p><div class="row" style="margin-top:6px"><button class="btn primary"><i data-i="plus" data-s="15"></i>新增项目</button></div></div></div>
+        <div class="card"><div class="empty"><span class="e-art"><i data-i="search" data-s="24"></i></span><h4>没有匹配的结果</h4><p>试试减少筛选条件，或检查关键字“XG-1O2”是否拼写正确。</p><div class="row" style="margin-top:6px"><button class="btn">清除筛选</button></div></div></div>
+        <div class="card" style="padding:16px">
+          <div class="row" style="margin-bottom:16px"><div class="skel" style="width:32px;height:32px;border-radius:8px"></div><div class="col grow" style="gap:6px"><div class="skel" style="height:10px;width:60%"></div><div class="skel" style="height:8px;width:35%"></div></div></div>
+          <div class="col" style="gap:10px"><div class="skel" style="height:8px"></div><div class="skel" style="height:8px;width:92%"></div><div class="skel" style="height:8px;width:80%"></div><div class="skel" style="height:8px;width:86%"></div></div>
+          <div class="row" style="margin-top:16px"><div class="skel" style="height:28px;width:80px"></div><div class="skel" style="height:28px;width:64px"></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</div>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  /* mini calendar */
+  var cal = document.getElementById("cal");
+  var days = ["一","二","三","四","五","六","日"];
+  var h = '<div class="row between" style="margin-bottom:8px"><button class="btn ghost icon sm">' + I("chevron-left", 14) + '</button><b style="font-weight:600">2026 年 11 月</b><button class="btn ghost icon sm">' + I("chevron-right", 14) + "</button></div>";
+  h += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12px" class="num">';
+  days.forEach(function (d) { h += '<span class="subtle" style="height:24px;line-height:24px">' + d + "</span>"; });
+  for (var i = 0; i < 6; i++) h += "<span></span>";
+  for (var d = 1; d <= 30; d++) {
+    var inR = d >= 24, edge = d === 24 || d === 30 && false, today = d === 27;
+    var st = "height:28px;line-height:28px;border-radius:6px;";
+    if (d === 24) st += "background:var(--primary);color:#fff;font-weight:600;";
+    else if (inR) st += "background:var(--primary-soft);color:var(--teal-800);border-radius:0;";
+    if (today && d !== 24) st += "box-shadow:inset 0 0 0 1px var(--primary);border-radius:6px;";
+    h += '<span style="' + st + '">' + d + "</span>";
+  }
+  h += "</div>";
+  cal.innerHTML = h;
+  window.renderIcons(cal);
+
+  /* toasts */
+  document.querySelectorAll("[data-t]").forEach(function (b) {
+    b.onclick = function () {
+      var t = b.dataset.t;
+      if (t === "success") window.toast({ type: "success", title: "已保存", desc: "中心基本信息已更新" });
+      if (t === "danger") window.toast({ type: "danger", title: "提交失败", desc: "网络超时，请稍后重试", actions: '<button class="btn link sm">重试</button>' });
+      if (t === "warning") window.toast({ type: "warning", title: "有 2 个必填字段未填写", desc: "已为你定位到第一个错误字段" });
+      if (t === "undo") window.toast({ type: "info", title: "已删除 3 条记录", actions: '<button class="btn link sm">撤销</button>' });
+      if (t === "ai") window.toast({ type: "ai", title: "监查报告草稿已生成", desc: "01 中心 · 第 3 次常规监查 · 12 页", actions: '<button class="btn link sm">打开报告</button><button class="btn link sm" style="color:var(--muted-foreground)">下载 .docx</button>' });
+    };
+  });
+
+  /* overlays */
+  function overlay(html) {
+    var s = document.createElement("div"); s.className = "scrim";
+    var wrap = document.createElement("div"); wrap.innerHTML = html; var el = wrap.firstElementChild;
+    document.body.appendChild(s); document.body.appendChild(el); window.renderIcons(el);
+    var close = function () { s.remove(); el.remove(); };
+    s.onclick = close; el.querySelectorAll("[data-close]").forEach(function (b) { b.onclick = close; });
+    var k = function (e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", k); } }; document.addEventListener("keydown", k);
+  }
+  document.getElementById("demo-dialog").onclick = function () {
+    overlay('<div class="dialog" role="dialog" aria-modal="true"><div class="dlg-hd"><div><h3>新增联系人</h3><p>联系人将同步到中心通讯录</p></div><button class="btn ghost icon sm close" data-close aria-label="关闭">' + I("x", 16) + '</button></div><div class="dlg-bd form-grid"><div class="field"><label class="label">姓名<span class="req">*</span></label><div class="input"><input placeholder="请输入" autofocus></div></div><div class="field"><label class="label">角色</label><div class="select"><span class="val placeholder">请选择</span>' + I("chevron-down", 15) + '</div></div><div class="field full"><label class="label">邮箱</label><div class="input">' + I("mail", 15) + '<input placeholder="name@hospital.cn"></div></div></div><div class="dlg-ft"><span class="left"><kbd>⌘</kbd><kbd>↵</kbd> 提交</span><button class="btn" data-close>取消</button><button class="btn primary" data-close>保存</button></div></div>');
+  };
+  document.getElementById("demo-confirm").onclick = function () {
+    overlay('<div class="dialog sm" role="alertdialog" aria-modal="true"><div class="dlg-hd"><span class="dlg-icon danger">' + I("trash-2", 18) + '</span><div><h3>删除 3 条费用申请？</h3><p>删除后无法恢复，审批记录将保留在审计追踪中。</p></div></div><div class="dlg-ft"><button class="btn" data-close>取消</button><button class="btn danger" data-close>删除</button></div></div>');
+  };
+  document.getElementById("demo-drawer").onclick = function () {
+    overlay('<div class="drawer" role="dialog" aria-modal="true"><div class="dlg-hd"><div><h3>FY-2026-0187</h3><p>01 中心第 3 次监查差旅</p></div><span class="badge warning" style="margin-left:8px;margin-top:4px"><span class="d"></span>待审批</span><button class="btn ghost icon sm close" data-close aria-label="关闭">' + I("x", 16) + '</button></div><div class="dlg-bd"><dl class="dl" style="--cols:2"><div class="di"><dt>申请人</dt><dd>张伟 · CRA</dd></div><div class="di"><dt>金额</dt><dd class="num">¥ 3,280.00</dd></div><div class="di"><dt>费用类型</dt><dd>差旅费</dd></div><div class="di"><dt>发生日期</dt><dd class="num">2026-11-20</dd></div></dl></div><div class="dlg-ft"><button class="btn danger-outline" data-close>驳回</button><button class="btn primary" data-close>通过</button></div></div>');
+  };
+
+  var links = document.querySelectorAll('.doc-nav a[href^="#"]');
+  var secs = Array.prototype.map.call(links, function (a) { return document.querySelector(a.getAttribute("href")); });
+  window.addEventListener("scroll", function () {
+    var y = window.scrollY + 120, cur = 0;
+    secs.forEach(function (s, i) { if (s && s.offsetTop <= y) cur = i; });
+    links.forEach(function (a, i) { a.classList.toggle("on", i === cur); });
+  }, { passive: true });
+});
+</script>
+</body>
+</html>

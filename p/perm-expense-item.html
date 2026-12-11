@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 费用项配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "fee_item", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["费用项配置"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .view-hd{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--divider);margin-bottom:16px}
+  .view-hd h2{font-size:18px;font-weight:600;margin:0}
+  .view-hd .sp{flex:1}
+  .stack{display:flex;flex-direction:column;gap:16px}
+  .foot-bar{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);margin-top:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md)}
+  .foot-bar .sp{flex:1}
+  .pe-split{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+  .pe-prev{position:sticky;top:12px}
+  .pe-prev .pe-prev-bd{padding:14px;border:1px dashed var(--border);border-radius:var(--radius);background:var(--sub-surface)}
+  .pe-prev .pe-prev-t{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--gray-700)}
+  .pe-prev .pe-prev-t:not(:first-child){margin-top:16px}
+  .pe-prev .form-grid{--cols:1}
+  .pe-prev-empty{padding:20px 0;text-align:center;font-size:13px;color:var(--muted-foreground)}
+  .pe-sws{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .pe-sw{display:flex;align-items:center;gap:10px;min-height:var(--ctl-h)}
+  .pe-sw .pe-sw-t{font-weight:500}
+  .pe-sw .pe-sw-d{font-size:12px;color:var(--muted-foreground)}
+  .pe-ftbl .pe-code{font:500 12px var(--font-mono);color:var(--muted-foreground)}
+  .pe-type{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .pe-type .pe-type-ic{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--muted);color:var(--gray-600)}
+  .pe-mode{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:9px;font-size:11px;background:var(--info-bg);color:var(--info-text);border:1px solid var(--info-bd)}
+  .pe-handle{cursor:grab;color:var(--gray-500);display:inline-flex}
+  .pe-opts-n{font-size:12px;color:var(--muted-foreground);margin-left:6px}
+  .pe-empty{padding:24px 16px;text-align:center;border:1px dashed var(--border);border-radius:var(--radius);background:var(--sub-surface);font-size:13px;color:var(--muted-foreground)}
+  .pe-tip{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;border-radius:var(--radius);background:var(--info-bg);border:1px solid var(--info-bd);color:var(--info-text);font-size:13px}
+  .pe-tip i{margin-top:2px;flex:none}
+  .pe-sysinfo{padding:12px 14px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .pe-sysinfo h4{margin:0 0 8px;font-size:13px;font-weight:600}
+  .pe-sysinfo .pe-kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:13px}
+  .pe-sysinfo .pe-kv span:nth-child(odd){color:var(--muted-foreground)}
+  .pe-opt-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:8px;margin-bottom:8px;align-items:center}
+  .pe-opt-hd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:8px;margin-bottom:4px;font-size:12px;color:var(--muted-foreground)}
+  .pe-seg{display:flex;width:100%}
+  .pe-seg button{flex:1}
+  @media (max-width:1100px){.pe-split{grid-template-columns:1fr}.pe-prev{position:static}.pe-sws{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你配置费用项：根据费用类型建议字段、检查必填项是否合理，或把已有费用项复制为新的费用项。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="sparkles" data-s="15"></i>为“差旅费”建议费用类型和费用详情字段</button>
+    <button><i data-i="list-checks" data-s="15"></i>检查哪些费用项缺少必填字段</button>
+    <button><i data-i="copy" data-s="15"></i>复制“会议费”的字段配置到新费用项</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+
+  /* ---------------- 枚举（取自 lib/constants/expense.ts 与 AddFieldDialog.tsx）---------------- */
+  var ENABLE = { 1: ['success', '启用'], 0: ['neutral', '禁用'] };
+  var YESNO = { 1: '是', 0: '否' };
+  /* AddFieldDialog 的 11 种字段类型；下拉选择、单选、多选需要配置选项 */
+  var FTYPES = ['text', 'number', 'date', 'datetime', 'time', 'daterange', 'datetimerange', 'select', 'radio', 'checkbox', 'textarea'];
+  var NEEDS_OPTS = { select: 1, radio: 1, checkbox: 1 };
+  function typeOpts() { return FTYPES.map(function (t) { return { label: F.TYPE_LABEL[t], value: t }; }); }
+
+  /* 系统字段（示例）：实际由 costManagementGetSystemFields 返回，选中后字段名称 / 标签 / 类型 / 占位符自动带出，值在运行时由系统提供 */
+  var SYS = [
+    { name: 'site', label: '关联中心', type: 'select', ph: '请选择中心' },
+    { name: 'applicant', label: '申请人', type: 'select', ph: '请选择人员' },
+    { name: 'dept', label: '所属部门', type: 'select', ph: '请选择部门' },
+    { name: 'vendor', label: '供应商', type: 'select', ph: '请选择供应商' }
+  ];
+
+  /* ---------------- 示例费用项（字段形态对应 ExpenseItemConfigField：mode custom / system，req 0 / 1）---------------- */
+  var uidN = 100;
+  function fld(name, label, type, req, o) {
+    o = o || {};
+    return { id: ++uidN, name: name, label: label, type: type, ph: o.ph || '', req: req ? 1 : 0, mode: o.mode || 'custom', opts: (o.opts || []).map(function (x) { return { label: x, value: x }; }) };
+  }
+  var ITEMS = [
+    { id: 1, name: '差旅费', enable: 1, special: 0, created: '2026-03-12 10:21:08',
+      type: [fld('kind', '差旅类型', 'radio', 1, { opts: ['交通', '住宿', '餐补'] })],
+      detail: [fld('route', '出发地 / 目的地', 'text', 1, { ph: '如 上海 → 南江市' }), fld('days', '出行日期', 'daterange', 1), fld('site', '关联中心', 'select', 0, { mode: 'system', ph: '请选择中心' }), fld('memo', '备注', 'textarea', 0)] },
+    { id: 2, name: '伦理审查费', enable: 1, special: 0, created: '2026-03-12 10:24:51',
+      type: [fld('kind', '审查类型', 'radio', 1, { opts: ['初始审查', '修正案审查', '续期审查'] })],
+      detail: [fld('site', '关联中心', 'select', 1, { mode: 'system', ph: '请选择中心' }), fld('bill', '收费通知文号', 'text', 0)] },
+    { id: 3, name: '会议费', enable: 1, special: 0, created: '2026-03-12 10:30:17',
+      type: [],
+      detail: [fld('date', '会议日期', 'date', 1), fld('people', '参会人数', 'number', 1), fld('parts', '费用构成', 'checkbox', 0, { opts: ['场地', '餐饮', '设备', '资料'] })] },
+    { id: 4, name: '受试者补贴', enable: 1, special: 0, created: '2026-03-18 14:02:36',
+      type: [fld('kind', '补贴类型', 'radio', 1, { opts: ['交通补贴', '营养补贴'] })],
+      detail: [fld('site', '关联中心', 'select', 1, { mode: 'system', ph: '请选择中心' }), fld('count', '受试者例数', 'number', 1)] },
+    { id: 5, name: '检测费', enable: 1, special: 0, created: '2026-04-02 09:15:44',
+      type: [],
+      detail: [fld('lab', '检测机构', 'text', 1), fld('n', '样本数量', 'number', 0)] },
+    { id: 6, name: '服务费', enable: 1, special: 0, created: '2026-04-02 09:18:03',
+      type: [],
+      detail: [fld('content', '服务内容', 'text', 1, { ph: '请输入' })] },
+    { id: 7, name: '垫付款（特殊费用）', enable: 1, special: 1, created: '2026-05-06 16:40:12',
+      type: [],
+      detail: [fld('reason', '垫付事由', 'textarea', 1), fld('payer', '垫付人', 'select', 1, { mode: 'system', ph: '请选择人员' })] },
+    { id: 8, name: '设备租赁', enable: 0, special: 0, created: '2026-06-21 11:08:29',
+      type: [fld('kind', '租赁类型', 'select', 1, { opts: ['长租', '短租', '按次'] })],
+      detail: [fld('period', '租赁期间', 'daterange', 1), fld('vendor', '供应商', 'select', 0, { mode: 'system', ph: '请选择供应商' })] }
+  ];
+  function itemOf(id) { return ITEMS.filter(function (x) { return x.id === id; })[0]; }
+
+  /* ---------------- 列表 ---------------- */
+  var L = null;
+  function rowActions(r) {
+    return [
+      { key: 'edit', label: '编辑', icon: 'square-pen', inline: true, iconOnly: true, run: function () { go('edit', r.id); } },
+      { key: 'del', label: '删除', icon: 'trash-2', inline: true, iconOnly: true, run: function () { K.confirm({ danger: true, title: '删除费用项', desc: '确定要删除费用项“' + esc(r.name) + '”吗？删除后将无法恢复。', okText: '确定', onOk: function () { ITEMS.splice(ITEMS.indexOf(r), 1); L.remove(r.id); window.toast({ type: 'success', title: '删除成功', desc: r.name }); } }); } }
+    ];
+  }
+  function viewList() {
+    host.innerHTML = K.header({ title: '费用项配置', desc: '配置项目内可申请的费用项，以及每个费用项在费用申请 / 报销表单里的“费用类型字段”和“费用详情字段”。特殊费用项不会出现在费用申请的费用项下拉中。', actions: '<button type="button" class="btn primary" data-new>' + I('plus', 15) + '新增费用项</button>' }) + '<div data-lst></div>';
+    L = K.list(host.querySelector('[data-lst]'), {
+      title: '费用项配置管理', key: 'id', rows: ITEMS, searchPh: '搜索费用项名称', searchKeys: ['name'], colsBtn: false,
+      filters: [
+        { name: 'enable', label: '状态', w: 130, options: [{ label: '启用', value: '1' }, { label: '禁用', value: '0' }] },
+        { name: 'special', label: '特殊费用', w: 140, options: [{ label: '是', value: '1' }, { label: '否', value: '0' }] }
+      ],
+      cols: [
+        { label: '费用项名称', w: 220, render: function (r) { return '<b' + (r.enable ? '' : ' class="subtle"') + '>' + esc(r.name) + '</b>'; } },
+        { label: '费用类型字段数', align: 'r', w: 140, render: function (r) { return String(r.type.length); } },
+        { label: '费用详情字段数', align: 'r', w: 140, render: function (r) { return String(r.detail.length); } },
+        { label: '状态', render: function (r) { return K.status(ENABLE, r.enable); } },
+        { label: '是否为特殊费用', w: 130, render: function (r) { return r.special ? '<span class="badge info sq">是</span>' : '否'; } },
+        { label: '创建时间', w: 170, num: true, render: function (r) { return r.created; } }
+      ],
+      actions: rowActions,
+      emptyTitle: '还没有费用项', emptyDesc: '点击“新增费用项”，配置费用类型字段和费用详情字段。',
+      onRow: function (r) { go('edit', r.id); }
+    });
+    host.querySelector('[data-new]').onclick = function () { go('edit', null); };
+    K.R(host);
+  }
+
+  /* ---------------- 编辑器：状态、字段表、右侧预览 ---------------- */
+  var ES = null;
+  function cloneF(f) { return Object.assign({}, f, { opts: f.opts.map(function (o) { return Object.assign({}, o); }) }); }
+  function initEditor(id) {
+    var r = id ? itemOf(id) : null;
+    ES = { id: id, row: r, name: r ? r.name : '', enable: r ? r.enable : 1, special: r ? r.special : 0, type: r ? r.type.map(cloneF) : [], detail: r ? r.detail.map(cloneF) : [], tab: 'type' };
+  }
+  /* 转成 fields.js 使用的字段配置：预览与真实申请表单走同一个渲染器 */
+  function cfgOf(f) {
+    var sys = f.mode === 'system';
+    return { field_name: f.name, field_label: f.label, field_type: f.type, field_placeholder: f.ph, field_required: f.req, field_mode: sys ? 1 : 0, field_options: sys ? [{ label: '示例选项 A', value: 'a' }, { label: '示例选项 B', value: 'b' }] : f.opts };
+  }
+  function fieldRow(f) {
+    var n = NEEDS_OPTS[f.type] && f.mode !== 'system' ? '<span class="pe-opts-n">' + f.opts.length + ' 个选项</span>' : '';
+    return '<tr data-f="' + f.id + '"><td><span class="pe-code">' + esc(f.name) + '</span></td><td>' + esc(f.label) + (f.mode === 'system' ? ' <span class="pe-mode">系统</span>' : '') + '</td><td><span class="pe-type"><span class="pe-type-ic">' + I(F.TYPE_ICON[f.type], 13) + '</span>' + F.TYPE_LABEL[f.type] + '</span>' + n + '</td><td>' + (f.req ? '是' : '否') + '</td><td class="r"><div class="acts"><button type="button" class="btn ghost icon sm" data-pe-edit aria-label="编辑字段" title="编辑">' + I('square-pen', 14) + '</button><button type="button" class="btn ghost icon sm" data-pe-del aria-label="删除字段" title="删除">' + I('trash-2', 14) + '</button></div></td></tr>';
+  }
+  function fieldTable(list) {
+    if (!list.length) return '<div class="pe-empty">暂无字段，点击“添加字段”按钮添加</div>';
+    return '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl pe-ftbl" aria-label="字段列表"><thead><tr><th>字段名称</th><th>字段标签</th><th>字段类型</th><th>是否必填</th><th class="r" style="width:90px">操作</th></tr></thead><tbody>' + list.map(fieldRow).join('') + '</tbody></table></div>';
+  }
+  function fieldsInner() {
+    var w = ES.tab, hint = w === 'type' ? '配置费用类型相关的表单字段；这些字段的取值会拼进费用项标题（如“差旅费-交通”）' : '配置费用详情相关的表单字段';
+    var tabs = [['type', '费用类型字段'], ['detail', '费用详情字段']].map(function (t) { return '<button type="button" role="tab" class="' + (w === t[0] ? 'on' : '') + '" data-pe-tab="' + t[0] + '">' + t[1] + ' <span class="tag-count">' + ES[t[0]].length + '</span></button>'; }).join('');
+    return '<div class="tabs" role="tablist" style="margin-bottom:12px">' + tabs + '</div><div class="row between" style="margin-bottom:10px"><span class="subtle" style="font-size:13px">' + hint + '</span><button type="button" class="btn sm" data-pe-add>' + I('plus', 14) + '添加字段</button></div>' + fieldTable(ES[w]);
+  }
+  function previewInner() {
+    var mk = function (list, pre) { return '<div class="form-grid">' + list.map(function (f) { return F.field(cfgOf(f), { prefix: pre }); }).join('') + '</div>'; };
+    var any = ES.type.length || ES.detail.length;
+    return '<div class="pe-prev-bd"><div class="pe-prev-t">费用项：' + esc(ES.name.trim() || '（未命名）') + '</div>' +
+      (ES.type.length ? '<div class="pe-prev-t">费用类型</div>' + mk(ES.type, 'pt') : '') +
+      (ES.detail.length ? '<div class="pe-prev-t">费用详情</div>' + mk(ES.detail, 'pd') : '') +
+      (any ? '' : '<div class="pe-prev-empty">添加字段后，这里会显示申请人填写时看到的表单</div>') +
+      '<div class="pe-prev-t">币种与预算金额</div><div class="subtle" style="font-size:12px">为申请表单的固定项，无需在此配置</div></div>';
+  }
+  function refreshFields() {
+    var a = host.querySelector('[data-fields]'); if (a) { a.innerHTML = fieldsInner(); K.R(a); }
+    var p = host.querySelector('[data-prev-body]'); if (p) { p.innerHTML = previewInner(); K.R(p); }
+  }
+
+  /* ---------------- 字段弹窗：对应 AddFieldDialog（自定义字段 / 系统字段）---------------- */
+  function dlgState(f) {
+    if (!f) return { mode: 'custom', sys: '', name: '', label: '', type: 'text', ph: '', req: 0, opts: [] };
+    return { mode: f.mode, sys: f.mode === 'system' ? f.name : '', name: f.name, label: f.label, type: f.type, ph: f.ph, req: f.req, opts: f.opts.map(function (o) { return Object.assign({}, o); }) };
+  }
+  function sysOf(n) { return SYS.filter(function (s) { return s.name === n; })[0]; }
+  function sysInfo(D) {
+    var s = sysOf(D.sys); if (!s) return '';
+    return '<div class="stack"><div class="pe-sysinfo"><h4>字段信息（自动生成）</h4><div class="pe-kv"><span>字段名称</span><span class="pe-code">' + esc(s.name) + '</span><span>字段标签</span><span>' + esc(s.label) + '</span><span>字段类型</span><span>' + F.TYPE_LABEL[s.type] + '</span><span>占位符</span><span class="subtle">' + esc(s.ph) + '</span></div></div><div class="pe-tip">' + I('info', 15) + '<span>系统字段的值将在运行时自动从系统获取，用户无需手动输入。</span></div></div>';
+  }
+  function optsHtml(D) {
+    var rows = D.opts.map(function (o, i) {
+      return '<div class="pe-opt-row" data-oi="' + i + '"><div class="input sm"><input data-of="label" value="' + esc(o.label) + '" placeholder="选项标签"></div><div class="input sm"><input data-of="value" value="' + esc(o.value) + '" placeholder="选项值"></div><button type="button" class="btn ghost icon sm" data-dm-del aria-label="删除选项">' + I('trash-2', 14) + '</button></div>';
+    }).join('');
+    return '<div class="row between" style="margin:4px 0 8px"><span class="label" style="margin:0">选项配置<span class="req" aria-hidden="true">*</span></span><button type="button" class="btn sm" data-dm-add>' + I('plus', 13) + '添加选项</button></div>' + (rows ? '<div class="pe-opt-hd"><span>选项标签</span><span>选项值</span><span></span></div>' + rows : '<div class="pe-empty">暂无选项，点击“添加选项”按钮添加</div>');
+  }
+  function dlgBody(D) {
+    var o = { prefix: 'd' }, h = '<div class="field full" style="grid-column:1/-1"><label class="label">字段模式</label><div class="seg pe-seg" role="radiogroup" aria-label="字段模式">' + [['custom', '自定义字段'], ['system', '系统字段']].map(function (m) { return '<button type="button" class="' + (D.mode === m[0] ? 'on' : '') + '" data-dm="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div></div>';
+    if (D.mode === 'system') {
+      h += F.field({ field_name: 'sys', field_label: '选择系统字段', field_type: 'select', field_required: 1, full: true, field_options: SYS.map(function (s) { return { label: s.label, value: s.name }; }), value: D.sys, placeholder: '请选择系统字段' }, o) + '<div style="grid-column:1/-1" data-sysinfo>' + sysInfo(D) + '</div>';
+    } else {
+      h += F.field({ field_name: 'name', field_label: '字段名称（英文）', field_type: 'text', field_required: 1, value: D.name, placeholder: '例如：purchase_date', hint: '英文标识，同一费用项内不可重复' }, o) +
+        F.field({ field_name: 'label', field_label: '字段标签（中文）', field_type: 'text', field_required: 1, value: D.label, placeholder: '例如：采购日期' }, o) +
+        F.field({ field_name: 'type', field_label: '字段类型', field_type: 'select', field_required: 1, full: true, field_options: typeOpts(), value: D.type, placeholder: '请选择字段类型' }, o) +
+        F.field({ field_name: 'ph', field_label: '占位符文本', field_type: 'textarea', rows: 2, value: D.ph, placeholder: '请输入占位符文本' }, o) +
+        '<div style="grid-column:1/-1" data-opts-box>' + (NEEDS_OPTS[D.type] ? optsHtml(D) : '') + '</div>';
+    }
+    return '<div class="form-grid" style="--cols:2">' + h + F.field({ field_name: 'req', field_label: '必填字段', field_type: 'switch', value: D.req, texts: ['否', '是'] }, o) + '</div>';
+  }
+  function openFieldDlg(list, f) {
+    var D = dlgState(f);
+    K.dialog({
+      title: f ? '编辑字段' : '添加字段', desc: '该字段会出现在费用申请 / 报销表单中', icon: f ? 'square-pen' : 'plus', okText: '保存字段', body: dlgBody(D),
+      onOpen: function (api) {
+        var el = api.el;
+        function repaint() { var b = el.querySelector('.dlg-bd'); b.innerHTML = dlgBody(D); K.R(b); }
+        function repaintOpts() { var b = el.querySelector('[data-opts-box]'); if (b) { b.innerHTML = NEEDS_OPTS[D.type] ? optsHtml(D) : ''; K.R(b); } }
+        el.addEventListener('click', function (e) {
+          var t = e.target.closest('[data-dm]'), ins;
+          if (t) { if (t.getAttribute('data-dm') !== D.mode) { D.mode = t.getAttribute('data-dm'); D.sys = ''; D.name = ''; D.label = ''; D.type = 'text'; D.ph = ''; D.opts = []; repaint(); } return; }
+          if (e.target.closest('[data-dm-add]')) { D.opts.push({ label: '', value: '' }); repaintOpts(); ins = el.querySelectorAll('.pe-opt-row input'); if (ins.length > 1) ins[ins.length - 2].focus(); return; }
+          if ((t = e.target.closest('[data-dm-del]'))) { D.opts.splice(+t.closest('[data-oi]').getAttribute('data-oi'), 1); repaintOpts(); }
+        });
+        el.addEventListener('input', function (e) {
+          var t = e.target, r = t.closest('[data-oi]');
+          if (r) D.opts[+r.getAttribute('data-oi')][t.getAttribute('data-of')] = t.value;
+          else if (t.id === 'd_name') D.name = t.value;
+          else if (t.id === 'd_label') D.label = t.value;
+          else if (t.id === 'd_ph') D.ph = t.value;
+        });
+        el.addEventListener('change', function (e) {
+          var t = e.target, v = e.detail && e.detail.value, s, b;
+          if (t.id === 'd_req') D.req = t.classList.contains('on') ? 1 : 0;
+          else if (t.id === 'd_type' && v) { D.type = v; repaintOpts(); }
+          else if (t.id === 'd_sys' && v && (s = sysOf(v))) { D.sys = s.name; D.name = s.name; D.label = s.label; D.type = s.type; D.ph = s.ph; b = el.querySelector('[data-sysinfo]'); b.innerHTML = sysInfo(D); K.R(b); }
+        });
+      },
+      onOk: function () {
+        var err = '', nm = D.name.trim(), withOpts = D.mode === 'custom' && NEEDS_OPTS[D.type];
+        if (list.some(function (x) { return x.name === nm && x !== f; })) err = '字段名称“' + nm + '”已存在';
+        else if (withOpts && !D.opts.length) err = '请至少配置一个选项';
+        else if (withOpts && D.opts.some(function (x) { return !x.label.trim() || !x.value.trim(); })) err = '选项标签和选项值都不能为空';
+        if (err) { window.toast({ type: 'danger', title: err }); return true; }
+        var rec = { id: f ? f.id : ++uidN, name: nm, label: D.label.trim(), type: D.type, ph: D.ph.trim(), req: D.req, mode: D.mode, opts: withOpts ? D.opts.map(function (x) { return { label: x.label.trim(), value: x.value.trim() }; }) : [] };
+        if (f) list[list.indexOf(f)] = rec; else list.push(rec);
+        refreshFields();
+        window.toast({ type: 'success', title: f ? '字段已更新' : '字段已添加', desc: rec.label });
+      }
+    });
+  }
+
+  /* ---------------- 编辑器视图与保存 ---------------- */
+  function basicCard() {
+    var o = { prefix: 'e' };
+    var nm = F.field({ field_name: 'name', field_label: '费用项名称', field_type: 'text', field_required: 1, value: ES.name, placeholder: '例如：办公用品', full: true }, o);
+    var sws = '<div class="pe-sws"><div class="pe-sw"><button type="button" class="switch' + (ES.enable ? ' on' : '') + '" data-pe-sw="enable" aria-pressed="' + !!ES.enable + '"></button><div><div class="pe-sw-t">启用此费用项</div><div class="pe-sw-d">禁用后，申请表单的费用项下拉中不再出现</div></div></div>' +
+      '<div class="pe-sw"><button type="button" class="switch' + (ES.special ? ' on' : '') + '" data-pe-sw="special" aria-pressed="' + !!ES.special + '"></button><div><div class="pe-sw-t">是否为特殊费用</div><div class="pe-sw-d">特殊费用项只在垫付管理中使用，不出现在费用申请里</div></div></div></div>';
+    return K.section('基本信息', '<div class="form-grid" style="--cols:1">' + nm + '</div>' + sws);
+  }
+  function fieldsCard() {
+    return K.section('字段配置', '<div data-fields>' + fieldsInner() + '</div>', { desc: '费用类型字段与费用详情字段，按顺序展示在申请表单中' });
+  }
+  function previewCard() {
+    return '<aside class="pe-prev"><section class="card"><div class="card-hd"><h3>表单预览</h3><span class="desc">申请人填写时看到的样子</span></div><div class="card-bd" data-prev-body>' + previewInner() + '</div></section></aside>';
+  }
+  function saveItem(btn) {
+    var nm = ES.name.trim();
+    if (!nm) { F.validate(host); window.toast({ type: 'danger', title: '费用项名称为必填项' }); return; }
+    if (ITEMS.some(function (x) { return x.name === nm && x.id !== ES.id; })) { window.toast({ type: 'danger', title: '费用项名称“' + nm + '”已存在' }); return; }
+    if (!ES.type.length && !ES.detail.length) { window.toast({ type: 'warning', title: '请至少添加一个字段', desc: '费用类型字段或费用详情字段至少需要配置一个' }); return; }
+    K.busy(btn, 700).then(function () {
+      var r = ES.row;
+      if (r) Object.assign(r, { name: nm, enable: ES.enable, special: ES.special, type: ES.type, detail: ES.detail });
+      else { var nid = Math.max.apply(null, ITEMS.map(function (x) { return x.id; })) + 1; ITEMS.push({ id: nid, name: nm, enable: ES.enable, special: ES.special, type: ES.type, detail: ES.detail, created: '2026-11-27 10:24:36' }); }
+      window.toast({ type: 'success', title: r ? '更新成功' : '创建成功', desc: nm });
+      go('list');
+    });
+  }
+  function viewEdit(id) {
+    initEditor(id);
+    host.innerHTML = '<div class="view-hd"><button type="button" class="btn ghost icon" data-back aria-label="返回">' + I('arrow-left', 18) + '</button><h2>' + (id ? '编辑费用项' : '新增费用项') + '</h2>' + (id ? K.status(ENABLE, ES.enable) : '') + '</div>' +
+      '<div class="pe-split"><div class="stack">' + basicCard() + fieldsCard() + '</div>' + previewCard() + '</div>' +
+      '<div class="foot-bar"><span class="subtle" style="font-size:12px">已发起的申请不受影响；修改后，新建的申请会按新的字段配置填写</span><span class="sp"></span><button type="button" class="btn" data-back>取消</button><button type="button" class="btn primary" data-save>' + I('check', 15) + '保存</button></div>';
+    K.R(host);
+    host.onclick = function (e) {
+      var t, tr, f, list = ES[ES.tab];
+      if (e.target.closest('[data-back]')) { go('list'); return; }
+      if (e.target.closest('[data-save]')) { saveItem(e.target.closest('[data-save]')); return; }
+      if ((t = e.target.closest('[data-pe-tab]'))) { ES.tab = t.getAttribute('data-pe-tab'); refreshFields(); return; }
+      if (e.target.closest('[data-pe-add]')) { openFieldDlg(list, null); return; }
+      if ((tr = e.target.closest('tr[data-f]'))) {
+        f = list.filter(function (x) { return String(x.id) === tr.getAttribute('data-f'); })[0];
+        if (e.target.closest('[data-pe-edit]')) openFieldDlg(list, f);
+        else if (e.target.closest('[data-pe-del]')) K.confirm({ danger: true, title: '删除字段', desc: '确定要删除字段“' + esc(f.label) + '”吗？此操作无法撤销。', okText: '确定', onOk: function () { list.splice(list.indexOf(f), 1); refreshFields(); } });
+      }
+    };
+    /* 开关由 fields.js 的全局点击处理切换，这里只在 change 里同步状态，避免重复切换 */
+    host.onchange = function (e) {
+      var s = e.target.closest && e.target.closest('[data-pe-sw]');
+      if (s) ES[s.getAttribute('data-pe-sw')] = s.classList.contains('on') ? 1 : 0;
+    };
+    host.oninput = function (e) {
+      if (e.target.id === 'e_name') { ES.name = e.target.value; var p = host.querySelector('[data-prev-body]'); if (p) { p.innerHTML = previewInner(); K.R(p); } }
+    };
+  }
+
+  /* ---------------- 路由：#list / #edit（新增）/ #edit-3（编辑费用项 3）---------------- */
+  function show(view, id) {
+    host.onclick = host.onchange = host.oninput = null;
+    L = null; ES = null;
+    if (view === 'edit' && (!id || itemOf(id))) viewEdit(id || null);
+    else viewList();
+    var sc = document.querySelector('.main-scroll'); if (sc) sc.scrollTop = 0;
+  }
+  function go(view, id) {
+    show(view, id);
+    var h = view === 'edit' && (!id || itemOf(id)) ? '#edit' + (id ? '-' + id : '') : '';
+    try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* file:// 下忽略 */ }
+  }
+  function fromHash() {
+    var p = location.hash.replace('#', '').split('-');
+    if (p[0] === 'edit') show('edit', +p[1] || null);
+    else show('list');
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

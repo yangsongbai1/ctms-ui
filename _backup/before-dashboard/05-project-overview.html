@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 项目概览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "overview", crumbs: [["我的项目", "04-project-list.html"], ["XG102-301", "05-project-overview.html"], ["概览"]] };
+</script>
+<script src="assets/fields.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/plan.js"></script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .proj-hero{display:flex;align-items:flex-start;gap:14px}
+  .proj-hero .proj-avatar{width:44px;height:44px;border-radius:12px;font-size:16px}
+  .meta-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted-foreground)}
+  .meta-line .sep{width:3px;height:3px;border-radius:50%;background:var(--gray-300)}
+  .kpi .k-val{font-variant-numeric:normal}
+  .ms{display:flex;align-items:flex-start;position:relative;padding:4px 0 0}
+  .ms-i{flex:1;position:relative;display:flex;flex-direction:column;gap:4px;padding-top:22px;min-width:0}
+  .ms-i::before{content:"";position:absolute;top:7px;left:0;right:0;height:2px;background:var(--gray-150)}
+  .ms-i.done::before{background:var(--primary)}
+  .ms-i.half::before{background:linear-gradient(90deg,var(--primary) 50%,var(--gray-150) 50%)}
+  .ms-i .dot{position:absolute;top:1px;left:0;width:14px;height:14px;border-radius:50%;background:var(--card);border:2px solid var(--gray-300)}
+  .ms-i.done .dot{background:var(--primary);border-color:var(--primary)}
+  .ms-i.cur .dot{border-color:var(--primary);box-shadow:0 0 0 4px var(--primary-ring)}
+  .ms-i.late .dot{border-color:var(--destructive)}
+  .ms-i b{font-size:12px;font-weight:500;padding-right:8px}
+  .ms-i small{font:500 11px var(--font-num);color:var(--subtle-foreground)}
+  .todo{display:flex;align-items:center;gap:10px;padding:10px var(--card-pad);border-bottom:1px solid var(--divider);transition:background var(--dur-1);cursor:pointer}
+  .todo:last-child{border-bottom:0}
+  .todo:hover{background:var(--row-hover)}
+  .todo .t-main{flex:1;min-width:0}
+  .todo .t-main b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .todo .t-main small{display:block;font-size:12px;color:var(--subtle-foreground)}
+  .todo .dlg-icon{width:30px;height:30px;border-radius:8px}
+  .site-row td{height:44px}
+  .ai-brief{position:relative;overflow:hidden;border-color:var(--ai-bd)}
+  .ai-brief::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--ai-gradient)}
+  .ai-brief ul{margin:8px 0 0;padding-left:18px;color:var(--gray-700);line-height:1.75}
+  .ai-brief li::marker{color:var(--ai)}
+  /* 概览 / 看板 切换 */
+  .ph-actions .seg[data-view] button{min-width:56px}
+  #board-acts{display:flex;align-items:center;gap:8px}
+  #board-acts[hidden]{display:none}
+  /* 概览：两张入口卡（里程碑 / 入组进度），样式同中心概览 */
+  .sv-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--section-gap);margin:var(--section-gap) 0}
+  .sv-tab{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer;text-align:left;transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+  .sv-tab:hover{border-color:var(--border-strong)}
+  .sv-tab.on{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  .sv-tab .ic-w{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--muted);color:var(--gray-600);flex-shrink:0}
+  .sv-tab.on .ic-w{background:var(--primary-soft);color:var(--primary-text)}
+  .sv-tab .t{display:block;font-weight:600}
+  .sv-tab .d{display:block;font-size:12px;color:var(--muted-foreground);margin-top:2px}
+  .sv-tab .v{margin-left:auto;text-align:right;white-space:nowrap}
+  .sv-tab .v b{display:block;font:600 22px/28px var(--font-num)}
+  .sv-tab .v small{font-size:12px;color:var(--muted-foreground)}
+  .sv-inner{display:flex;align-items:center;gap:12px;padding:0 var(--card-pad);border-bottom:1px solid var(--divider)}
+  .sv-inner .tabs{border-bottom:0}
+  .sv-hint{font-size:12px;color:var(--muted-foreground);margin-top:8px}
+  /* 概览的里程碑表列多，收紧内边距与日期字号，1440 宽度下不出现横向滚动 */
+  #ms-host .pl-tree{font-size:12.5px}
+  #ms-host .pl-tree th,#ms-host .pl-tree td{padding-left:5px;padding-right:5px}
+  #ms-host .pl-tree .two{font-size:11px;line-height:1.4}
+  #ms-host .pl-tree .two .k{font-size:11px}
+  #ms-host .pl-tree td .badge{font-size:11.5px}
+  @media (max-width:900px){.sv-tabs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+
+  <div class="ph">
+    <div class="ph-main">
+      <div class="proj-hero">
+        <span class="proj-avatar">XG</span>
+        <div class="col" style="gap:4px;min-width:0">
+          <h1 class="ph-title">XG-102 联合化疗治疗晚期非小细胞肺癌 III 期研究</h1>
+          <div class="meta-line"><span class="badge success"><span class="d"></span>进行中</span><span class="num">XG102-301</span><span class="sep"></span><span>星河生物医药</span><span class="sep"></span><span>III 期 · 随机双盲</span><span class="sep"></span><span>PM 李娜</span><span class="sep"></span><span class="num">FPI 2026-03-18</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ph-actions">
+      <span id="board-acts" hidden>
+        <div class="seg"><button class="on">近 12 周</button><button>近 6 月</button><button>全部</button></div>
+        <button class="btn"><i data-i="download" data-s="15"></i>导出周报</button>
+        <button class="btn ai-solid" onclick="setAI(true)"><i data-i="sparkles" data-s="15"></i>生成项目周报</button>
+      </span>
+      <div class="seg" data-view role="tablist" aria-label="视图">
+        <button type="button" data-view-btn="summary" class="on">概览</button>
+        <button type="button" data-view-btn="board">看板</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 概览：与真实代码一致（里程碑 / 入组进度），格式沿用中心概览 ============ -->
+  <div id="summary">
+    <div class="sv-tabs" role="tablist" aria-label="概览">
+      <button type="button" class="sv-tab on" data-svt="ms" role="tab" aria-selected="true">
+        <span class="ic-w"><i data-i="target" data-s="20"></i></span>
+        <span><span class="t">里程碑</span><span class="d">已完成里程碑权重合计</span></span>
+        <span class="v"><b id="sv-w">0.55</b><small id="sv-ms-sub">已完成 6 / 10 个</small></span>
+      </button>
+      <button type="button" class="sv-tab" data-svt="en" role="tab" aria-selected="false">
+        <span class="ic-w"><i data-i="users" data-s="20"></i></span>
+        <span><span class="t">入组进度</span><span class="d">项目实际累计入组 / 计划入组数</span></span>
+        <span class="v"><b>286 <small>/ 400</small></b><small>完成 71.5%</small></span>
+      </button>
+    </div>
+    <div id="sv-panel"></div>
+  </div>
+
+  <!-- ============ 看板：原有项目总览仪表盘 ============ -->
+  <div id="board-view" hidden>
+    <div class="card ai-brief"><div class="card-bd" style="display:flex;gap:14px">
+      <span class="ai-logo" style="width:28px;height:28px;border-radius:8px"><i data-i="sparkles" data-s="15"></i></span>
+      <div class="grow">
+        <div class="row between"><b style="font-weight:600">本周要点</b><span class="subtle" style="font-size:11px">AI 根据 38 条记录生成 · 今天 08:00</span></div>
+        <ul>
+          <li>入组 <b>+11</b>，累计 286 例（71.5%），比计划快 <b>2.1 周</b>；03 中心连续 3 周 0 入组，已登记为中风险。</li>
+          <li>新增 PD <b>2</b> 条（均为访视超窗），本周关闭 4 条；01 中心第 3 次监查报告待你审批。</li>
+          <li>02 中心伦理批件将于 <b class="num">12-09</b> 到期，建议本周提交续期材料。</li>
+        </ul>
+      </div>
+      <div class="col" style="gap:6px;align-items:flex-end"><button class="btn ghost icon sm" title="重新生成"><i data-i="refresh-cw" data-s="14"></i></button><button class="btn ghost icon sm" title="有用"><i data-i="thumbs-up" data-s="14"></i></button></div>
+    </div></div>
+
+    <div class="grid g-4">
+      <div class="card kpi"><span class="k-lbl"><i data-i="users" data-s="14"></i>已入组</span><span class="k-val">286<small>/ 400 例</small></span><div class="progress sm"><i style="width:71.5%"></i></div><span class="k-foot"><span class="delta-up">↑ 11</span>较上周</span></div>
+      <div class="card kpi"><span class="k-lbl"><i data-i="hospital" data-s="14"></i>激活中心</span><span class="k-val">21<small>/ 24</small></span><div class="seg-bar" aria-label="21 家已激活，2 家启动中，1 家未启动"><i style="flex:21;background:var(--primary)"></i><i style="flex:2;background:var(--teal-300)"></i><i style="flex:1;background:var(--gray-200)"></i></div><span class="k-foot">2 家启动中 · 1 家未启动</span></div>
+      <div class="card kpi"><span class="k-lbl"><i data-i="circle-alert" data-s="14"></i>未关闭问题 / PD</span><span class="k-val">12<small>/ 3 PD</small></span><span class="k-foot"><span class="delta-down">↑ 2 PD</span>较上周 · 最久 18 天</span></div>
+      <div class="card kpi"><span class="k-lbl"><i data-i="wallet" data-s="14"></i>预算执行</span><span class="k-val">¥ 8.42M<small>/ 12.6M</small></span><div class="progress sm"><i style="width:66.8%;background:var(--chart-2)"></i></div><span class="k-foot">66.8% · 与入组进度匹配</span></div>
+    </div>
+
+    <div class="grid g-12">
+      <div class="card span-8">
+        <div class="card-hd"><h3>入组趋势</h3><span class="desc">每周累计入组，对比计划</span><div class="tools"><div class="legend"><span><i class="ln" style="background:var(--chart-1)"></i>实际累计</span><span><i class="ln dash"></i>计划</span><span><i class="sw" style="background:var(--teal-200)"></i>当周新增</span></div><button class="btn ghost icon sm" title="以表格查看" aria-label="以表格查看" id="tbl-toggle"><i data-i="table" data-s="14"></i></button></div></div>
+        <div class="card-bd"><div class="chart" id="enroll"></div></div>
+      </div>
+      <div class="card span-4">
+        <div class="card-hd"><h3>待我处理</h3><span class="tag-count">6</span><div class="tools"><a class="btn link sm" href="p/workbench.html?project=XG102-301" title="在工作台查看本项目的全部待办">全部</a></div></div>
+        <div>
+          <div class="todo"><span class="dlg-icon" style="background:var(--warning-bg);color:var(--warning-text)"><i data-i="file-check" data-s="15"></i></span><div class="t-main"><b>审批：01 中心第 3 次监查报告</b><small>王磊 提交 · 2 小时前</small></div><span class="badge warning sq">今天</span></div>
+          <div class="todo"><span class="dlg-icon" style="background:var(--info-bg);color:var(--info-text)"><i data-i="receipt" data-s="15"></i></span><div class="t-main"><b>审批：费用申请 FY-2026-0187</b><small class="num">张伟 · ¥ 3,280.00</small></div><i data-i="chevron-right" data-s="14" style="color:var(--gray-400)"></i></div>
+          <div class="todo"><span class="dlg-icon" style="background:var(--danger-bg);color:var(--danger-text)"><i data-i="shield-alert" data-s="15"></i></span><div class="t-main"><b>风险审批：03 中心入组滞后</b><small>刘洋 登记 · 高</small></div><i data-i="chevron-right" data-s="14" style="color:var(--gray-400)"></i></div>
+          <div class="todo"><span class="dlg-icon" style="background:var(--muted);color:var(--muted-foreground)"><i data-i="clipboard-check" data-s="15"></i></span><div class="t-main"><b>续期：02 中心伦理批件</b><small class="num">到期 2026-12-09 · 剩 12 天</small></div><i data-i="chevron-right" data-s="14" style="color:var(--gray-400)"></i></div>
+          <div class="todo"><span class="dlg-icon" style="background:var(--ai-bg);color:var(--ai-text)"><i data-i="sparkles" data-s="15"></i></span><div class="t-main"><b>复核 AI 草稿：沟通报告 #14</b><small>AI 生成 · 待人工确认</small></div><i data-i="chevron-right" data-s="14" style="color:var(--gray-400)"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><h3>项目里程碑</h3><span class="desc">已完成 6 / 10</span><div class="tools"><button class="btn ghost sm"><i data-i="chart-gantt" data-s="14"></i>甘特图</button></div></div>
+      <div class="card-bd"><div class="ms">
+        <div class="ms-i done"><span class="dot"></span><b>方案定稿</b><small>2025-11-02</small></div>
+        <div class="ms-i done"><span class="dot"></span><b>IND 批件</b><small>2025-10-18</small></div>
+        <div class="ms-i done"><span class="dot"></span><b>组长单位伦理</b><small>2025-12-20</small></div>
+        <div class="ms-i done"><span class="dot"></span><b>首家中心启动</b><small>2026-02-26</small></div>
+        <div class="ms-i done"><span class="dot"></span><b>首例入组 FPI</b><small>2026-03-18</small></div>
+        <div class="ms-i done"><span class="dot"></span><b>50% 入组</b><small>2026-08-04</small></div>
+        <div class="ms-i half cur"><span class="dot"></span><b>全部中心激活</b><small>计划 2026-12-15</small></div>
+        <div class="ms-i"><span class="dot"></span><b>末例入组 LPI</b><small>计划 2027-03-30</small></div>
+        <div class="ms-i"><span class="dot"></span><b>数据库锁定</b><small>计划 2027-09-15</small></div>
+        <div class="ms-i"><span class="dot"></span><b>CSR 定稿</b><small>计划 2027-12-20</small></div>
+      </div></div>
+    </div>
+
+    <div class="card flush">
+      <div class="card-hd"><h3>中心表现</h3><span class="desc">按入组完成率排序 · 显示前 6 家</span><div class="tools"><div class="input sm" style="width:200px"><i data-i="search" data-s="14"></i><input placeholder="搜索中心"></div><button class="btn sm">查看全部 24 家</button></div></div>
+      <div class="tbl-wrap" style="border-top:0"><table class="tbl">
+        <thead><tr><th>中心</th><th>状态</th><th>PI / CRA</th><th style="width:28%">入组完成率</th><th class="r">筛败率</th><th class="r">开放问题</th><th>下次监查</th></tr></thead>
+        <tbody id="sites"></tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg user"><div class="bubble">03 中心为什么入组这么慢？</div></div>
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手 · 查询了 4 个数据源</div>
+    <div class="content">
+      <p>03 南江市人民医院 近 3 周 <b>0 入组</b>，主要原因：</p>
+      <ul><li>筛选 9 例，筛败 7 例（<b>77.8%</b>，项目平均 38.9%），集中在 EGFR 突变排除标准；</li><li>中心 CRC 于 11-04 离职，替补 11-18 才到岗；</li><li>上次监查报告记录了“门诊转介流程未建立”。</li></ul>
+      <p>建议：与 PI 刘洋沟通补充转介渠道，并在下次监查（12-03）跟进。</p>
+    </div>
+    <div class="tool-card"><div class="tc-hd"><i data-i="shield-alert" data-s="14"></i><b>建议操作</b>　更新风险登记 R-014</div><div class="tc-bd">风险等级 中 → <b style="color:var(--danger-text)">高</b>；措施：增加转介渠道、每周电话跟进</div><div class="tc-acts"><button class="btn sm">修改</button><button class="btn primary sm">确认更新</button></div></div>
+    <div class="msg-acts"><button class="btn ghost icon sm"><i data-i="copy" data-s="14"></i></button><button class="btn ghost icon sm"><i data-i="thumbs-up" data-s="14"></i></button><button class="btn ghost icon sm"><i data-i="thumbs-down" data-s="14"></i></button></div>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I, K = window.K, PLAN = window.PLAN, CT = window.CTMS;
+  /* ================= 概览：数据 ================= */
+  /* 里程碑树：字段与真实代码一致（名称 / 阶段 / 状态 / 权重 / 预期时长 / 首次计划时期 / 调整计划时期 / 实际完成日期 / 备注） */
+  var MS = [
+    { id: 1, pid: 0, ord: 0, name: "项目准备", stage: 0, w: 0.15, days: null, remark: "" },
+    { id: 11, pid: 1, ord: 0, name: "方案定稿", stage: 0, w: 0.08, days: 45, ps: "2025-09-15", pe: "2025-11-02", rs: "2025-10-20", re: "2025-11-02", st: 2, dev: 0, remark: "V3.1 定稿" },
+    { id: 12, pid: 1, ord: 1, name: "获得 IND 批件", stage: 0, w: 0.07, days: 45, ps: "2025-09-01", pe: "2025-10-15", rs: "2025-09-20", re: "2025-10-18", st: 2, dev: 3, remark: "批件号 2025LP01234" },
+    { id: 2, pid: 0, ord: 1, name: "中心启动", stage: 1, w: 0.20, days: null, remark: "" },
+    { id: 21, pid: 2, ord: 0, name: "获得组长单位伦理批件", stage: 1, w: 0.08, days: 60, ps: "2025-11-01", pe: "2025-12-31", rs: "2025-12-05", re: "2025-12-20", st: 2, dev: -11, remark: "批件号 2025-EC-118" },
+    { id: 22, pid: 2, ord: 1, name: "首家中心启动", stage: 1, w: 0.07, days: 30, ps: "2026-01-15", pe: "2026-02-15", rs: "2026-02-20", re: "2026-02-26", st: 2, dev: 11, remark: "01 中心" },
+    { id: 23, pid: 2, ord: 2, name: "全部中心激活", stage: 1, w: 0.05, days: 197, ps: "2026-06-01", pe: "2026-12-15", st: 1, remark: "21 / 24 家" },
+    { id: 3, pid: 0, ord: 2, name: "入组执行", stage: 2, w: 0.50, days: null, remark: "" },
+    { id: 31, pid: 3, ord: 0, name: "首例患者入组（FPI）", stage: 2, w: 0.10, days: 44, ps: "2026-02-16", pe: "2026-03-31", rs: "2026-03-18", re: "2026-03-18", st: 2, dev: -13, remark: "01 中心 S01001" },
+    { id: 32, pid: 3, ord: 1, name: "完成 50% 入组", stage: 2, w: 0.15, days: 92, ps: "2026-07-01", pe: "2026-09-30", rs: "2026-08-04", re: "2026-08-04", st: 2, dev: -57, remark: "200 / 400 例" },
+    { id: 33, pid: 3, ord: 2, name: "末例患者入组（LPI）", stage: 2, w: 0.20, days: 120, ps: "2026-12-01", pe: "2027-03-30", st: 0, remark: "" },
+    { id: 34, pid: 3, ord: 3, name: "中期分析数据清理", stage: 2, w: 0.05, days: 42, ps: "2027-01-10", pe: "2027-02-20", st: 0, remark: "" },
+    { id: 4, pid: 0, ord: 3, name: "项目收尾", stage: 3, w: 0.15, days: null, remark: "" },
+    { id: 41, pid: 4, ord: 0, name: "数据库锁定", stage: 3, w: 0.08, days: 107, ps: "2027-06-01", pe: "2027-09-15", st: 0, remark: "" },
+    { id: 42, pid: 4, ord: 1, name: "临床研究报告（CSR）定稿", stage: 3, w: 0.07, days: 81, ps: "2027-10-01", pe: "2027-12-20", st: 0, remark: "" }
+  ];
+  var TPL = [
+    { id: 1, name: "III 期肿瘤项目标准里程碑", rows: [{ id: 1, pid: 0, ord: 0, name: "方案定稿", stage: 0, w: 0.1, days: 45 }, { id: 2, pid: 0, ord: 1, name: "获得 IND 批件", stage: 0, w: 0.1, days: 45 }, { id: 3, pid: 0, ord: 2, name: "组长单位伦理批件", stage: 1, w: 0.1, days: 60 }, { id: 4, pid: 0, ord: 3, name: "首家中心启动", stage: 1, w: 0.1, days: 30 }, { id: 5, pid: 0, ord: 4, name: "FPI", stage: 2, w: 0.2, days: 30 }, { id: 6, pid: 0, ord: 5, name: "LPI", stage: 2, w: 0.25, days: 360 }, { id: 7, pid: 0, ord: 6, name: "数据库锁定", stage: 3, w: 0.1, days: 90 }, { id: 8, pid: 0, ord: 7, name: "CSR 定稿", stage: 3, w: 0.05, days: 90 }] }
+  ];
+  /* 入组进度：月份周期；项目计划为可编辑行，各中心计划 / 实际来自各中心填报 */
+  var EN = {
+    range: ["2026-03-01", "2027-02-28"], unit: 2, total: 400,
+    plan: { "2026-M3": 20, "2026-M4": 28, "2026-M5": 34, "2026-M6": 38, "2026-M7": 40, "2026-M8": 40, "2026-M9": 38, "2026-M10": 36, "2026-M11": 34, "2026-M12": 32, "2027-M1": 30, "2027-M2": 30 },
+    sitePlan: { "2026-M3": 16, "2026-M4": 24, "2026-M5": 30, "2026-M6": 34, "2026-M7": 36, "2026-M8": 36, "2026-M9": 34, "2026-M10": 32, "2026-M11": 30, "2026-M12": 28, "2027-M1": 26, "2027-M2": 26 },
+    actual: { "2026-M3": 18, "2026-M4": 30, "2026-M5": 32, "2026-M6": 35, "2026-M7": 38, "2026-M8": 36, "2026-M9": 34, "2026-M10": 33, "2026-M11": 30 }
+  };
+  var SITE_NAMES = [["01", "华东医科大学附属第一医院"], ["02", "北方肿瘤医院"], ["03", "南江市人民医院"], ["04", "西岭大学华西临床中心"], ["05", "东海省肿瘤医院"], ["06", "齐鲁医科大学附属医院"]];
+  var SHARE = [0.24, 0.20, 0.17, 0.15, 0.13, 0.11];
+  var SITES = SITE_NAMES.map(function (n, i) {
+    var plan = {}, actual = {};
+    Object.keys(EN.plan).forEach(function (k) { plan[k] = Math.round(EN.sitePlan[k] * SHARE[i]); });
+    Object.keys(EN.actual).forEach(function (k) { actual[k] = Math.round(EN.actual[k] * SHARE[i]); });
+    return { name: n[0] + " " + n[1], plan: plan, actual: actual };
+  });
+  var svt = "ms", enTab = "progress";
+  function doneW() { var s = 0; MS.forEach(function (r) { if (!MS.some(function (c) { return c.pid === r.id; }) && r.st === 2) s += +r.w || 0; }); return s; }
+  function doneN() { return MS.filter(function (r) { return !MS.some(function (c) { return c.pid === r.id; }) && r.st === 2; }).length; }
+  function leafN() { return MS.filter(function (r) { return !MS.some(function (c) { return c.pid === r.id; }); }).length; }
+
+  function renderPanel() {
+    var host = document.getElementById("sv-panel");
+    document.querySelectorAll("[data-svt]").forEach(function (b) { var on = b.getAttribute("data-svt") === svt; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+    if (svt === "ms") {
+      host.innerHTML = '<div id="ms-host"></div>';
+      PLAN.ms(document.getElementById("ms-host"), { mode: "track", title: "项目里程碑", desc: "拖动左侧手柄调整同级顺序；权重用于项目概览中的完成度计算", rows: MS, templates: TPL, tplKind: "项目", prefix: "pm", onChange: function () { var w = doneW(); document.getElementById("sv-w").textContent = w.toFixed(2); document.getElementById("sv-ms-sub").textContent = "已完成 " + doneN() + " / " + leafN() + " 个"; } });
+      document.getElementById("sv-w").textContent = doneW().toFixed(2);
+      document.getElementById("sv-ms-sub").textContent = "已完成 " + doneN() + " / " + leafN() + " 个";
+    } else {
+      host.innerHTML = '<section class="card flush"><div class="sv-inner"><div class="tabs" role="tablist">' +
+        [["progress", "入组进度"], ["sites", "各中心入组详情"]].map(function (x) { return '<button type="button" role="tab" class="' + (enTab === x[0] ? "on" : "") + '" data-entab="' + x[0] + '" aria-selected="' + (enTab === x[0]) + '">' + x[1] + "</button>"; }).join("") +
+        '</div><span class="sp" style="flex:1"></span><span class="sv-hint" style="margin:0">按「' + (EN.unit === 2 ? "月" : "周") + '」周期，共 12 个周期</span></div><div class="card-bd" style="padding:var(--card-pad)"><div id="en-host"></div></div></section>';
+      var slot = document.getElementById("en-host");
+      if (enTab === "progress") {
+        PLAN.enroll(slot, { mode: "track", range: EN.range, unit: EN.unit, total: EN.total, plan: EN.plan, sitePlan: EN.sitePlan, actual: EN.actual, prefix: "ep", onSave: function (st) { EN.plan = Object.assign({}, st.plan); window.toast({ type: "success", title: "入组计划已保存" }); } });
+      } else {
+        PLAN.enroll(slot, { mode: "sites", range: EN.range, unit: EN.unit, total: EN.total, plan: EN.plan, sites: SITES, prefix: "es" });
+      }
+    }
+    K.R(host);
+  }
+  document.addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-svt]"))) { svt = t.getAttribute("data-svt"); renderPanel(); return; }
+    if ((t = e.target.closest("[data-entab]"))) { enTab = t.getAttribute("data-entab"); renderPanel(); }
+  });
+
+  /* ================= 概览 / 看板 视图切换 ================= */
+  function setView(v) {
+    document.querySelectorAll("[data-view-btn]").forEach(function (b) { var on = b.getAttribute("data-view-btn") === v; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+    document.getElementById("summary").hidden = v !== "summary";
+    document.getElementById("board-view").hidden = v !== "board";
+    document.getElementById("board-acts").hidden = v !== "board";
+    try { window.history.replaceState(null, "", location.pathname + location.search + (v === "board" ? "#board" : "")); } catch (er) { /* file:// */ }
+    window.scrollTo(0, 0);   /* 带 #board 打开时浏览器会跳到该元素，切回顶部保证标题和切换按钮可见 */
+  }
+  document.addEventListener("click", function (e) { var t = e.target.closest("[data-view-btn]"); if (t) setView(t.getAttribute("data-view-btn")); });
+  setView(location.hash === "#board" ? "board" : "summary");
+  renderPanel();
+
+  /* ================= 看板：原有图表与中心表 ================= */
+  var weeks = ["09-08","09-15","09-22","09-29","10-06","10-13","10-20","10-27","11-03","11-10","11-17","11-24"];
+  var newW = [12,14,9,6,13,15,11,16,10,14,9,11];
+  var cum = []; var base = 146; newW.forEach(function (n) { base += n; cum.push(base); });
+  var plan = weeks.map(function (_, i) { return Math.round(150 + i * 10.5); });
+  var el = document.getElementById("enroll");
+  var W = 760, H = 260, L = 40, R = 56, T = 12, B = 28;
+  var pw = W - L - R, ph = H - T - B;
+  var maxY = 300, maxN = 40;
+  var x = function (i) { return L + (pw / (weeks.length - 1)) * i; };
+  var y = function (v) { return T + ph - (v / maxY) * ph; };
+  var yb = function (v) { return T + ph - (v / maxN) * (ph * 0.32); };
+  var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="入组趋势：12 周累计入组从 158 增至 286，高于计划">';
+  s += '<g class="grid">'; [0, 100, 200, 300].forEach(function (v) { s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>'; }); s += "</g>";
+  s += '<g class="axis">'; [0, 100, 200, 300].forEach(function (v) { s += '<text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + "</text>"; });
+  weeks.forEach(function (w, i) { if (i % 2 === 0 || i === weeks.length - 1) s += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + w + "</text>"; }); s += "</g>";
+  newW.forEach(function (n, i) { var bw = 10, top = yb(n), bot = T + ph; s += '<path class="bar" data-i="' + i + '" fill="var(--teal-200)" d="M' + (x(i) - bw / 2) + "," + bot + "V" + (top + 3) + "q0,-3 3,-3h" + (bw - 6) + "q3,0 3,3V" + bot + 'z"/>'; });
+  var pathA = cum.map(function (v, i) { return (i ? "L" : "M") + x(i) + "," + y(v); }).join("");
+  s += '<path d="' + pathA + "L" + x(weeks.length - 1) + "," + (T + ph) + "L" + x(0) + "," + (T + ph) + 'Z" fill="var(--chart-1)" opacity=".08"/>';
+  s += '<path d="' + plan.map(function (v, i) { return (i ? "L" : "M") + x(i) + "," + y(v); }).join("") + '" fill="none" stroke="var(--chart-axis)" stroke-width="1.5" stroke-dasharray="4 3"/>';
+  s += '<path d="' + pathA + '" fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  var li = weeks.length - 1;
+  s += '<circle cx="' + x(li) + '" cy="' + y(cum[li]) + '" r="4" fill="var(--chart-1)" stroke="var(--card)" stroke-width="2"/>';
+  s += '<text class="lbl-txt" x="' + (x(li) + 8) + '" y="' + (y(cum[li]) + 4) + '">' + cum[li] + "</text>";
+  s += '<text class="lbl-sub" x="' + (x(li) + 8) + '" y="' + (y(plan[li]) + 4) + '">计划 ' + plan[li] + "</text>";
+  s += '<line class="xhair" x1="0" x2="0" y1="' + T + '" y2="' + (T + ph) + '"/>';
+  s += '<rect class="hit" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '"/>';
+  s += "</svg>";
+  el.innerHTML = s + '<div class="ctip" role="tooltip"></div>';
+  var svg = el.querySelector("svg"), tip = el.querySelector(".ctip"), xh = el.querySelector(".xhair");
+  function show(i) {
+    el.classList.add("hover");
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i));
+    el.querySelectorAll(".bar").forEach(function (b) { b.classList.toggle("dim", +b.dataset.i !== i); });
+    tip.innerHTML = "";
+    var h = document.createElement("div"); h.className = "ct-h"; h.textContent = "第 " + (i + 1) + " 周 · " + weeks[i]; tip.appendChild(h);
+    [["var(--chart-1)", cum[i], "实际累计"], ["var(--chart-axis)", plan[i], "计划"], ["var(--teal-200)", "+" + newW[i], "当周新增"]].forEach(function (r) {
+      var row = document.createElement("div"); row.className = "ct-r";
+      var k = document.createElement("i"); k.style.background = r[0]; row.appendChild(k);
+      var b = document.createElement("b"); b.textContent = r[1]; row.appendChild(b);
+      var sp = document.createElement("span"); sp.textContent = r[2]; row.appendChild(sp);
+      tip.appendChild(row);
+    });
+    var rect = svg.getBoundingClientRect(), sc = rect.width / W;
+    var px = x(i) * sc; var left = px + 12; if (left + 160 > rect.width) left = px - 172;
+    tip.style.left = left + "px"; tip.style.top = (y(cum[i]) * sc - 20) + "px"; tip.classList.add("on");
+  }
+  function hide() { el.classList.remove("hover"); tip.classList.remove("on"); el.querySelectorAll(".bar").forEach(function (b) { b.classList.remove("dim"); }); }
+  var hit = el.querySelector(".hit");
+  hit.addEventListener("pointermove", function (e) {
+    var rect = svg.getBoundingClientRect(); var vx = (e.clientX - rect.left) * (W / rect.width);
+    var i = Math.round((vx - L) / (pw / (weeks.length - 1))); show(Math.max(0, Math.min(weeks.length - 1, i)));
+  });
+  hit.addEventListener("pointerleave", hide);
+  svg.setAttribute("tabindex", "0");
+  var fi = weeks.length - 1;
+  svg.addEventListener("keydown", function (e) { if (e.key === "ArrowLeft") { fi = Math.max(0, fi - 1); show(fi); } if (e.key === "ArrowRight") { fi = Math.min(weeks.length - 1, fi + 1); show(fi); } });
+  svg.addEventListener("focus", function () { show(fi); }); svg.addEventListener("blur", hide);
+
+  var tableShown = false;
+  document.getElementById("tbl-toggle").onclick = function () {
+    tableShown = !tableShown;
+    if (tableShown) {
+      var t = '<div class="tbl-wrap" style="max-height:260px;border:1px solid var(--divider);border-radius:8px"><table class="tbl"><thead><tr><th>周</th><th class="r">当周新增</th><th class="r">实际累计</th><th class="r">计划</th><th class="r">差值</th></tr></thead><tbody>' +
+        weeks.map(function (w, i) { var d = cum[i] - plan[i]; return '<tr><td class="num">' + w + '</td><td class="r num">' + newW[i] + '</td><td class="r num">' + cum[i] + '</td><td class="r num">' + plan[i] + '</td><td class="r num ' + (d >= 0 ? "delta-up" : "delta-down") + '">' + (d >= 0 ? "+" : "") + d + "</td></tr>"; }).join("") + "</tbody></table></div>";
+      el.dataset.svg = el.innerHTML; el.innerHTML = t;
+    } else { location.reload(); }
+  };
+
+  var sites = [
+    ["01", "华东医科大学附属第一医院", "success", "入组中", "陈静", "王磊", 38, 40, "31%", 2, "12-03"],
+    ["04", "西岭大学华西临床中心", "success", "入组中", "赵敏", "张伟", 29, 32, "35%", 1, "12-05"],
+    ["02", "北方肿瘤医院", "success", "入组中", "王磊", "张伟", 22, 30, "41%", 4, "12-10"],
+    ["07", "东湖区中心医院", "success", "入组中", "孙悦", "陈晨", 15, 24, "36%", 0, "12-12"],
+    ["11", "滨江大学附属肿瘤医院", "warning", "暂停入组", "周宁", "王磊", 9, 20, "52%", 3, "12-02"],
+    ["03", "南江市人民医院", "danger", "入组滞后", "刘洋", "陈晨", 4, 20, "78%", 2, "12-03"]
+  ];
+  document.getElementById("sites").innerHTML = sites.map(function (r) {
+    var pct = Math.round(r[6] / r[7] * 100);
+    var col = r[2] === "danger" ? "var(--destructive)" : r[2] === "warning" ? "var(--warning)" : "var(--primary)";
+    return '<tr class="site-row clickable"><td><div class="row" style="gap:10px"><span class="proj-avatar" style="background:var(--info-bg);color:var(--info-text)">' + r[0] + '</span><span class="row-link">' + r[1] + "</span></div></td>" +
+      '<td><span class="status ' + r[2] + '">' + r[3] + "</span></td>" +
+      '<td><span class="subtle">' + r[4] + " / " + r[5] + "</span></td>" +
+      '<td><div class="mini-bar" style="display:flex;align-items:center;gap:10px"><div class="progress" style="flex:1;height:6px"><i style="width:' + pct + "%;background:" + col + '"></i></div><span class="num" style="font-size:12px;width:76px"><b style="font-weight:600">' + r[6] + '</b> <span class="subtle">/ ' + r[7] + " · " + pct + "%</span></span></div></td>" +
+      '<td class="r num' + (parseInt(r[8], 10) > 50 ? '" style="color:var(--danger-text);font-weight:500' : "") + '">' + r[8] + "</td>" +
+      '<td class="r num">' + (r[9] || '<span class="subtle">0</span>') + "</td>" +
+      '<td class="num subtle">' + r[10] + "</td></tr>";
+  }).join("");
+});
+</script>
+</body>
+</html>

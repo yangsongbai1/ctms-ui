@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 报告模板配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "tpl", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["报告模板配置"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .tc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--section-gap);margin-top:var(--section-gap)}
+  .tc-opt{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:border-color var(--dur-2),background var(--dur-2)}
+  .tc-opt+.tc-opt{margin-top:10px}
+  .tc-opt:hover{border-color:var(--teal-300)}
+  .tc-opt.on{border-color:var(--primary);background:var(--primary-soft)}
+  .tc-opt .t{font-weight:600}
+  .tc-opt .d{font-size:12px;color:var(--muted-foreground);margin-top:2px;line-height:1.55}
+  .tc-opt .secs{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+  .tc-opt .secs span{font-size:11px;padding:2px 6px;border-radius:4px;background:var(--card);border:1px solid var(--divider);color:var(--gray-600)}
+  .tc-pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500;margin-left:10px;vertical-align:middle}
+  .tc-pill.open{background:var(--info-bg);color:var(--info-text)}.tc-pill.closed{background:var(--warning-bg);color:var(--warning-text)}
+  @media (max-width:1000px){.tc-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>非开放性项目中，盲态与非盲态人员撰写监查访视报告时使用的模板可以不同。非盲态模板包含药品清点、随机与揭盲等章节，盲态模板会隐藏这些内容。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="git-compare" data-s="15"></i>对比盲态与非盲态模板的章节差异</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, C = window.CTMS, I = C.I;
+  var host = document.getElementById("view"), IS_OPEN = 0;
+  var TPL = {
+    "4": { name: "盲态模板", d: "隐藏试验用药品分配、随机号与揭盲相关章节，适用于盲态 CRA。", secs: ["访视信息", "知情同意", "入组与访视", "安全性", "问题跟踪", "总结"] },
+    unblind_regular_monitor: { name: "非盲态模板", d: "包含药品清点、随机与紧急揭盲核查章节，仅非盲态人员可见。", secs: ["访视信息", "知情同意", "入组与访视", "安全性", "试验用药品清点", "随机与揭盲", "问题跟踪", "总结"] }
+  };
+  var SEL = IS_OPEN ? { all: "4" } : { blind: "4", unblind: "unblind_regular_monitor" }, saved = JSON.stringify(SEL);
+  function card(key, title, sub) {
+    return '<section class="card"><div class="card-hd"><h3>' + title + '</h3><span class="desc">' + sub + '</span></div><div class="card-bd" role="radiogroup" aria-label="' + title + '">' + Object.keys(TPL).map(function (k) {
+      var t = TPL[k], on = SEL[key] === k;
+      return '<div class="tc-opt' + (on ? " on" : "") + '" role="radio" aria-checked="' + on + '" tabindex="0" data-k="' + key + '" data-v="' + k + '"><label class="check radio" style="margin-top:2px"><input type="radio" name="tc_' + key + '"' + (on ? " checked" : "") + '><span class="box"></span></label><div><div class="t">' + t.name + '</div><div class="d">' + t.d + '</div><div class="secs">' + t.secs.map(function (s) { return "<span>" + s + "</span>"; }).join("") + "</div></div></div>";
+    }).join("") + "</div></section>";
+  }
+  function render() {
+    var dirty = JSON.stringify(SEL) !== saved;
+    host.innerHTML = K.header({ title: "报告模板配置", badge: IS_OPEN ? '<span class="tc-pill open">' + I("lock-open", 12) + "开放性项目</span>" : '<span class="tc-pill closed">' + I("eye-off", 12) + "非开放性项目</span>",
+      desc: "为监查访视报告选择撰写模板。" + (IS_OPEN ? "" : "非开放性项目需分别为盲态与非盲态人员指定模板。"),
+      actions: (dirty ? '<span class="subtle" style="font-size:12px">有未保存的修改</span>' : "") + '<button type="button" class="btn primary" data-save' + (dirty ? "" : " disabled") + ">" + I("save", 15) + "保存</button>" }) +
+      '<div class="tc-grid">' + (IS_OPEN ? card("all", "监查访视报告模板", "所有人员撰写监查访视报告时使用") : card("blind", "盲态 - 监查访视报告模板", "盲态人员撰写监查访视报告时使用") + card("unblind", "非盲态 - 监查访视报告模板", "非盲态人员撰写监查访视报告时使用")) + "</div>";
+    K.R(host);
+  }
+  render();
+  host.addEventListener("click", function (e) {
+    var o = e.target.closest(".tc-opt");
+    if (o) { e.preventDefault(); SEL[o.getAttribute("data-k")] = o.getAttribute("data-v"); render(); return; }
+    var s = e.target.closest("[data-save]");
+    if (s && !s.disabled) s.innerHTML = I("loader-circle", 15, "spin") + "保存中...", K.R(s), setTimeout(function () { saved = JSON.stringify(SEL); render(); window.toast({ type: "success", title: "保存成功", desc: "新建的监查访视报告将使用所选模板" }); }, 700);
+  });
+  host.addEventListener("keydown", function (e) { var o = e.target.closest && e.target.closest(".tc-opt"); if (o && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); o.click(); } });
+});
+</script>
+</body>
+</html>

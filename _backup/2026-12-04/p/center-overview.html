@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 中心概览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "site_overview", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["中心追踪"], ["概览"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/plan.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .co-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--section-gap);margin:var(--section-gap) 0}
+  .co-tab{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer;text-align:left;transition:border-color var(--dur-2),box-shadow var(--dur-2)}
+  .co-tab:hover{border-color:var(--border-strong)}
+  .co-tab.on{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  .co-tab .ic-w{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--muted);color:var(--gray-600)}
+  .co-tab.on .ic-w{background:var(--primary-soft);color:var(--primary-text)}
+  .co-tab .t{font-weight:600}
+  .co-tab .d{font-size:12px;color:var(--muted-foreground);margin-top:2px}
+  .co-tab .v{margin-left:auto;text-align:right}
+  .co-tab .v b{display:block;font:600 22px/28px var(--font-num)}
+  .co-tab .v small{font-size:12px;color:var(--muted-foreground)}
+  .co-tab .progress{width:120px;margin-top:6px}
+  .co-site{display:inline-flex;align-items:center;gap:8px}
+  .co-inner{display:flex;align-items:center;gap:12px;padding:0 var(--card-pad);border-bottom:1px solid var(--divider)}
+  .co-inner .tabs{border-bottom:0}
+  @media (max-width:900px){.co-tabs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以分析当前中心的里程碑偏差和入组节奏，例如找出延期超过 7 天的里程碑，或预测按当前速度何时完成入组。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="triangle-alert" data-s="15"></i>列出本中心延期的里程碑及原因</button>
+    <button><i data-i="chart-line" data-s="15"></i>按近 3 个月速度预测入组完成时间</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, PL = window.PLAN, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var IS_OPEN = 0, REQUIRE_CRA_PLAN = 1;
+  var tab = "ms", blind = 0, inner = "progress";
+
+  /* ---------------- 中心里程碑：继承自项目「中心里程碑」（不可删除、基础字段锁定），可追加本中心自有里程碑 ---------------- */
+  var BASE = [
+    [1, 0, "中心筛选访视", 0, 0.05, 14, "2025-11-01", "2025-11-14"], [2, 0, "中心立项", 0, 0.1, 21, "2025-11-15", "2025-12-05"],
+    [3, 0, "伦理审查", 0, 0.15, 45, "2025-12-06", "2026-01-19"], [4, 3, "伦理递交", 0, 0.05, 7, "2025-12-06", "2025-12-12"],
+    [5, 3, "伦理上会", 0, 0.05, 30, "2025-12-13", "2026-01-11"], [6, 3, "获得伦理批件", 0, 0.05, 8, "2026-01-12", "2026-01-19"],
+    [7, 0, "合同签署", 1, 0.1, 30, "2026-01-20", "2026-02-18"], [8, 0, "遗传办备案", 1, 0.05, 20, "2026-01-20", "2026-02-08"],
+    [9, 0, "启动会", 1, 0.15, 7, "2026-02-19", "2026-02-25"], [10, 0, "首例入组", 2, 0.15, 30, "2026-02-26", "2026-03-27"],
+    [11, 0, "末例出组", 2, 0.1, 360, "2026-03-28", "2027-03-22"], [12, 0, "中心关闭", 3, 0.15, 60, "2027-03-23", "2027-05-21"]
+  ];
+  var ORDER = [1, 2, 4, 5, 6, 8, 7, 9, 10, 11];
+  var DEV = { 1: -2, 2: 5, 4: 0, 5: 3, 6: 10, 7: 12, 8: 0, 9: 6, 10: 18, 11: 0 };
+  var LEVEL = [9, 9, 9, 6, 4, 9, 1, 9];          /* 各中心已完成到第几个里程碑（按 ORDER）*/
+  var PLAN_N = [60, 50, 50, 45, 40, 40, 35, 35];
+  function addDays(d, n) { var t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); }
+  var CACHE = {};
+  function msOf(i) {
+    var key = i + "-" + blind; if (CACHE[key]) return CACHE[key];
+    if (blind === 1) return (CACHE[key] = [
+      { id: 1, pid: 0, ord: 0, name: "药品接收与盲态管理", stage: 1, w: 0.3, days: 14, ps: "2026-02-10", pe: "2026-02-24", rs: "2026-02-10", re: "2026-02-20", rdays: 10, st: 2, dev: -4, inh: 1 },
+      { id: 2, pid: 0, ord: 1, name: "盲态核查", stage: 2, w: 0.3, days: 30, ps: "2026-03-01", pe: "2026-12-31", rs: "2026-03-02", st: 1, inh: 1 },
+      { id: 3, pid: 0, ord: 2, name: "揭盲准备", stage: 3, w: 0.4, days: 30, ps: "2027-04-01", pe: "2027-04-30", st: 0, inh: 1 }]);
+    var done = ORDER.slice(0, LEVEL[i]), next = ORDER[LEVEL[i]];
+    var rows = BASE.map(function (b, k) {
+      var r = { id: b[0], pid: b[1], ord: b[1] ? b[0] : k, name: b[2], stage: b[3], w: b[4], days: b[5], ps: b[6], pe: b[7], st: 0, inh: 1 }, dv = DEV[b[0]] || 0;
+      if (done.indexOf(b[0]) > -1) { r.st = 2; r.rs = addDays(b[6], Math.max(0, dv)); r.re = addDays(b[7], dv); r.rdays = b[5] + dv; r.dev = dv; if (dv > 7) { r.as = b[6]; r.ae = addDays(b[7], dv - 2); } }
+      else if (b[0] === next) { r.st = 1; r.rs = addDays(b[6], 2); }
+      return r;
+    });
+    var par = rows.filter(function (r) { return r.id === 3; })[0];
+    if ([4, 5, 6].every(function (c) { return done.indexOf(c) > -1; })) { par.st = 2; par.rs = rows[3].rs; par.re = rows[5].re; par.rdays = 46; par.dev = 10; }
+    else if ([4, 5, 6].some(function (c) { return done.indexOf(c) > -1 || c === next; })) { par.st = 1; par.rs = rows[3].rs || addDays(par.ps, 2); }
+    rows.push({ id: 13, pid: 0, ord: 13, name: "中心药房温控设备验证", stage: 1, w: 0, days: 5, ps: "2026-02-10", pe: "2026-02-14", st: LEVEL[i] >= 6 ? 2 : 0, rs: LEVEL[i] >= 6 ? "2026-02-11" : "", re: LEVEL[i] >= 6 ? "2026-02-13" : "", rdays: LEVEL[i] >= 6 ? 3 : "", remark: "本中心自有里程碑" });
+    return (CACHE[key] = rows);
+  }
+  var TPL = [{ id: 11, name: "中心启动标准流程", rows: [{ id: 1, pid: 0, ord: 0, name: "中心立项", stage: 0, w: 0.2, days: 21 }, { id: 2, pid: 0, ord: 1, name: "伦理批件", stage: 0, w: 0.3, days: 45 }, { id: 3, pid: 0, ord: 2, name: "合同签署", stage: 1, w: 0.2, days: 30 }, { id: 4, pid: 0, ord: 3, name: "启动会", stage: 1, w: 0.3, days: 7 }] }];
+
+  /* ---------------- 入组：中心计划（继承项目入组周期「月」）与实际入组 ---------------- */
+  var ENR = {};
+  function enrOf(i) {
+    if (ENR[i]) return ENR[i];
+    var total = PLAN_N[i], months = [], plan = {}, act = {}, started = LEVEL[i] >= 9;
+    for (var m = 3; m <= 14; m++) months.push((m <= 12 ? "2026-M" + m : "2027-M" + (m - 12)));
+    var base = Math.floor(total / 12), ex = total % 12;
+    months.forEach(function (k, j) { plan[k] = base + (j < ex ? 1 : 0); });
+    if (started) { var a = [2, 4, 5, 5, 6, 4, 6, 5, 3]; months.slice(0, 9).forEach(function (k, j) { act[k] = Math.max(0, a[j] - (i % 3)); }); }
+    return (ENR[i] = { range: ["2026-03-01", "2027-02-28"], unit: 2, total: total, plan: plan, actual: act });
+  }
+  var sum = function (o) { var s = 0; Object.keys(o).forEach(function (k) { s += +o[k] || 0; }); return s; };
+
+  /* ---------------- 渲染 ---------------- */
+  function render() {
+    var si = C.siteIndex(), s = C.site(), rows = msOf(si), e = enrOf(si), dw = PL.doneWeight(rows), act = sum(e.actual);
+    host.innerHTML = K.header({ title: "中心概览", desc: '<span class="co-site"><span class="badge sq info num">' + s.no + "</span>" + esc(s.name) + " · " + esc(s.dept) + " · PI " + esc(s.pi) + '</span><span class="subtle"> — 在左侧栏顶部切换中心</span>' }) +
+      '<div class="co-tabs" role="tablist">' +
+      '<button type="button" role="tab" class="co-tab' + (tab === "ms" ? " on" : "") + '" data-tab="ms" aria-selected="' + (tab === "ms") + '"><span class="ic-w">' + I("target", 20) + '</span><span><span class="t">里程碑</span><span class="d" style="display:block">已完成里程碑的权重合计</span></span><span class="v"><b>' + dw + "</b><small>/ 1.00</small>" + (dw !== "--" ? '<div class="progress sm"><i style="width:' + Math.min(100, +dw * 100) + '%"></i></div>' : "") + "</span></button>" +
+      '<button type="button" role="tab" class="co-tab' + (tab === "en" ? " on" : "") + '" data-tab="en" aria-selected="' + (tab === "en") + '"><span class="ic-w">' + I("users", 20) + '</span><span><span class="t">入组进度</span><span class="d" style="display:block">实际入组 / 计划入组</span></span><span class="v"><b>' + act + "</b><small>/ " + e.total + " 人</small>" + '<div class="progress sm"><i style="width:' + Math.min(100, act / e.total * 100) + '%"></i></div></span></button></div>' +
+      "<div data-body></div>";
+    K.R(host); body();
+  }
+  function body() {
+    var b = host.querySelector("[data-body]"), si = C.siteIndex(), nb = b.cloneNode(false); b.replaceWith(nb); b = nb;
+    if (tab === "ms") {
+      var tabs = IS_OPEN ? "" : '<div class="co-inner" style="border-top:1px solid var(--divider);border-bottom:0"><div class="tabs" role="tablist">' + ["非盲态", "盲态"].map(function (t, i) { return '<button type="button" role="tab" class="' + (i === blind ? "on" : "") + '" data-blind="' + i + '">' + t + "</button>"; }).join("") + '</div><span class="subtle" style="margin-left:auto;font-size:12px">标记「项目」的里程碑继承自立项配置，不可删除，名称、阶段、权重、时长和计划时期已锁定</span></div>';
+      b.innerHTML = "<div data-ms></div>";
+      PL.ms(b.querySelector("[data-ms]"), { mode: "center", title: "中心里程碑", desc: "", rows: msOf(si), templates: TPL, tplKind: "中心", prefix: "cm", above: tabs, onChange: function () { render(); } });
+      b.onclick = function (e) { var t = e.target.closest("[data-blind]"); if (t && +t.getAttribute("data-blind") !== blind) { blind = +t.getAttribute("data-blind"); body(); } };
+    } else {
+      var en = enrOf(si);
+      b.innerHTML = '<section class="card flush"><div class="co-inner"><div class="tabs" role="tablist"><button type="button" role="tab" class="' + (inner === "progress" ? "on" : "") + '" data-inner="progress">入组进度</button>' + (REQUIRE_CRA_PLAN ? '<button type="button" role="tab" class="' + (inner === "plan" ? "on" : "") + '" data-inner="plan">入组计划</button>' : "") + '</div><span class="subtle" style="margin-left:auto;font-size:12px">' + (inner === "plan" ? "入组周期继承项目设置（月），计划入组周期需在项目计划入组周期内" : "实际入组人数由 EDC 同步") + '</span></div><div data-en style="padding:16px var(--card-pad)"></div></section>';
+      if (inner === "progress") PL.enroll(b.querySelector("[data-en]"), { mode: "center-ro", range: en.range, unit: en.unit, total: en.total, plan: en.plan, actual: en.actual, showPlan: REQUIRE_CRA_PLAN, prefix: "cr" });
+      else PL.enroll(b.querySelector("[data-en]"), { mode: "center-edit", range: en.range, unit: en.unit, total: en.total, plan: en.plan, lockUnit: true, prefix: "ce", onSave: function (st) { en.plan = Object.assign({}, st.plan); en.total = st.total; en.range = st.range; render(); } });
+      K.R(b);
+      b.onclick = function (e) { var t = e.target.closest("[data-inner]"); if (t && t.getAttribute("data-inner") !== inner) { inner = t.getAttribute("data-inner"); body(); } };
+    }
+  }
+  host.addEventListener("click", function (e) { var t = e.target.closest(".co-tab[data-tab]"); if (t && t.getAttribute("data-tab") !== tab) { tab = t.getAttribute("data-tab"); host.querySelectorAll(".co-tab").forEach(function (x) { var on = x === t; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); }); body(); } });
+  document.addEventListener("site:change", render);
+  render();
+});
+</script>
+</body>
+</html>

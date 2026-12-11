@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 中心看板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "site_overview", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["中心追踪"], ["中心看板"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/plan.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .co-site{display:inline-flex;align-items:center;gap:8px}
+  .co-inner{display:flex;align-items:center;gap:12px;padding:0 var(--card-pad);border-bottom:1px solid var(--divider)}
+  .co-inner .tabs{border-bottom:0}
+  /* 中心看板：关键里程碑时间条 */
+  .ms{display:flex;align-items:flex-start;position:relative;padding:4px 0 0}
+  .ms-i{flex:1;position:relative;display:flex;flex-direction:column;gap:4px;padding-top:22px;min-width:0}
+  .ms-i::before{content:"";position:absolute;top:7px;left:0;right:0;height:2px;background:var(--gray-150)}
+  .ms-i.done::before{background:var(--primary)}
+  .ms-i.half::before{background:linear-gradient(90deg,var(--primary) 50%,var(--gray-150) 50%)}
+  .ms-i .dot{position:absolute;top:1px;left:0;width:14px;height:14px;border-radius:50%;background:var(--card);border:2px solid var(--gray-300)}
+  .ms-i.done .dot{background:var(--primary);border-color:var(--primary)}
+  .ms-i.cur .dot{border-color:var(--primary);box-shadow:0 0 0 4px var(--primary-ring)}
+  .ms-i b{font-size:12px;font-weight:500;padding-right:8px}
+  .ms-i small{font:500 11px var(--font-num);color:var(--subtle-foreground)}
+  .co-works{display:flex;flex-wrap:wrap;gap:8px}
+  [data-body]{display:flex;flex-direction:column;gap:var(--section-gap)}
+  .co-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+  @media (max-width:1280px){ .co-kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
+  .co-alerts{margin-top:14px;border-top:1px solid var(--divider);padding-top:4px}
+  .co-alert{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;font-size:12px;color:var(--foreground);border-bottom:1px solid var(--divider)}
+  .co-alert:last-child{border-bottom:0}
+  .co-alert:hover{color:var(--primary-text)}
+  .co-alert span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以分析当前中心的里程碑偏差和入组节奏，例如找出延期超过 7 天的里程碑，或预测按当前速度何时完成入组。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="triangle-alert" data-s="15"></i>列出本中心延期的里程碑及原因</button>
+    <button><i data-i="chart-line" data-s="15"></i>按近 3 个月速度预测入组完成时间</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, PL = window.PLAN, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var IS_OPEN = 0, REQUIRE_CRA_PLAN = 1;
+  var view = "board", tab = "board", blind = 0, inner = "progress";
+
+  /* ---------------- 中心里程碑：继承自项目「中心里程碑」（不可删除、基础字段锁定），可追加本中心自有里程碑 ---------------- */
+  var BASE = [
+    [1, 0, "中心筛选访视", 0, 0.05, 14, "2025-11-01", "2025-11-14"], [2, 0, "中心立项", 0, 0.1, 21, "2025-11-15", "2025-12-05"],
+    [3, 0, "伦理审查", 0, 0.15, 45, "2025-12-06", "2026-01-19"], [4, 3, "伦理递交", 0, 0.05, 7, "2025-12-06", "2025-12-12"],
+    [5, 3, "伦理上会", 0, 0.05, 30, "2025-12-13", "2026-01-11"], [6, 3, "获得伦理批件", 0, 0.05, 8, "2026-01-12", "2026-01-19"],
+    [7, 0, "合同签署", 1, 0.1, 30, "2026-01-20", "2026-02-18"], [8, 0, "遗传办备案", 1, 0.05, 20, "2026-01-20", "2026-02-08"],
+    [9, 0, "启动会", 1, 0.15, 7, "2026-02-19", "2026-02-25"], [10, 0, "首例入组", 2, 0.15, 30, "2026-02-26", "2026-03-27"],
+    [11, 0, "末例出组", 2, 0.1, 360, "2026-03-28", "2027-03-22"], [12, 0, "中心关闭", 3, 0.15, 60, "2027-03-23", "2027-05-21"]
+  ];
+  var ORDER = [1, 2, 4, 5, 6, 8, 7, 9, 10, 11];
+  var DEV = { 1: -2, 2: 5, 4: 0, 5: 3, 6: 10, 7: 12, 8: 0, 9: 6, 10: 18, 11: 0 };
+  var LEVEL = [9, 9, 9, 6, 4, 9, 1, 9];          /* 各中心已完成到第几个里程碑（按 ORDER）*/
+  var PLAN_N = [60, 50, 50, 45, 40, 40, 35, 35];
+  var KEY_MS = [[2, "中心立项"], [6, "伦理批件"], [7, "合同签署"], [9, "启动会"], [10, "首例入组"], [12, "中心关闭"]];
+  var MON = { plan: 6, report: 5, overdue: 1 };
+  var REVIEW = { insTotal: 3, insPassed: 3, ethTotal: 3, ethPassed: 2 };
+  var ISSUE = { open: 4, total: 7, pd: 1 };
+
+  function addDays(d, n) { var t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); }
+  var CACHE = {};
+  function msOf(i) {
+    var key = i + "-" + blind; if (CACHE[key]) return CACHE[key];
+    if (blind === 1) return (CACHE[key] = [
+      { id: 1, pid: 0, ord: 0, name: "药品接收与盲态管理", stage: 1, w: 0.3, days: 14, ps: "2026-02-10", pe: "2026-02-24", rs: "2026-02-10", re: "2026-02-20", rdays: 10, st: 2, dev: -4, inh: 1 },
+      { id: 2, pid: 0, ord: 1, name: "盲态核查", stage: 2, w: 0.3, days: 30, ps: "2026-03-01", pe: "2026-12-31", rs: "2026-03-02", st: 1, inh: 1 },
+      { id: 3, pid: 0, ord: 2, name: "揭盲准备", stage: 3, w: 0.4, days: 30, ps: "2027-04-01", pe: "2027-04-30", st: 0, inh: 1 }]);
+    var done = ORDER.slice(0, LEVEL[i]), next = ORDER[LEVEL[i]];
+    var rows = BASE.map(function (b, k) {
+      var r = { id: b[0], pid: b[1], ord: b[1] ? b[0] : k, name: b[2], stage: b[3], w: b[4], days: b[5], ps: b[6], pe: b[7], st: 0, inh: 1 }, dv = DEV[b[0]] || 0;
+      if (done.indexOf(b[0]) > -1) { r.st = 2; r.rs = addDays(b[6], Math.max(0, dv)); r.re = addDays(b[7], dv); r.rdays = b[5] + dv; r.dev = dv; if (dv > 7) { r.as = b[6]; r.ae = addDays(b[7], dv - 2); } }
+      else if (b[0] === next) { r.st = 1; r.rs = addDays(b[6], 2); }
+      return r;
+    });
+    var par = rows.filter(function (r) { return r.id === 3; })[0];
+    if ([4, 5, 6].every(function (c) { return done.indexOf(c) > -1; })) { par.st = 2; par.rs = rows[3].rs; par.re = rows[5].re; par.rdays = 46; par.dev = 10; }
+    else if ([4, 5, 6].some(function (c) { return done.indexOf(c) > -1 || c === next; })) { par.st = 1; par.rs = rows[3].rs || addDays(par.ps, 2); }
+    rows.push({ id: 13, pid: 0, ord: 13, name: "中心药房温控设备验证", stage: 1, w: 0, days: 5, ps: "2026-02-10", pe: "2026-02-14", st: LEVEL[i] >= 6 ? 2 : 0, rs: LEVEL[i] >= 6 ? "2026-02-11" : "", re: LEVEL[i] >= 6 ? "2026-02-13" : "", rdays: LEVEL[i] >= 6 ? 3 : "", remark: "本中心自有里程碑" });
+    return (CACHE[key] = rows);
+  }
+  var TPL = [{ id: 11, name: "中心启动标准流程", rows: [{ id: 1, pid: 0, ord: 0, name: "中心立项", stage: 0, w: 0.2, days: 21 }, { id: 2, pid: 0, ord: 1, name: "伦理批件", stage: 0, w: 0.3, days: 45 }, { id: 3, pid: 0, ord: 2, name: "合同签署", stage: 1, w: 0.2, days: 30 }, { id: 4, pid: 0, ord: 3, name: "启动会", stage: 1, w: 0.3, days: 7 }] }];
+
+  /* ---------------- 入组：中心计划（继承项目入组周期「月」）与实际入组 ---------------- */
+  var ENR = {};
+  function enrOf(i) {
+    if (ENR[i]) return ENR[i];
+    var total = PLAN_N[i], months = [], plan = {}, act = {}, started = LEVEL[i] >= 9;
+    for (var m = 3; m <= 14; m++) months.push((m <= 12 ? "2026-M" + m : "2027-M" + (m - 12)));
+    var base = Math.floor(total / 12), ex = total % 12;
+    months.forEach(function (k, j) { plan[k] = base + (j < ex ? 1 : 0); });
+    if (started) { var a = [3, 4, 5, 6, 6, 6, 5, 5]; months.slice(1, 9).forEach(function (k, j) { act[k] = Math.max(0, a[j] - (i % 3)); }); }
+    return (ENR[i] = { range: ["2026-03-01", "2027-02-28"], unit: 2, total: total, plan: plan, actual: act });
+  }
+  var sum = function (o) { var s = 0; Object.keys(o).forEach(function (k) { s += +o[k] || 0; }); return s; };
+
+  function leafStats(rows) {
+    var leaves = rows.filter(function (r) { return !rows.some(function (c) { return c.pid === r.id; }); });
+    return { total: leaves.length, done: leaves.filter(function (r) { return r.st === 2; }).length };
+  }
+  function siteLine(s) {
+    return '<span class="co-site"><span class="badge sq info num">' + s.no + "</span>" + esc(s.name) + " · " + esc(s.dept) + " · PI " + esc(s.pi) + '</span><span class="subtle"> — 在左侧栏顶部切换中心</span>';
+  }
+  function segHTML() {
+    return '<div class="seg" role="tablist" aria-label="视图">' + [["board", "看板"], ["ms", "里程碑"], ["en", "入组进度"]].map(function (x) {
+      return '<button type="button" role="tab" data-view-btn="' + x[0] + '" class="' + (view === x[0] ? "on" : "") + '" aria-selected="' + (view === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+  }
+  function keyStrip(rows) {
+    return '<div class="ms">' + KEY_MS.map(function (k) {
+      var r = rows.filter(function (x) { return x.id === k[0]; })[0];
+      if (!r) return "";
+      var cls = r.st === 2 ? "done" : r.st === 1 ? "half cur" : "";
+      var d = r.st === 2 ? (r.re || "—") : "计划 " + (r.pe || "—");
+      return '<div class="ms-i ' + cls + '"><span class="dot"></span><b>' + esc(k[1]) + '</b><small class="num">' + esc(d) + "</small></div>";
+    }).join("") + "</div>";
+  }
+  function trendSVG(e) {
+    var months = Object.keys(e.plan);
+    var plan = [], act = [], pc = 0, ac = 0, lastA = -1;
+    months.forEach(function (k, i) {
+      pc += +e.plan[k] || 0; plan.push(pc);
+      if (e.actual[k] != null) { ac += +e.actual[k] || 0; lastA = i; }
+      act.push(ac);
+    });
+    if (lastA < 0) return '<div class="empty">入组数据待接入</div>';
+    var W = 720, H = 240, L = 36, R = 56, T = 12, B = 28;
+    var pw = W - L - R, ph = H - T - B;
+    var maxY = Math.max(plan[months.length - 1], act[lastA], 1);
+    var x = function (i) { return L + (months.length === 1 ? pw / 2 : pw / (months.length - 1) * i); };
+    var y = function (v) { return T + ph - (v / maxY) * ph; };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="本中心入组趋势：计划 ' + plan[months.length - 1] + " 人，实际累计 " + act[lastA] + ' 人">';
+    s += '<g class="grid">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (ratio) {
+      var v = Math.round(maxY * ratio);
+      s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>';
+      s += '<text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + "</text>";
+    });
+    s += "</g>";
+    s += '<g class="axis">';
+    months.forEach(function (k, i) {
+      if (i % 2 === 0 || i === months.length - 1) s += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + k.split("-M").join("/") + "</text>";
+    });
+    s += "</g>";
+    s += '<path d="' + plan.map(function (v, i) { return (i ? "L" : "M") + x(i) + "," + y(v); }).join("") + '" fill="none" stroke="var(--chart-axis)" stroke-width="1.5" stroke-dasharray="4 3"/>';
+    var ap = act.slice(0, lastA + 1);
+    s += '<path d="' + ap.map(function (v, i) { return (i ? "L" : "M") + x(i) + "," + y(v); }).join("") + "L" + x(lastA) + "," + (T + ph) + "L" + x(0) + "," + (T + ph) + 'Z" fill="var(--chart-1)" opacity=".08"/>';
+    s += '<path d="' + ap.map(function (v, i) { return (i ? "L" : "M") + x(i) + "," + y(v); }).join("") + '" fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    s += '<circle cx="' + x(lastA) + '" cy="' + y(act[lastA]) + '" r="4" fill="var(--chart-1)" stroke="var(--card)" stroke-width="2"/>';
+    s += '<text class="lbl-txt" x="' + (x(lastA) + 8) + '" y="' + (y(act[lastA]) + 4) + '">' + act[lastA] + "</text>";
+    s += "</svg>";
+    return s;
+  }
+
+  function boardHTML(si) {
+    var rows = msOf(si), e = enrOf(si), dw = PL.doneWeight(rows), ls = leafStats(rows);
+    var act = sum(e.actual), rate = Math.round(act / e.total * 100);
+    var passed = REVIEW.insPassed + REVIEW.ethPassed, reviewTotal = REVIEW.insTotal + REVIEW.ethTotal;
+    return '<div class="grid co-kpis">' +
+      '<div class="card kpi"><span class="k-lbl">' + I("target", 14) + '里程碑进度</span><span class="k-val">' + dw + '<small>/ 1.00</small></span><div class="progress sm"><i style="width:' + Math.min(100, dw * 100) + '%"></i></div><span class="k-foot">已完成 ' + ls.done + " / " + ls.total + ' 个节点</span></div>' +
+      '<div class="card kpi"><span class="k-lbl">' + I("users", 14) + '入组进度</span><span class="k-val">' + act + '<small>/ ' + e.total + ' 人</small></span><div class="progress sm"><i style="width:' + rate + '%"></i></div><span class="k-foot">完成 ' + rate + '% · 计划 ' + e.total + ' 人</span></div>' +
+      '<div class="card kpi"><span class="k-lbl">' + I("clipboard-check", 14) + '监查与报告</span><span class="k-val">' + MON.report + '<small>/ ' + MON.plan + ' 份报告</small></span><span class="k-foot"><span class="delta-down">' + MON.overdue + ' 份逾期</span>计划 ' + MON.plan + ' 次</span></div>' +
+      '<div class="card kpi"><span class="k-lbl">' + I("stamp", 14) + '递交与审查</span><span class="k-val">' + passed + '<small>/ ' + reviewTotal + ' 已通过</small></span><span class="k-foot">机构 ' + REVIEW.insTotal + ' 条 · 伦理 ' + REVIEW.ethTotal + ' 条</span></div>' +
+      '<div class="card kpi"><span class="k-lbl">' + I("circle-alert", 14) + '问题与 PD</span><span class="k-val">' + ISSUE.open + '<small>/ ' + ISSUE.pd + ' PD</small></span><span class="k-foot"><span class="delta-down">本周新增 1</span>未关闭 / PD</span></div>' +
+      "</div>" +
+      '<section class="card"><div class="card-hd"><h3>中心关键里程碑</h3><span class="desc">按实际完成日期；未完成显示计划日期</span><div class="tools"><button type="button" class="btn ghost sm" data-view-btn="ms">查看全部里程碑</button></div></div><div class="card-bd">' + keyStrip(rows) + "</div></section>" +
+      '<div class="grid g-12">' +
+        '<div class="card span-8"><div class="card-hd"><h3>入组趋势</h3><span class="desc">按月累计 · 计划 vs 实际</span><div class="tools"><div class="legend"><span><i class="ln dash"></i>计划</span><span><i class="ln" style="background:var(--chart-1)"></i>实际累计</span></div></div></div><div class="card-bd"><div class="chart">' + trendSVG(e) + "</div></div></div>" +
+        '<div class="card span-4"><div class="card-hd"><h3>监查与信件预警</h3></div><div class="card-bd"><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
+          '<div><div class="subtle" style="font-size:12px">监查计划</div><div class="num" style="font-weight:600;font-size:20px">' + MON.plan + "</div></div>" +
+          '<div><div class="subtle" style="font-size:12px">监查报告</div><div class="num" style="font-weight:600;font-size:20px">' + MON.report + "</div></div>" +
+          '<div><div class="subtle" style="font-size:12px">报告逾期</div><div class="num" style="font-weight:600;font-size:20px">' + MON.overdue + "</div></div>" +
+        '</div><p class="subtle" style="font-size:12px;margin-top:12px;line-height:1.7">确认信 / 跟进信发送记录尚未接入，暂不生成发送预警；报告逾期按提交 / 定稿标识统计。</p><div class="co-alerts">' +
+          '<a class="co-alert" href="report-plan.html?scope=center"><span>第 4 次常规监查 · 2026-12-18</span><span class="badge warning">待进行</span></a>' +
+          '<a class="co-alert" href="report-monitoring.html?scope=center"><span>第 3 次监查报告 · 待提交</span><span class="badge info">待提交</span></a>' +
+          '<a class="co-alert" href="report-monitoring.html?scope=center"><span>第 2 次常规监查 · 逾期 6 天</span><span class="badge danger">逾期</span></a>' +
+        '</div></div></div>' +
+      "</div>" +
+      '<section class="card"><div class="card-hd"><h3>本次工作入口</h3><span class="desc">保留原有权限与流程</span></div><div class="card-bd"><div class="co-works">' +
+        '<a class="btn" href="report-plan.html?scope=center">监查计划</a>' +
+        '<a class="btn" href="report-monitoring.html?scope=center">监查报告</a>' +
+        '<a class="btn" href="review.html?v=submission">机构 / 伦理递交</a>' +
+        '<a class="btn" href="issue-list.html?scope=center">问题列表</a>' +
+        '<a class="btn" href="pd-list.html?scope=center">PD 列表</a>' +
+      "</div></div></section>";
+  }
+
+  function body() {
+    var b = host.querySelector("[data-body]"), si = C.siteIndex();
+    if (view === "board") {
+      b.innerHTML = boardHTML(si); K.R(b); return;
+    }
+    if (view === "ms") {
+      var tabs = IS_OPEN ? "" : '<div class="co-inner" style="border-top:1px solid var(--divider);border-bottom:0"><div class="tabs" role="tablist">' + ["非盲态", "盲态"].map(function (t, i) { return '<button type="button" role="tab" class="' + (i === blind ? "on" : "") + '" data-blind="' + i + '">' + t + "</button>"; }).join("") + '</div><span class="subtle" style="margin-left:auto;font-size:12px">标记「项目」的里程碑继承自立项配置，不可删除，名称、阶段、权重、时长和计划时期已锁定</span></div>';
+      b.innerHTML = "<div data-ms></div>";
+      PL.ms(b.querySelector("[data-ms]"), { mode: "center", title: "中心里程碑", desc: "", rows: msOf(si), templates: TPL, tplKind: "中心", prefix: "cm", above: tabs, onChange: function () { render(); } });
+      return;
+    }
+    var en = enrOf(si);
+    b.innerHTML = '<section class="card flush"><div class="co-inner"><div class="tabs" role="tablist"><button type="button" role="tab" class="' + (inner === "progress" ? "on" : "") + '" data-inner="progress">入组进度</button>' + (REQUIRE_CRA_PLAN ? '<button type="button" role="tab" class="' + (inner === "plan" ? "on" : "") + '" data-inner="plan">入组计划</button>' : "") + '</div><span class="subtle" style="margin-left:auto;font-size:12px">' + (inner === "plan" ? "入组周期继承项目设置（月），计划入组周期需在项目计划入组周期内" : "实际入组人数由 EDC 同步") + '</span></div><div data-en style="padding:16px var(--card-pad)"></div></section>';
+    if (inner === "progress") PL.enroll(b.querySelector("[data-en]"), { mode: "center-ro", range: en.range, unit: en.unit, total: en.total, plan: en.plan, actual: en.actual, showPlan: REQUIRE_CRA_PLAN, prefix: "cr" });
+    else PL.enroll(b.querySelector("[data-en]"), { mode: "center-edit", range: en.range, unit: en.unit, total: en.total, plan: en.plan, lockUnit: true, prefix: "ce", onSave: function (st) { en.plan = Object.assign({}, st.plan); en.total = st.total; en.range = st.range; render(); } });
+    K.R(b);
+  }
+
+  function render() {
+    var s = C.site();
+    host.innerHTML = K.header({ title: "中心看板", desc: siteLine(s), actions: segHTML() }) + '<div data-body></div>';
+    K.R(host);
+    body();
+  }
+
+  host.addEventListener("click", function (e) {
+    var v = e.target.closest("[data-view-btn]");
+    if (v) { view = v.getAttribute("data-view-btn"); render(); return; }
+    var bl = e.target.closest("[data-blind]");
+    if (bl) { blind = +bl.getAttribute("data-blind"); body(); return; }
+    var inn = e.target.closest("[data-inner]");
+    if (inn) { inner = inn.getAttribute("data-inner"); body(); }
+  });
+  document.addEventListener("site:change", render);
+  render();
+});
+</script>
+</body>
+</html>

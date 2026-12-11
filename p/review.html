@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 审查备案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<link rel="stylesheet" href="../assets/submission.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 中心 › 审查备案：?v=submission 递交管理 · ?v=approval 中心批件（均按当前中心）*/
+(function () {
+  var v = new URLSearchParams(location.search).get("v");
+  window.RV = v === "approval" ? "approval" : "submission";
+  var T = { submission: ["site_submission", "递交管理"], approval: ["approval_doc", "中心批件"] }[window.RV];
+  window.PAGE = { ctx: "project", top: "center", active: T[0], crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["审查备案"], [T[1]]] };
+})();
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/submission.js"></script>
+<script src="../assets/site-submission.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  /* 与项目页一致：视图内各区块之间留出统一间距（共享递交视图依赖） */
+  #view{display:flex;flex-direction:column;gap:var(--section-gap)}
+  .rv-files{display:flex;flex-direction:column;gap:2px;font-size:12px}
+  .rv-files a{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .rv-sec{font-size:13px;font-weight:600;margin:4px 0 12px;display:flex;align-items:center;gap:8px}
+  .rv-sec:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal-500)}
+  .rv-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
+  .rv-freq{padding:14px;border:1px solid var(--divider);border-radius:var(--radius);background:var(--sub-surface)}
+  .rv-freq .row{gap:8px}
+  .rv-stat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .rv-stat>div{padding:12px 14px;border:1px solid var(--divider);border-radius:var(--radius)}
+  .rv-stat .k{font-size:12px;color:var(--muted-foreground)}
+  .rv-stat .v{margin-top:4px;font:600 15px var(--font-num)}
+  .rv-pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 12px;border-radius:13px;font-size:13px;font-weight:600}
+  .rv-pill.ok{background:var(--success-bg);color:var(--success-text)}.rv-pill.soon{background:var(--warning-bg);color:var(--warning-text)}.rv-pill.exp{background:var(--danger-bg);color:var(--danger-text)}
+  @media (max-width:1000px){.rv-panel{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>上传伦理批件或机构受理回执后，我可以识别其中的审查日期、审查形式和结论，帮你填好审查记录。也可以提醒哪些中心的批件即将到期。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="scan-text" data-s="15"></i>从批件 PDF 识别审查信息</button>
+    <button><i data-i="alarm-clock" data-s="15"></i>列出 60 天内批件到期的中心</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  /* 递交管理：与项目「中心视角」点开某个中心后的页面共用同一视图 */
+  if (window.RV === "submission") {
+    var sdApi = window.SITE_SUBMISSION(document.getElementById("view"), {});
+    sdApi.show(window.CTMS.siteIndex());
+    document.addEventListener("site:change", function (e) { sdApi.show(e.detail.index); });
+    return;
+  }
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), RV = window.RV, TODAY = "2026-11-27";
+  var SUB_INST = { 1: "立项", 2: "备案", 3: "其他" }, FORM_INST = { 1: "会议", 2: "快审" };
+  var SUB_ETH = { 1: "备案", 2: "其他", 3: "初始审查", 4: "复审申请", 5: "免除伦理审查", 6: "跟踪审查 (修正案审查)", 7: "跟踪审查 (研究进展报告)", 8: "跟踪审查 (严重不良事件报告)", 9: "跟踪审查 (违背方案报告)", 10: "跟踪审查 (暂停/终止研究报告)" };
+  var FORM_ETH = { 1: "会议", 2: "快速", 3: "备案", 4: "其他" };
+  var ymd = function (t) { return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };   /* 本地日期，避免 toISOString 的时区偏移 */
+  var o = function (m) { return Object.keys(m).map(function (k) { return { label: m[k], value: k }; }); };
+  var addD = function (d, n, u) { var t = new Date(d + "T00:00:00"); if (u === "year") t.setFullYear(t.getFullYear() + n); else if (u === "quarter") t.setMonth(t.getMonth() + n * 3); else t.setMonth(t.getMonth() + n); return ymd(t); };
+
+  /* ---------------- 每个中心的审查记录（虚构示例）---------------- */
+  var DATA = {};
+  function dataOf(i) {
+    if (DATA[i]) return DATA[i];
+    var sh = [0, -35, -330, 20, 40, 10, 90, 30][i] || 0;
+    var shift = function (d) { var t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + sh); return ymd(t); };
+    var inst = [
+      { id: 1, sub: 1, desc: "XG102-301 项目立项审查（方案 V1.1、IB 2025 版）", ps: shift("2025-11-10"), pp: shift("2025-12-05"), as: shift("2025-11-12"), form: 1, rd: shift("2025-11-28"), result: "同意立项", ap: shift("2025-12-02"), rdesc: "机构办会议审查通过", remark: "", files: [{ n: "立项申请表.pdf", m: "420 KB" }], user: "李娜", ct: shift("2025-11-12") + " 10:20:11" },
+      { id: 2, sub: 2, desc: "方案 V2.0 修订备案", ps: shift("2025-12-10"), pp: shift("2025-12-20"), as: shift("2025-12-11"), form: 2, rd: shift("2025-12-15"), result: "备案通过", ap: shift("2025-12-16"), rdesc: "", remark: "", files: [{ n: "方案修订说明.pdf", m: "210 KB" }], user: "李娜", ct: shift("2025-12-11") + " 09:02:44" },
+      { id: 3, sub: 3, desc: "研究者变更（新增 Sub-I）", ps: shift("2026-03-01"), pp: shift("2026-03-15"), as: "", form: "", rd: "", result: "", ap: "", rdesc: "", remark: "材料准备中", files: [], user: "王芳", ct: shift("2026-02-20") + " 15:11:09" }
+    ];
+    var eth = [
+      { id: 1, sub: 3, desc: "XG102-301 初始审查（方案 V1.1、ICF V1.1）", ps: shift("2025-12-01"), pp: shift("2025-12-25"), as: shift("2025-12-03"), form: 1, other: "", rd: shift("2025-12-18"), result: "同意", ap: shift("2025-12-22"), rdesc: "伦理委员会会议审查，同意开展", remark: "", files: [{ n: "伦理递交信.pdf", m: "180 KB" }, { n: "方案V1.1.pdf", m: "2.1 MB" }], appr: [{ n: "伦理批件-初始审查.pdf", m: "640 KB" }], user: "李娜", ct: shift("2025-12-03") + " 11:30:52" },
+      { id: 2, sub: 6, desc: "方案 V2.0 修正案审查", ps: shift("2026-01-05"), pp: shift("2026-01-30"), as: shift("2026-01-06"), form: 2, other: "", rd: shift("2026-01-20"), result: "同意", ap: shift("2026-01-22"), rdesc: "快速审查同意", remark: "", files: [{ n: "修正案申请.pdf", m: "320 KB" }], appr: [{ n: "伦理批件-修正案V2.0.pdf", m: "580 KB" }], user: "李娜", ct: shift("2026-01-06") + " 14:08:17" },
+      { id: 3, sub: 7, desc: "年度研究进展报告", ps: shift("2026-11-10"), pp: shift("2026-12-10"), as: shift("2026-11-12"), form: 4, other: "书面审查", rd: "", result: "", ap: "", rdesc: "", remark: "等待伦理办反馈", files: [{ n: "年度进展报告2026.pdf", m: "1.2 MB" }], appr: [], user: "王芳", ct: shift("2026-11-12") + " 10:45:00" },
+      { id: 4, sub: 8, desc: "SAE 报告（受试者 S01003）", ps: shift("2026-04-18"), pp: "", as: shift("2026-04-18"), form: 3, other: "", rd: shift("2026-04-25"), result: "已知悉", ap: "", rdesc: "", remark: "", files: [{ n: "SAE报告表.pdf", m: "260 KB" }], appr: [], user: "李娜", ct: shift("2026-04-18") + " 18:20:31" }
+    ];
+    return (DATA[i] = { inst: inst, ethics: eth, freq: { n: 1, u: "year" } });
+  }
+
+  /* ---------------- 机构审查 / 伦理审查 ---------------- */
+  function filesHtml(fs) { return fs && fs.length ? '<span class="rv-files">' + fs.map(function (f) { return '<a href="#" data-file="' + esc(f.n) + '">' + I("paperclip", 12) + esc(f.n) + "</a>"; }).join("") + "</span>" : '<span class="subtle">-</span>'; }
+  function d(v) { return v ? '<span class="num">' + v + "</span>" : '<span class="subtle">-</span>'; }
+  function reviewDlg(r, mode) {
+    var eth = RV === "ethics" || mode === "ethics-view", view = mode === "view" || mode === "ethics-view", v = r || {}, st = { form: v.form ? String(v.form) : "", files: (v.files || []).slice(), appr: (v.appr || []).slice() };
+    var SUB = eth ? SUB_ETH : SUB_INST, FORM = eth ? FORM_ETH : FORM_INST;
+    function body() {
+      if (view) return '<div class="rv-sec">基本信息</div>' + K.dl([{ field_label: "递交类型", value: SUB[v.sub] || "-" }, { field_label: "计划递交日期", value: v.ps }, { field_label: "计划通过日期", value: v.pp }, { field_label: "实际递交日期", value: v.as }, { field_label: "审查描述", value: v.desc }], 2) +
+        '<div style="margin:12px 0 16px">' + filesHtml(v.files) + '</div><div class="rv-sec">审查结果</div>' + K.dl([{ field_label: "审查形式", value: (FORM[v.form] || "-") + (v.form === 4 && v.other ? "（" + v.other + "）" : "") }, { field_label: "审查日期", value: v.rd }, { field_label: "实际通过日期", value: v.ap }, { field_label: "审查结果", value: v.result }, { field_label: "结果描述", value: v.rdesc }, { field_label: "备注", value: v.remark }], 2) +
+        (eth ? '<div class="rv-sec" style="margin-top:16px">批件</div>' + filesHtml(v.appr) : "");
+      var up = function (k, label) { return '<div class="field full"><span class="label">' + label + '</span><div data-up="' + k + '">' + F.control({ field_type: "file", files: st[k], accept: "可上传多个附件，最多 10 个" }, "rv_" + k) + "</div></div>"; };
+      return '<div class="rv-sec">基本信息</div>' + F.group([
+        { field_name: "sub", field_label: "递交类型", field_type: "select", value: v.sub ? String(v.sub) : "", field_options: o(SUB) }, { field_name: "ps", field_label: "计划递交日期", field_type: "date", value: v.ps || "" },
+        { field_name: "pp", field_label: "计划通过日期", field_type: "date", value: v.pp || "" }, { field_name: "as", field_label: "实际递交日期", field_type: "date", value: v.as || "" },
+        { field_name: "desc", field_label: "审查描述", field_type: "textarea", rows: 2, value: v.desc || "" }], { cols: 2, prefix: "rv" }) +
+        '<div class="form-grid" style="--cols:1;margin-top:var(--form-gap-y)">' + up("files", "递交文件（可上传多个附件）") + "</div>" +
+        '<div class="rv-sec" style="margin-top:20px">审查结果</div>' + F.group([
+          { field_name: "form", field_label: "审查形式", field_type: "select", value: st.form, field_options: o(FORM) }].concat(eth && st.form === "4" ? [{ field_name: "other", field_label: "其他审查形式", field_type: "text", value: v.other || "" }] : []).concat([
+          { field_name: "rd", field_label: "审查日期", field_type: "date", value: v.rd || "" }, { field_name: "ap", field_label: "实际通过日期", field_type: "date", value: v.ap || "" },
+          { field_name: "result", field_label: "审查结果", field_type: "text", value: v.result || "", placeholder: "如：同意 / 修改后同意 / 不同意" },
+          { field_name: "rdesc", field_label: "结果描述", field_type: "textarea", rows: 2, value: v.rdesc || "" }]), { cols: 2, prefix: "rv" }) +
+        (eth ? '<div class="form-grid" style="--cols:1;margin-top:var(--form-gap-y)">' + up("appr", "批件") + "</div>" : "") +
+        '<div style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "remark", field_label: "备注", field_type: "textarea", rows: 2, value: v.remark || "", placeholder: "选填" }], { cols: 1, prefix: "rv" }) + "</div>";
+    }
+    var name = eth ? "伦理审查" : "机构审查";
+    var api = K.dialog({ title: (view ? "查看" : r ? "编辑" : "新增") + name, desc: C.site().no + " " + esc(C.site().name), icon: eth ? "scale" : "landmark", size: "lg", body: body(), okText: r ? "保存" : "提交",
+      footer: view ? '<button type="button" class="btn primary" data-x>关闭</button>' : undefined,
+      onOk: view ? null : function () {
+        var g = function (n) { var el = document.getElementById("rv_" + n); if (!el) return ""; return el.matches("[data-select]") ? (el.querySelector(".val.placeholder") ? "" : el.querySelector(".val").textContent) : el.value.trim(); };
+        var key = function (m, lb) { return +Object.keys(m).filter(function (k) { return m[k] === lb; })[0] || ""; };
+        var rec = { sub: key(SUB, g("sub")), ps: g("ps"), pp: g("pp"), as: g("as"), desc: g("desc"), form: key(FORM, g("form")), other: g("other"), rd: g("rd"), ap: g("ap"), result: g("result"), rdesc: g("rdesc"), remark: g("remark"), files: st.files, appr: st.appr };
+        var list = dataOf(C.siteIndex())[eth ? "ethics" : "inst"];
+        if (r) Object.assign(r, rec); else { rec.id = Math.max.apply(null, [0].concat(list.map(function (x) { return x.id; }))) + 1; rec.user = "李娜"; rec.ct = "2026-11-27 10:24:36"; list.unshift(rec); r = rec; }
+        render(r.id); window.toast({ type: "success", title: "保存成功", desc: name + " · " + (rec.desc || SUB[rec.sub] || "") });
+      } });
+    if (!view) {
+      api.el.addEventListener("change", function (e) { if (e.target.id === "rv_form" && e.detail && eth) { st.form = e.detail.value; var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); } });
+      api.el.addEventListener("click", function (e) {
+        var u = e.target.closest("[data-up]"); if (!u) return; var k = u.getAttribute("data-up"), rm = e.target.closest('button[aria-label="移除"]');
+        if (rm) st[k].splice(Array.prototype.indexOf.call(u.querySelectorAll(".file-row"), rm.closest(".file-row")), 1);
+        else if (e.target.closest(".dropzone")) { if (st[k].length >= 10) { window.toast({ type: "warning", title: "最多上传 10 个附件" }); return; } st[k].push(k === "appr" ? { n: "伦理批件-" + (st[k].length + 1) + ".pdf", m: "560 KB" } : { n: "递交文件-" + (st[k].length + 1) + ".pdf", m: "320 KB" }); }
+        else return;
+        u.innerHTML = F.control({ field_type: "file", files: st[k], accept: "可上传多个附件，最多 10 个" }, "rv_" + k); K.R(u);
+      });
+    }
+  }
+  function listView(hl) {
+    var eth = RV === "ethics", si = C.siteIndex(), s = C.site(), rows = dataOf(si)[eth ? "ethics" : "inst"], SUB = eth ? SUB_ETH : SUB_INST, FORM = eth ? FORM_ETH : FORM_INST, name = eth ? "伦理审查" : "机构审查";
+    host.innerHTML = K.header({ title: name, desc: '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) + " · " + (eth ? "记录伦理委员会的各类审查与批件；上传了批件的记录会出现在「中心批件」的历史批件中。" : "记录本中心临床试验机构的立项、备案等审查。"), actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" }) + "<div data-lst></div>";
+    var cols = [
+      { label: "递交类型", w: 150, render: function (r) { return r.sub ? esc(SUB[r.sub]) : '<span class="subtle">-</span>'; } },
+      { label: "审查描述", w: 240, render: function (r) { return '<div class="truncate" style="max-width:260px" title="' + esc(r.desc) + '">' + esc(r.desc || "-") + "</div>"; } },
+      { label: "计划递交日期", render: function (r) { return d(r.ps); } }, { label: "计划通过日期", render: function (r) { return d(r.pp); } }, { label: "实际递交日期", render: function (r) { return d(r.as); } },
+      { label: "审查形式", render: function (r) { return r.form ? esc(FORM[r.form]) + (r.form === 4 && r.other ? '<span class="subtle">（' + esc(r.other) + "）</span>" : "") : '<span class="subtle">-</span>'; } },
+      { label: "审查日期", render: function (r) { return d(r.rd); } }, { label: "审查结果", render: function (r) { return r.result ? esc(r.result) : '<span class="subtle">-</span>'; } },
+      { label: "实际通过日期", render: function (r) { return d(r.ap); } }
+    ];
+    if (eth) cols.push({ label: "批件", render: function (r) { return r.appr && r.appr.length ? '<span class="badge info sq">' + I("file-check", 11) + "已上传 " + r.appr.length + "</span>" : '<span class="subtle">-</span>'; } });
+    cols.push({ label: "创建人", render: function (r) { return K.avatar(r.user); } }, { label: "创建时间", render: function (r) { return d(r.ct.slice(0, 10)); } });
+    K.list(host.querySelector("[data-lst]"), {
+      title: name, key: "id", rows: rows, search: false, colsBtn: false,
+      cols: cols,
+      actions: function (r) { return [
+        { key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { reviewDlg(r, "view"); } },
+        { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { reviewDlg(r); } },
+        { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除" + name, danger: true, okText: "确定", desc: "确定要删除这条" + name + "记录吗？此操作无法撤销。", onOk: function () { rows.splice(rows.indexOf(r), 1); listView(); window.toast({ type: "success", title: "删除成功" }); } }); } }
+      ]; },
+      onRow: function (r) { reviewDlg(r, "view"); },
+      emptyIcon: eth ? "scale" : "landmark", emptyTitle: "暂无" + name + "记录", emptyDesc: "点击「新增」登记递交与审查结果。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    host.onclick = function (e) { if (e.target.closest("[data-new]")) reviewDlg(null); var f = e.target.closest("[data-file]"); if (f) { e.preventDefault(); window.toast({ type: "info", title: "预览文件", desc: f.getAttribute("data-file") }); } };
+    K.R(host);
+  }
+
+  /* ---------------- 中心批件：审查频率 + 批件状态 + 历史批件 ---------------- */
+  var UNIT = { year: "年", month: "月", quarter: "季" };
+  function apprView() {
+    var si = C.siteIndex(), s = C.site(), dt = dataOf(si), hist = dt.ethics.filter(function (r) { return r.appr && r.appr.length; }), fq = dt.freq;
+    var latest = hist.map(function (r) { return r.rd; }).filter(Boolean).sort().pop() || "";
+    var next = latest ? addD(latest, fq.n, fq.u) : "", days = next ? Math.round((new Date(next) - new Date(TODAY)) / 864e5) : null;
+    var stt = !latest ? null : days < 0 ? ["exp", "已过期", "circle-x"] : days <= 30 ? ["soon", "即将过期", "alarm-clock"] : ["ok", "生效中", "circle-check"];
+    host.innerHTML = K.header({ title: "中心批件", desc: '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) }) +
+      (stt && stt[0] === "exp" ? '<div class="alert danger" style="margin-top:var(--section-gap)">' + I("circle-x", 15) + "<span><b>批件已过期，请尽快处理申请更新！</b> 下次审查日期 " + next + "，已超过 " + -days + " 天。</span></div>" : "") +
+      '<div style="margin-top:var(--section-gap)">' + K.section("中心批件", '<div class="rv-panel"><div class="rv-freq"><div class="rv-sec">审查频率配置</div><div class="row" style="flex-wrap:wrap"><span>每</span><div class="input" style="width:80px"><input id="fq_n" class="num" inputmode="numeric" value="' + fq.n + '"></div>' +
+        F.control({ field_type: "select", value: fq.u, field_options: [{ label: "年", value: "year" }, { label: "月", value: "month" }, { label: "季", value: "quarter" }] }, "fq_u").replace('class="select"', 'class="select" style="width:90px"') + '<span>审查一次</span></div><div class="hint" style="margin-top:8px">下次审查日期 = 最新批件审查日期 + 审查频率；到期前 30 天显示「即将过期」</div><button type="button" class="btn primary" data-fq-save style="margin-top:12px">' + I("save", 15) + "保存配置</button></div>" +
+        '<div><div class="rv-sec">批件状态</div><div class="rv-stat"><div><div class="k">当前状态</div><div class="v">' + (stt ? '<span class="rv-pill ' + stt[0] + '">' + I(stt[2], 14) + stt[1] + "</span>" : '<span class="subtle">暂无批件</span>') + '</div></div><div><div class="k">审查频率</div><div class="v">每' + fq.n + UNIT[fq.u] + '审查一次</div></div><div><div class="k">最新批件审查日期</div><div class="v">' + (latest || "-") + '</div></div><div><div class="k">下次审查日期</div><div class="v"' + (stt && stt[0] !== "ok" ? ' style="color:var(--' + (stt[0] === "exp" ? "danger" : "warning") + '-text)"' : "") + ">" + (next || "-") + (days != null && days >= 0 ? '<span class="subtle" style="font-size:12px;font-weight:400;margin-left:6px">（剩余 ' + days + " 天）</span>" : "") + "</div></div></div></div></div>",
+        { desc: "配置审查频率，最新批件审查日期从伦理审查自动获取", tools: '<button type="button" class="btn ghost icon sm" data-refresh-ap title="刷新" aria-label="刷新">' + I("refresh-cw", 15) + "</button>" }) + "</div><div data-lst></div>";
+    K.list(host.querySelector("[data-lst]"), {
+      title: "历史批件信息", key: "id", rows: hist, search: false, colsBtn: false,
+      above: '<div class="row between"><div><b style="font-weight:600">历史批件信息</b><span class="subtle" style="font-size:12px;margin-left:8px">展示伦理审查中上传了批件文件的记录</span></div><a class="btn ghost sm" href="review.html?v=submission">' + I("external-link", 13) + "前往递交管理</a></div>",
+      cols: [
+        { label: "递交类型", w: 160, render: function (r) { return esc(SUB_ETH[r.sub]); } }, { label: "审查描述", w: 220, render: function (r) { return '<div class="truncate" style="max-width:240px">' + esc(r.desc) + "</div>"; } },
+        { label: "递交文件", render: function (r) { return filesHtml(r.files); } }, { label: "审查日期", render: function (r) { return d(r.rd); } }, { label: "批件通过日期", render: function (r) { return d(r.ap); } }, { label: "批件文件", render: function (r) { return filesHtml(r.appr); } }
+      ],
+      actions: function (r) { return [{ key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { reviewDlg(r, "ethics-view"); } }]; },
+      emptyIcon: "stamp", emptyTitle: "暂无历史批件", emptyDesc: "在伦理审查中上传批件后会显示在这里。"
+    });
+    host.onclick = function (e) {
+      if (e.target.closest("[data-refresh-ap]")) { apprView(); window.toast({ type: "info", title: "已刷新", desc: "批件状态已重新计算" }); return; }
+      var f = e.target.closest("[data-file]"); if (f) { e.preventDefault(); window.toast({ type: "info", title: "预览文件", desc: f.getAttribute("data-file") }); return; }
+      var b = e.target.closest("[data-fq-save]"); if (!b) return;
+      var n = parseInt(document.getElementById("fq_n").value, 10); if (!(n >= 1)) { window.toast({ type: "danger", title: "审查频率至少为 1" }); return; }
+      var lb = document.querySelector("#fq_u .val").textContent; K.busy(b, 600).then(function () { fq.n = n; fq.u = { "年": "year", "月": "month", "季": "quarter" }[lb]; apprView(); window.toast({ type: "success", title: "保存成功", desc: "每" + n + lb + "审查一次" }); });
+    };
+    K.R(host);
+  }
+  function render(hl) { host.onclick = null; if (RV === "approval") apprView(); else listView(hl); }
+  document.addEventListener("site:change", function () { render(); });
+  render();
+});
+</script>
+</body>
+</html>

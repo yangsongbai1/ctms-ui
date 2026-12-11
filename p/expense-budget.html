@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 预算管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "budget", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["费用管理"], ["预算管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .bg-use{display:flex;align-items:center;gap:8px;min-width:130px}
+  .bg-use .progress{flex:1}
+  .bg-use .num{width:46px;text-align:right;font-size:12px;color:var(--muted-foreground)}
+  .bg-use.hi .num{color:var(--warning-text)}
+  .bg-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+  .bg-sum>div{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .bg-sum .k{font-size:12px;color:var(--muted-foreground)}
+  .bg-sum .v{margin-top:2px;font:600 16px var(--font-num)}
+  .bg-tip{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius);background:var(--info-bg);border:1px solid var(--info-bd);color:var(--info-text);font-size:13px;margin-bottom:12px}
+  @media (max-width:900px){.bg-sum{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你分析预算：对比各服务类型的合同金额与已消耗金额，找出使用率偏高的服务项。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="chart-column" data-s="15"></i>哪些服务项的预算使用率超过 80%</button>
+    <button><i data-i="list-checks" data-s="15"></i>按服务类型汇总剩余预算</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+
+  /* ---------------- 枚举（取自 budget_management/const.ts：STATUS_MAP）---------------- */
+  var PST = { 1: ['warning', '审批中'], 2: ['danger', '已驳回'], 3: ['info', '收款中'], 4: ['success', '已完成'] };
+
+  /* ---------------- 服务明细（对应 costManagementGetBudgetStats 的 items；金额单位 CNY；ch 工时消耗，ca 总消耗金额）---------------- */
+  var ROWS = [
+    { id: 1, type: '监查服务', content: '常规监查访视（含监查报告）', hours: 480, qty: 24, price: 3200, unit: '次', total: 76800, ch: 312, ca: 49920 },
+    { id: 2, type: '监查服务', content: '中心启动与关闭访视', hours: 120, qty: 8, price: 4500, unit: '次', total: 36000, ch: 96, ca: 28800 },
+    { id: 3, type: '项目管理', content: '项目经理统筹与申办方沟通', hours: 360, qty: 12, price: 6800, unit: '月', total: 81600, ch: 240, ca: 54400 },
+    { id: 4, type: '数据管理', content: 'EDC 数据核查与质疑管理', hours: 200, qty: 10, price: 3800, unit: '月', total: 38000, ch: 188, ca: 35720 },
+    { id: 5, type: '医学事务', content: '严重不良事件审核与医学监查', hours: 90, qty: 6, price: 5200, unit: '月', total: 31200, ch: 118, ca: 40908 },
+    { id: 6, type: '稽查支持', content: '稽查准备与迎检陪同', hours: 60, qty: 3, price: 7200, unit: '次', total: 21600, ch: 12, ca: 4320 }
+  ];
+
+  /* 点“查看”后弹窗里的付款记录（对应 costManagementGetBudgetDetail）：按消耗拆成三笔，状态随进度变化 */
+  function detOf(r) {
+    var a = Math.round(r.total * 0.4), b = Math.round(r.total * 0.35), c = r.total - a - b;
+    var h1 = Math.round(r.ch * 0.4), h2 = Math.round(r.ch * 0.35);
+    return [
+      { id: r.id * 10 + 1, total: a, hours: h1, st: 4 },
+      { id: r.id * 10 + 2, total: b, hours: h2, st: r.ca >= r.total ? 4 : 3 },
+      { id: r.id * 10 + 3, total: c, hours: r.ch - h1 - h2, st: r.id % 3 === 0 ? 2 : 1 }
+    ];
+  }
+  function pctOf(r) { return r.total > 0 ? r.ca / r.total * 100 : 0; }
+  function sumAll() {
+    var t = 0, u = 0;
+    ROWS.forEach(function (r) { t += r.total; u += r.ca; });
+    return { t: t, u: u, rem: t - u, rate: t > 0 ? u / t * 100 : 0 };
+  }
+  function useBar(r) {
+    var p = pctOf(r);
+    return '<div class="bg-use' + (p >= 80 ? ' hi' : '') + '"><div class="progress sm"><i style="width:' + Math.min(100, p) + '%' + (p > 100 ? ';background:var(--destructive)' : '') + '"></i></div><span class="num">' + p.toFixed(1) + '%</span></div>';
+  }
+
+  /* ---------------- 查看详情弹窗 ---------------- */
+  function detailDlg(r) {
+    var list = detOf(r), sum = 0;
+    list.forEach(function (d) { sum += d.total; });
+    var rows = list.map(function (d) {
+      return '<tr><td>' + esc(r.type) + '</td><td>' + esc(r.content) + '</td><td class="r num">' + K.money(d.total, 'CNY') + '</td><td class="r num">' + d.hours + '</td><td>' + K.status(PST, d.st) + '</td><td class="r"><button type="button" class="btn ghost icon sm" data-pay="' + d.id + '" aria-label="查看付款申请" title="查看">' + I('eye', 14) + '</button></td></tr>';
+    }).join('');
+    var body = '<div class="bg-sum"><div><div class="k">合同总金额</div><div class="v">' + K.money(r.total, 'CNY') + '</div></div><div><div class="k">付款记录合计</div><div class="v">' + K.money(sum, 'CNY') + '</div></div><div><div class="k">工时消耗</div><div class="v">' + r.ch + ' / ' + r.hours + ' 小时</div></div></div>' +
+      '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl" aria-label="付款记录"><thead><tr><th>服务类型</th><th>服务内容</th><th class="r">付款金额</th><th class="r">工时消耗</th><th>状态</th><th class="r" style="width:60px">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    var api = K.dialog({ title: '查看详情', desc: esc(r.type) + ' · ' + esc(r.content), icon: 'eye', size: 'lg', body: body, footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+    api.el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-pay]')) window.toast({ type: 'info', title: '付款申请', desc: '以只读方式打开该笔付款申请表单' });
+    });
+  }
+
+  /* ---------------- 页面 ---------------- */
+  function viewList() {
+    var s = sumAll();
+    host.innerHTML = K.header({ title: '预算管理', desc: '按服务类型汇总合同预算与已消耗金额；点击“查看”可查看该服务项下的付款记录。金额单位 CNY。' }) + '<div data-lst></div>';
+    K.list(host.querySelector('[data-lst]'), {
+      title: '预算明细', key: 'id', rows: ROWS, search: false, colsBtn: false,
+      stats: [
+        { label: '总预算', icon: 'wallet', value: K.money(s.t, 'CNY'), foot: '共 ' + ROWS.length + ' 个服务项' },
+        { label: '已使用', icon: 'receipt', value: K.money(s.u, 'CNY'), foot: '按工时与付款记录累计' },
+        { label: '剩余预算', icon: 'banknote', value: K.money(s.rem, 'CNY'), foot: s.rem < 0 ? '已超出总预算' : '尚可使用' },
+        { label: '使用率', icon: 'chart-column', value: s.rate.toFixed(1), unit: '%', bar: Math.min(100, s.rate) }
+      ],
+      cols: [
+        { label: '服务类型', w: 110, render: function (r) { return esc(r.type); } },
+        { label: '服务内容', w: 220, render: function (r) { return '<div class="truncate" style="max-width:260px" title="' + esc(r.content) + '">' + esc(r.content) + '</div>'; } },
+        { label: '合同工时', align: 'r', render: function (r) { return String(r.hours); } },
+        { label: '数量', align: 'r', render: function (r) { return String(r.qty); } },
+        { label: '单价', align: 'r', w: 110, render: function (r) { return K.money(r.price, 'CNY'); } },
+        { label: '单位', render: function (r) { return esc(r.unit); } },
+        { label: '总金额', align: 'r', w: 120, render: function (r) { return K.money(r.total, 'CNY'); } },
+        { label: '工时消耗', align: 'r', render: function (r) { return String(r.ch); } },
+        { label: '总消耗金额', align: 'r', w: 120, render: function (r) { return K.money(r.ca, 'CNY'); } },
+        { label: '使用率', w: 170, render: useBar }
+      ],
+      actions: function (r) { return [{ key: 'view', label: '查看', icon: 'eye', inline: true, iconOnly: true, run: function () { detailDlg(r); } }]; },
+      onRow: detailDlg
+    });
+    K.R(host);
+  }
+  viewList();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 费用申请</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "expense", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["费用管理"], ["费用申请"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .sum-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .sum-strip .card{padding:12px 14px}
+  .sum-strip .s-l{font-size:12px;color:var(--muted-foreground);display:flex;align-items:center;gap:6px}
+  .sum-strip .s-v{margin-top:4px;font:600 18px/26px var(--font-num)}
+  .sum-strip .s-v small{font-size:12px;font-weight:500;color:var(--muted-foreground);margin-left:4px}
+  .amt-stack{display:flex;flex-direction:column;gap:2px;align-items:flex-end}
+  .type-chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:12px;background:var(--muted);color:var(--gray-700);white-space:nowrap}
+  .type-chip.corp{background:var(--info-bg);color:var(--info-text)}
+  .view-hd{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--divider);margin-bottom:16px}
+  .view-hd h2{font-size:18px;font-weight:600;margin:0}
+  .view-hd .sp{flex:1}
+  .stack{display:flex;flex-direction:column;gap:16px}
+  .exp-item .item-hd{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .exp-item .item-no{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font:600 12px var(--font-num);background:var(--primary-soft);color:var(--primary-text)}
+  .exp-item .item-amt{margin-left:auto;font:600 16px var(--font-num);color:var(--primary-text)}
+  .sub-hd{font-size:13px;font-weight:600;color:var(--gray-700);margin:14px 0 8px}
+  .total-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
+  .amount-lg{font:600 22px/30px var(--font-num);letter-spacing:-.01em}
+  .attach-row{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--divider)}
+  .attach-row:first-child{border-top:0;padding-top:0}
+  .attach-row .a-t{font-weight:500}
+  .attach-row .a-t .req{color:var(--destructive);margin-left:2px}
+  .attach-row .a-d{font-size:12px;color:var(--muted-foreground);margin-top:2px}
+  .foot-bar{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);margin-top:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md)}
+  .foot-bar .sp{flex:1}
+  .kv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 24px}
+  .kv-grid .k{font-size:12px;color:var(--muted-foreground)}
+  .kv-grid .v{margin-top:4px;font-weight:500;word-break:break-all}
+  .kv-grid .span-3{grid-column:1/-1}
+  .ai-check{display:flex;gap:8px;padding:8px 10px;border-radius:var(--radius);background:var(--ai-bg);border:1px solid var(--ai-bd);font-size:12px;color:var(--ai-text)}
+  .ai-check+.ai-check{margin-top:6px}
+  .ai-check.ok{background:var(--success-bg);border-color:var(--success-bd);color:var(--success-text)}
+  .mail-notice{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius);background:var(--info-bg);border:1px solid var(--info-bd);color:var(--info-text);font-size:13px}
+  @media (max-width:900px){.sum-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.kv-grid{grid-template-columns:1fr}.attach-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你检查费用申请：核对费用项必填字段、比对合同与预算、提示缺失附件。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>预审这笔申请，标出缺失项</button>
+    <button><i data-i="paperclip" data-s="15"></i>对照合同检查附件是否齐全</button>
+    <button><i data-i="chart-column" data-s="15"></i>按费用项汇总本月申请金额</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+
+  /* ---------------- 枚举（取自 lib/constants/expense.ts）---------------- */
+  var ST = { 0: ['dashed', '草稿'], 1: ['warning', '审批中'], 2: ['danger', '已拒绝'], 3: ['success', '已通过'], 4: ['info', '报销中'], 5: ['danger', '报销拒绝'], 6: ['neutral', '已报销'], 7: ['danger', '报销撤销'], 8: ['danger', '申请撤销'], 9: ['warning', '申办方审批中'], 10: ['success', '申办方通过'], 11: ['danger', '申办方拒绝'] };
+  var EDITABLE = { 0: 1, 2: 1, 8: 1, 11: 1 }; /* 对应 canEditExpenseApplicationFromDetail：草稿 / 已拒绝 / 申请撤销 / 申办方拒绝 */
+  var CUR = { CNY: ['¥', '人民币 (CNY)'], USD: ['$', '美元 (USD)'], SGD: ['S$', '新加坡元 (SGD)'], JPY: ['¥', '日元 (JPY)'] };
+  var PAY_TYPE = { 1: '供应商付款', 2: '中心付款', 3: '其他' };
+  var PAY_METHOD = { 1: '现金', 2: '电汇', 3: '支票', 4: '银行卡', 5: '货记', 6: '其他' };
+  var NODE = { 1: '首付款', 2: '里程碑付款', 3: '尾款', 4: '其他' };
+  var SPECIAL = { 1: '首次付款', 2: '超合同金额付款', 3: '提前付款', 4: '紧急付款' };
+  var TAX = { 1: 6, 2: 9, 3: 13 };
+  var INVOICE = ['增值税专用发票', '增值税普通发票', '定额发票', '其他'];
+  var ME = '李娜';
+  function optsOf(m) { return Object.keys(m).map(function (k) { return { label: m[k], value: k }; }); }
+
+  /* ---------------- 列表示例数据（corp: 1 对公；pay: 付款类型；ext: 对外付款日期）---------------- */
+  var ROWS = [
+    { id: 187, no: 'FY-2026-0187', user: '张伟', corp: 0, st: 1, purpose: '01 中心第 3 次监查差旅', start: '2026-12-02', end: '2026-12-04', amt: [['CNY', 3280]], created: '2026-11-26 16:20:11' },
+    { id: 186, no: 'FY-2026-0186', user: '李娜', corp: 1, pay: 2, st: 9, purpose: '02 中心伦理审查费续期', amt: [['CNY', 12000]], created: '2026-11-25 10:02:37' },
+    { id: 185, no: 'FY-2026-0185', user: '李娜', corp: 0, st: 3, purpose: '研究者会议场地与餐饮', start: '2026-11-20', end: '2026-11-21', amt: [['CNY', 46500]], created: '2026-11-18 09:41:02' },
+    { id: 184, no: 'FY-2026-0184', user: '刘洋', corp: 0, st: 2, purpose: '受试者交通补贴（11 月）', start: '2026-11-01', end: '2026-11-30', amt: [['CNY', 860]], created: '2026-11-21 18:12:40' },
+    { id: 183, no: 'FY-2026-0183', user: '赵敏', corp: 1, pay: 1, st: 1, purpose: '中心实验室 PK 样本检测', amt: [['CNY', 18400]], created: '2026-11-21 11:30:15' },
+    { id: 182, no: 'FY-2026-0182', user: '王磊', corp: 1, pay: 1, st: 3, purpose: '生物样本冷链运输', amt: [['CNY', 2150]], created: '2026-11-20 15:08:52', ext: '2026-11-27' },
+    { id: 181, no: 'FY-2026-0181', user: '张伟', corp: 0, st: 4, purpose: '04 中心启动访视差旅', start: '2026-11-10', end: '2026-11-12', amt: [['CNY', 4120]], created: '2026-11-09 09:15:33' },
+    { id: 180, no: 'FY-2026-0180', user: '李娜', corp: 0, st: 6, purpose: '国际研究者会议注册与差旅', start: '2026-10-18', end: '2026-10-22', amt: [['CNY', 9800], ['USD', 1200]], created: '2026-10-12 17:44:09' },
+    { id: 179, no: 'FY-2026-0179', user: '李娜', corp: 0, st: 0, purpose: '11 中心关闭访视差旅', start: '2026-12-08', end: '2026-12-09', amt: [['CNY', 2960]], created: '2026-11-24 14:05:09' },
+    { id: 178, no: 'FY-2026-0178', user: '李娜', corp: 1, pay: 2, st: 3, purpose: '07 中心研究费首付款', amt: [['CNY', 80000]], created: '2026-11-15 10:20:46' },
+    { id: 177, no: 'FY-2026-0177', user: '王芳', corp: 0, st: 8, purpose: '伦理会议差旅', start: '2026-11-12', end: '2026-11-13', amt: [['CNY', 1840]], created: '2026-11-10 08:52:21' },
+    { id: 176, no: 'FY-2026-0176', user: '李娜', corp: 1, pay: 1, st: 11, purpose: 'EDC 系统年度服务费', amt: [['CNY', 36000]], created: '2026-11-05 13:27:18' }
+  ];
+
+  /* ---------------- 列表 ---------------- */
+  var L = null;
+  function amtStack(r) {
+    return '<div class="amt-stack">' + r.amt.map(function (a) { return '<span class="num">' + K.money(a[1], a[0]) + ' <small class="subtle">' + a[0] + '</small></span>'; }).join('') + '</div>';
+  }
+  function openRow(r) { if (EDITABLE[r.st]) go('form', r.id, 'edit'); else go('detail', r.id); }
+  function historyDlg(r) {
+    var it = [{ t: r.user + ' 提交申请', d: r.created, tone: 'success', icon: 'send' }];
+    if (r.st === 1 || r.st === 9) it.push({ t: '等待项目经理 陈静 审批', d: '审批中', tone: 'warning', icon: 'clock-3' });
+    if (r.st === 2 || r.st === 11) it.push({ t: '项目经理 陈静 拒绝', d: '2026-11-26 09:12:08', tone: 'danger', icon: 'x', q: '合同编号与金额不一致，请核对后重新提交。' });
+    if (r.st === 3 || (r.st >= 4 && r.st <= 6) || r.st === 10) it.push({ t: '项目经理 陈静 审批通过', d: '2026-11-26 10:05:41', tone: 'success', icon: 'check' });
+    if (r.st === 8) it.push({ t: r.user + ' 撤销审批', d: '2026-11-25 15:30:02', tone: 'warning', icon: 'rotate-ccw' });
+    K.dialog({ title: '审批历史', desc: r.no, icon: 'history', body: K.timeline(it), footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+  }
+  function simpleDlg(r, c) {
+    K.dialog({ title: c.title, desc: c.desc || r.no, body: F.group(c.fields, { cols: c.cols || 1 }), okText: c.ok, onOk: function () { window.toast({ type: 'success', title: c.done, desc: r.no }); } });
+  }
+  function rowActions(r) {
+    var ed = !!EDITABLE[r.st], mine = r.user === ME, paid = r.st === 3 && r.corp === 1;
+    return [
+      { key: 'view', label: ed ? '编辑' : '查看详情', icon: 'eye', inline: true, iconOnly: true, run: function () { openRow(r); } },
+      { key: 'hist', label: '审批历史', icon: 'history', hidden: r.st === 0, run: function () { historyDlg(r); } },
+      { key: 'mail', label: '邮件列表', icon: 'mail', run: function () { window.toast({ type: 'info', title: '邮件列表', desc: '展示该申请的申办方邮件审批记录与发送状态' }); } },
+      { key: 'withdraw', label: '撤销审批', icon: 'rotate-ccw', hidden: r.st !== 1, run: function () { K.confirm({ title: '撤销审批', desc: '确定撤销钉钉审批吗？撤销后申请变为“申请撤销”，可重新编辑后提交。', okText: '撤销审批', onOk: function () { L.update(r.id, { st: 8 }); } }); } },
+      { key: 'copy', label: '复制', icon: 'copy', run: function () { go('form', r.id, 'copy'); } },
+      { key: 'export', label: '导出附件', icon: 'download', run: function () { window.toast({ type: 'success', title: '已开始导出', desc: '费用申请附件_' + r.no + '.zip' }); } },
+      { key: 'transfer', label: '转派申请人', icon: 'users', hidden: !ed || !mine, run: function () { simpleDlg(r, { title: '转派申请人', desc: '转派后，新的申请人可编辑并重新提交 ' + r.no, ok: '确认转派', done: '已转派申请人', fields: [{ field_name: 'to', field_label: '新的申请人', field_type: 'user', field_required: 1, field_options: ['张伟', '王芳', '刘洋', '赵敏'], placeholder: '请选择人员' }] }); } },
+      { key: 'reimb', label: '申请报销', icon: 'banknote', hidden: !(r.st === 3 && !r.corp && mine), run: function () { window.location.href = 'expense-reimbursement.html'; } },
+      { key: 'extdate', label: r.ext ? '查看对外付款日期' : '编辑对外付款日期', icon: 'calendar', hidden: !paid, run: function () { simpleDlg(r, { title: r.ext ? '对外付款日期' : '编辑对外付款日期', ok: r.ext ? '关闭' : '保存', done: '对外付款日期已保存', fields: [{ field_name: 'ext', field_label: '对外付款日期', field_type: 'date', field_required: 1, value: r.ext || '', disabled: !!r.ext }] }); } },
+      { key: 'invoice', label: '发票信息录入', icon: 'file-text', hidden: !(paid && r.pay === 2), run: function () { simpleDlg(r, { title: '发票信息录入', ok: '保存', done: '发票信息已保存', cols: 2, fields: [{ field_name: 'no', field_label: '发票号码', field_type: 'text', field_required: 1 }, { field_name: 'type', field_label: '发票类型', field_type: 'select', field_required: 1, field_options: INVOICE }, { field_name: 'amt', field_label: '发票金额', field_type: 'money', field_required: 1 }, { field_name: 'rate', field_label: '税率', field_type: 'select', field_options: optsOf({ 1: '6%', 2: '9%', 3: '13%' }) }, { field_name: 'net', field_label: '不含税金额', field_type: 'money' }, { field_name: 'tax', field_label: '税额', field_type: 'money' }] }); } },
+      { key: 'del', label: '删除', icon: 'trash-2', danger: true, sep: true, hidden: !ed, run: function () { K.confirm({ danger: true, title: '删除费用申请', desc: '确定要删除费用申请吗？删除后将无法恢复。', okText: '确定', onOk: function () { L.remove(r.id); window.toast({ type: 'success', title: '已删除', desc: r.no }); } }); } }
+    ];
+  }
+  function viewList() {
+    host.innerHTML = K.header({ title: '费用申请', desc: '项目内个人申请与对公付款申请的审批进度；状态为草稿、已拒绝、申请撤销、申办方拒绝时可重新编辑。' }) + '<div data-lst></div>';
+    L = K.list(host.querySelector('[data-lst]'), {
+      title: '费用申请列表', key: 'id', rows: ROWS, select: true, searchPh: '搜索申请编号、申请人、费用目的', searchKeys: ['no', 'user', 'purpose'],
+      filters: [{ name: 'st', label: '状态', w: 150, options: Object.keys(ST).map(function (k) { return { label: ST[k][1], value: k }; }) }],
+      tools: '<button type="button" class="btn primary" data-new>' + I('plus', 15) + '新增费用申请</button>',
+      cols: [
+        { label: '申请编号', w: 150, num: true, render: function (r) { return esc(r.no); } },
+        { label: '申请人', render: function (r) { return K.avatar(r.user); } },
+        { label: '是否对公付款', render: function (r) { return r.corp ? '<span class="type-chip corp">是 · ' + PAY_TYPE[r.pay] + '</span>' : '<span class="type-chip">否</span>'; } },
+        { label: '状态', render: function (r) { return K.status(ST, r.st); } },
+        { label: '费用目的', w: 220, render: function (r) { return '<div class="truncate" style="max-width:260px" title="' + esc(r.purpose) + '">' + esc(r.purpose) + '</div>'; } },
+        { label: '计划发生日期', w: 180, num: true, render: function (r) { return r.start ? r.start + ' ~ ' + r.end : '—'; } },
+        { label: '预算金额', align: 'r', w: 150, render: amtStack },
+        { label: '提交时间', w: 160, num: true, render: function (r) { return r.created; } },
+        { label: '对外付款日期', w: 130, num: true, render: function (r) { return r.corp && r.ext ? r.ext : '—'; } }
+      ],
+      actions: rowActions,
+      bulk: [{ key: 'export', label: '导出附件', icon: 'download', run: function (sel) { window.toast({ type: 'success', title: '已开始导出', desc: '共 ' + sel.length + ' 笔申请的附件，打包为“费用申请附件_批量导出.zip”' }); } }],
+      onRow: openRow
+    });
+    host.querySelector('[data-new]').onclick = function () { go('form', null, 'new'); };
+    K.R(host);
+  }
+
+  /* ---------------- 对公附件类型配置（lib/constants/expense.ts）[key, 名称, 必传, 要求, 备注] ---------------- */
+  var ATT_SUP = [['contract_agreement', '合同协议', 1, 'PDF 格式、盖章页页码', '必传'], ['payment_node_proof', '付款节点证明文件', 1, '根据合同要求、伦理通过文件、立项通过文件等', '必传'], ['service_acceptance_report', '服务验收报告/验收单', 1, '根据合同要求', '必传'], ['supplier_invoice', '供应商发票', 1, '增值税专用发票或普通发票', '必传'], ['payee_account_info', '收款账户信息', 1, '供应商银行卡账号信息认证（盖章）或合同', '必传'], ['sponsor_payment_confirmation', '申办方付款确认邮件', 1, '邮件截图或 PDF', '必传'], ['other_support_files', '其他支持文件', 0, '根据具体情况', '如需']];
+  var ATT_CEN = [['contract_agreement', '合同协议', 0, 'PDF 格式、盖章页页码', '研究费必传'], ['payment_node_proof', '付款节点证明文件', 1, '根据合同要求、伦理通过文件、立项通过文件等', '必传'], ['payment_amount_proof', '付款金额证明文件', 1, '具有相应费用规定的合同页、中心相关文件截图', '必传'], ['supplier_invoice', '中心发票', 0, '增值税专用发票或普通发票', '如有'], ['payee_account_info', '收款账户信息', 1, '研究中心银行卡账号确认（盖章）或合同或研究中心名号证明文件', '必传'], ['sponsor_payment_confirmation', '申办方付款确认邮件', 1, '邮件截图或 PDF', '必传'], ['other_support_files', '其他支持文件', 0, '根据具体情况', '如需']];
+  function attOf(pay) { return pay === 2 ? ATT_CEN : ATT_SUP; }
+
+  /* ---------------- 详情示例数据（未列出的申请使用 detailOf 的默认值）---------------- */
+  var DET = {
+    187: { items: [{ title: '差旅费-交通', cur: 'CNY', amt: 2180, df: [['出发地', '上海'], ['目的地', '南江市'], ['出行方式', '高铁（二等座）']] }, { title: '差旅费-住宿', cur: 'CNY', amt: 1100, df: [['住宿天数', '2 晚'], ['每晚标准', '550.00']] }], files: [{ n: '监查访视行程单.pdf', m: '248 KB', k: 'pdf' }, { n: '差旅标准说明.docx', m: '36 KB', k: 'doc' }] },
+    183: { payee: '华检医学检验有限公司', bank: '招商银行上海浦东支行', acct: '6214 8301 2345 6789', method: 2, contract: 'HT-2026-031', node: 2,
+      items: [{ title: '检测费-PK 样本', cur: 'CNY', amt: 18400, svc: ['2026-09-01', '2026-10-31'], inv: { no: '31020001', type: '增值税专用发票', amt: 18400, rate: 1, net: 17358.49, tax: 1041.51 }, df: [['检测项目', 'PK 血药浓度'], ['样本数量', '320 份']] }],
+      att: { contract_agreement: [{ n: 'HT-2026-031 合同_盖章版.pdf', m: '1.8 MB', k: 'pdf' }], payment_node_proof: [{ n: '里程碑完成证明.pdf', m: '420 KB', k: 'pdf' }], service_acceptance_report: [{ n: '检测服务验收单.pdf', m: '312 KB', k: 'pdf' }], supplier_invoice: [{ n: '发票_31020001.pdf', m: '96 KB', k: 'pdf' }], payee_account_info: [{ n: '银行账户认证.pdf', m: '188 KB', k: 'pdf' }], sponsor_payment_confirmation: [{ n: '申办方付款确认邮件.png', m: '244 KB', k: 'png' }] } },
+    186: { payee: '北方肿瘤医院', bank: '中国工商银行北京海淀支行', acct: '0200 0412 0900 1234 567', method: 2, node: 4, sp: 4,
+      items: [{ title: '伦理审查费-续期', cur: 'CNY', amt: 12000, exp: '2026-12-05', remark: '伦理年度跟踪审查费，按医院通知金额支付。', inv: {}, df: [] }],
+      att: { payment_node_proof: [{ n: '伦理续期批件.pdf', m: '530 KB', k: 'pdf' }], payment_amount_proof: [{ n: '医院收费通知截图.png', m: '178 KB', k: 'png' }], payee_account_info: [{ n: '医院账户确认函.pdf', m: '210 KB', k: 'pdf' }], sponsor_payment_confirmation: [{ n: '申办方同意邮件.pdf', m: '132 KB', k: 'pdf' }] } }
+  };
+  function detailOf(r) {
+    var d = DET[r.id] || {};
+    return {
+      pm: d.pm || '陈静', dept: d.dept || '临床运营部', payee: d.payee || '示例收款方有限公司', bank: d.bank || '招商银行上海浦东支行', acct: d.acct || '6214 8301 2345 6789',
+      method: d.method || 2, contract: d.contract || '', node: d.node || 0, sp: d.sp || 0,
+      items: d.items || r.amt.map(function (a) { return { title: r.purpose, cur: a[0], amt: a[1], df: [], inv: {} }; }),
+      files: d.files || [{ n: '申请附件.pdf', m: '120 KB', k: 'pdf' }],
+      att: d.att || { contract_agreement: [{ n: '合同协议_盖章版.pdf', m: '1.2 MB', k: 'pdf' }], payee_account_info: [{ n: '收款账户确认函.pdf', m: '86 KB', k: 'pdf' }] }
+    };
+  }
+
+  /* ---------------- 详情视图 ---------------- */
+  function kv(k, v, st) { return '<div' + (st ? ' style="' + st + '"' : '') + '><div class="k">' + k + '</div><div class="v">' + (v === '' || v == null ? '—' : v) + '</div></div>'; }
+  function fileRows(list) {
+    return list.map(function (x) {
+      return '<div class="file-row"><span class="file-ic ' + x.k + '">' + x.k.toUpperCase().slice(0, 3) + '</span><div class="fr-main"><span class="fr-name">' + esc(x.n) + '</span><span class="fr-meta num">' + esc(x.m) + '</span></div><button type="button" class="btn ghost icon sm" data-pv="' + esc(x.n) + '" aria-label="预览">' + I('eye', 14) + '</button><button type="button" class="btn ghost icon sm" data-dl="' + esc(x.n) + '" aria-label="下载">' + I('download', 14) + '</button></div>';
+    }).join('');
+  }
+  function itemBlock(it, i, r) {
+    var v = it.inv || {}, m = function (n) { return n ? K.money(n, it.cur) : ''; }, body = '';
+    if (r.corp) {
+      body = '<div class="kv-grid" style="margin-bottom:8px">' + kv('币种', CUR[it.cur][1]) +
+        (r.pay === 2 ? kv('预计付款日期', it.exp) + kv('付款备注', esc(it.remark), 'grid-column:span 2') : kv('服务期间', it.svc ? it.svc[0] + ' 至 ' + it.svc[1] : '')) +
+        kv('发票号码', esc(v.no)) + kv('发票类型', esc(v.type)) + kv('发票金额', m(v.amt)) + kv('税率', v.rate ? TAX[v.rate] + '%' : '') + kv('不含税金额', m(v.net)) + kv('税额', m(v.tax)) + '</div>';
+    }
+    var df = (it.df || []).map(function (f) { return '<div style="display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;padding:3px 0"><span class="subtle">' + esc(f[0]) + '：</span><span>' + esc(f[1]) + '</span></div>'; }).join('');
+    return '<div class="exp-item" style="padding:14px 0;' + (i ? 'border-top:1px solid var(--divider)' : 'padding-top:0') + '"><div class="item-hd"><span class="item-no">' + (i + 1) + '</span><b>' + esc(it.title) + '</b><span class="item-amt">' + K.money(it.amt, it.cur) + '</span></div>' + body + df + '</div>';
+  }
+  function viewDetail(id) {
+    var r = ROWS.filter(function (x) { return x.id === id; })[0], d = detailOf(r), tot = {}, empty = '<div class="subtle" style="text-align:center;padding:24px 0">暂无附件</div>';
+    d.items.forEach(function (it) { tot[it.cur] = (tot[it.cur] || 0) + it.amt; });
+    var totHtml = Object.keys(tot).map(function (c) { return '<div class="amount-lg">' + K.money(tot[c], c) + ' <small class="subtle" style="font-size:13px;font-weight:500">' + CUR[c][1] + '</small></div>'; }).join('');
+    var base = kv('申请编号', esc(r.no)) + kv('申请类型', r.corp ? '对公申请' : '个人申请') + kv('申请人', esc(r.user)) + kv('提交时间', r.created);
+    if (r.corp) base += kv('费用目的', esc(r.purpose), 'grid-column:1/-1') + kv('付款类型', PAY_TYPE[r.pay]) + kv('付款方式', PAY_METHOD[d.method]) + kv('收款方名称', esc(d.payee)) + kv('开户行', esc(d.bank)) + kv('收款方账号', '<span class="num">' + esc(d.acct) + '</span>') + (d.contract ? kv('合同编号', esc(d.contract)) : '') + (d.node ? kv('付款节点', NODE[d.node]) : '') + kv('是否特殊审批', d.sp ? '是' : '否') + (d.sp ? kv('特殊审批情况', SPECIAL[d.sp]) : '') + kv('申请部门', esc(d.dept));
+    base += kv(r.corp ? '付款金额总计' : '预算总额', totHtml, 'grid-column:1/-1');
+    if (!r.corp) base += kv('计划发生日期', r.start ? r.start + ' 至 ' + r.end : '', 'grid-column:1/-1') + kv('费用目的', esc(r.purpose), 'grid-column:1/-1');
+    var att;
+    if (r.corp) att = attOf(r.pay).filter(function (t) { return (d.att[t[0]] || []).length; }).map(function (t) { return '<div class="attach-row"><div><div class="a-t">' + t[1] + (t[2] ? '<span class="req">*</span>' : '') + '</div><div class="a-d">' + t[3] + '</div></div><div class="col" style="gap:6px">' + fileRows(d.att[t[0]]) + '</div></div>'; }).join('') || empty;
+    else att = d.files.length ? '<div class="col" style="gap:6px">' + fileRows(d.files) + '</div>' : empty;
+    var MN = { 9: '已向申办方发送审批邮件，正在等待回复（发送于 2026-11-25 10:30:12）', 10: '申办方已通过（邮件审批）', 11: '申办方已拒绝（邮件审批），请修改后重新提交' };
+    var canMail = r.st === 1 || r.st === 3, canReimb = r.st === 3 && !r.corp && r.user === ME;
+    host.innerHTML = '<div class="view-hd"><button type="button" class="btn ghost icon" data-back aria-label="返回">' + I('arrow-left', 18) + '</button><h2>费用申请详情</h2>' + K.status(ST, r.st) + '<span class="sp"></span>' +
+      (canMail ? '<button type="button" class="btn" data-mail>' + I('mail', 15) + '发送邮件</button>' : '') + (canReimb ? '<button type="button" class="btn primary" data-reimb>申请报销</button>' : '') + '</div>' +
+      '<div class="stack">' + (MN[r.st] ? '<div class="mail-notice">' + I('mail', 15) + esc(MN[r.st]) + '</div>' : '') +
+      K.section('基本信息', '<div class="kv-grid">' + base + '</div>') +
+      K.section('费用明细', d.items.map(function (it, i) { return itemBlock(it, i, r); }).join('')) +
+      K.section('审批信息', '<div class="kv-grid">' + kv('审批人', esc(d.pm)) + '</div>') +
+      K.section('附件', att) + '</div>';
+    K.R(host);
+    host.onclick = function (e) {
+      var t;
+      if (e.target.closest('[data-back]')) go('list');
+      else if (e.target.closest('[data-mail]')) window.toast({ type: 'info', title: '发送邮件', desc: '打开费用申请邮件表单，向申办方发送审批邮件' });
+      else if (e.target.closest('[data-reimb]')) window.location.href = 'expense-reimbursement.html';
+      else if ((t = e.target.closest('[data-pv]'))) window.toast({ type: 'info', title: '预览附件', desc: t.getAttribute('data-pv') });
+      else if ((t = e.target.closest('[data-dl]'))) window.toast({ type: 'success', title: '开始下载', desc: t.getAttribute('data-dl') });
+    };
+  }
+
+  /* ---------------- 表单：费用项配置（字段结构与后台“费用项配置”一致，直接交给 fields.js 渲染）---------------- */
+  var SITE_OPT = ['01 华东医科大学附属第一医院', '02 北方肿瘤医院', '03 南江市人民医院', '04 西岭大学华西临床中心', '07 东湖区中心医院'];
+  var DEPTS = ['临床运营部', '医学部', '质量保证部', '财务部'];
+  var CFG = {
+    1: { name: '差旅费', type: [{ field_name: 'kind', field_label: '差旅类型', field_type: 'radio', field_required: 1, field_options: ['交通', '住宿', '餐补'] }], detail: [{ field_name: 'route', field_label: '出发地 / 目的地', field_type: 'text', field_required: 1, placeholder: '如 上海 → 南江市' }, { field_name: 'days', field_label: '出行日期', field_type: 'daterange', field_required: 1 }, { field_name: 'site', field_label: '关联中心', field_type: 'select', field_mode: 1, field_options: SITE_OPT }, { field_name: 'memo', field_label: '备注', field_type: 'textarea', rows: 2 }] },
+    2: { name: '伦理审查费', type: [{ field_name: 'kind', field_label: '审查类型', field_type: 'radio', field_required: 1, field_options: ['初始审查', '修正案审查', '续期审查'] }], detail: [{ field_name: 'site', field_label: '关联中心', field_type: 'select', field_mode: 1, field_required: 1, field_options: SITE_OPT }, { field_name: 'bill', field_label: '收费通知文号', field_type: 'text', placeholder: '请输入' }] },
+    3: { name: '会议费', type: [], detail: [{ field_name: 'date', field_label: '会议日期', field_type: 'date', field_required: 1 }, { field_name: 'people', field_label: '参会人数', field_type: 'number', field_required: 1, suffix: '人' }, { field_name: 'parts', field_label: '费用构成', field_type: 'checkbox', field_options: ['场地', '餐饮', '设备', '资料'] }] },
+    4: { name: '受试者补贴', type: [{ field_name: 'kind', field_label: '补贴类型', field_type: 'radio', field_required: 1, field_options: ['交通补贴', '营养补贴'] }], detail: [{ field_name: 'site', field_label: '关联中心', field_type: 'select', field_mode: 1, field_required: 1, field_options: SITE_OPT }, { field_name: 'count', field_label: '受试者例数', field_type: 'number', field_required: 1, suffix: '例' }] },
+    5: { name: '检测费', type: [], detail: [{ field_name: 'lab', field_label: '检测机构', field_type: 'text', field_required: 1 }, { field_name: 'n', field_label: '样本数量', field_type: 'number', suffix: '份' }] }
+  };
+  var FS = null, uidN = 0;
+
+  /* ---------------- 表单：基本信息卡 ---------------- */
+  function fv(o) { if (FS.v[o.field_name] !== undefined) o.value = FS.v[o.field_name]; return o; }
+  function spInner() {
+    return FS.special ? F.field(fv({ field_name: 'spType', field_label: '特殊审批情况', field_type: 'select', field_required: 1, field_options: optsOf(SPECIAL), placeholder: '请选择特殊审批情况' })) : '';
+  }
+  function fillSp() { var b = host.querySelector('[data-sp-box]'); if (b) { b.innerHTML = spInner(); K.R(b); } }
+  function basicCard() {
+    var c = FS.corp, E = FS.mode === 'edit';
+    var top = F.field(E ? { field_name: 'corp', field_label: '是否对公付款', field_type: 'readonly', value: c ? '是（对公付款）' : '否', hint: '编辑已有申请时不可切换申请类型' } : { field_name: 'corp', field_label: '是否对公付款', field_type: 'switch', value: c, texts: ['否', '是（对公付款）'] });
+    var fs = [fv({ field_name: 'purpose', field_label: '费用目的', field_type: 'textarea', field_required: 1, placeholder: '请输入费用目的', rows: 3 })];
+    if (!c) fs.push(fv({ field_name: 'plan', field_label: '计划发生日期', field_type: 'daterange', field_required: 1 }));
+    else fs.push(
+      fv({ field_name: 'payType', field_label: '付款类型', field_type: 'select', field_required: 1, field_options: optsOf(PAY_TYPE), placeholder: '请选择付款类型' }),
+      fv({ field_name: 'payMethod', field_label: '付款方式', field_type: 'select', field_required: 1, field_options: optsOf(PAY_METHOD), placeholder: '请选择付款方式' }),
+      fv({ field_name: 'payee', field_label: '收款方名称', field_type: 'text', field_required: 1, placeholder: '需与合同一致' }),
+      fv({ field_name: 'bank', field_label: '开户行', field_type: 'text', field_required: 1, placeholder: '需与合同一致' }),
+      fv({ field_name: 'acct', field_label: '收款方账号', field_type: 'text', field_required: 1, placeholder: '需与合同一致' }),
+      fv({ field_name: 'contract', field_label: '合同编号（如有）', field_type: 'text', placeholder: '关联已签订的合同' }),
+      fv({ field_name: 'node', field_label: '付款节点（如有）', field_type: 'select', field_options: optsOf(NODE), placeholder: '请选择付款节点' }),
+      fv({ field_name: 'dept', field_label: '申请部门', field_type: 'select', field_required: 1, field_options: DEPTS, placeholder: '请选择申请部门' }),
+      { field_name: 'sp', field_label: '是否特殊审批', field_type: 'switch', field_required: 1, texts: ['否', '是'], value: FS.special }
+    );
+    return K.section('基本信息', '<div class="form-grid" style="--cols:1;margin-bottom:16px">' + top + '</div><div class="form-grid" style="--cols:2">' + fs.map(function (o) { return F.field(o); }).join('') + (c ? '<div data-sp-box>' + spInner() + '</div>' : '') + '</div>');
+  }
+
+  /* ---------------- 表单：费用项 / 报销项卡片 ---------------- */
+  function newItem(pre) { pre = pre || {}; return { id: ++uidN, cfg: pre.cfg || 0, cur: pre.cur || 'CNY', amt: pre.amt || 0, v: pre.v || {} }; }
+  function itemBody(it) {
+    var c = CFG[it.cfg], o = { prefix: 'i' + it.id, cols: 2 }, h = '';
+    if (!c) return '<div class="subtle" style="padding:10px 0 2px;font-size:13px">选择费用项名称后，将按后台“费用项配置”展示该费用项的费用类型与费用详情字段。</div>';
+    var grp = function (list) { return F.group(list.map(function (f) { var g = Object.assign({}, f); if (it.v[f.field_name] !== undefined) g.value = it.v[f.field_name]; return g; }), o); };
+    var m = function (name, label) { return { field_name: name, field_label: label, field_type: 'money', currency: it.cur }; };
+    var cur = { field_name: 'cur', field_label: '币种', field_type: 'currency', field_required: 1, value: it.cur };
+    var amt = { field_name: 'amt', field_label: FS.corp ? '本次申请付款金额' : '预算金额', field_type: 'money', field_required: 1, currency: it.cur, value: it.amt || '' };
+    if (c.type.length) h += '<div class="sub-hd">费用类型</div>' + grp(c.type);
+    if (c.detail.length) h += '<div class="sub-hd">费用详情</div>' + grp(c.detail);
+    if (!FS.corp) return h + '<div class="sub-hd">预算金额</div>' + grp([cur, amt]);
+    var pre = FS.pay === 2
+      ? [{ field_name: 'exp', field_label: '预计付款日期', field_type: 'date', field_required: 1 }, amt, { field_name: 'remark', field_label: '付款备注', field_type: 'textarea', rows: 2, placeholder: '请输入付款备注' }]
+      : [{ field_name: 'svc', field_label: '服务期间', field_type: 'daterange', field_required: 1 }, amt];
+    var inv = [{ field_name: 'invNo', field_label: '发票号码', field_type: 'text' }, { field_name: 'invType', field_label: '发票类型', field_type: 'select', field_options: INVOICE, placeholder: '请选择发票类型' }, m('invAmt', '发票金额'), { field_name: 'rate', field_label: '税率', field_type: 'select', field_options: optsOf({ 1: '6%', 2: '9%', 3: '13%' }), placeholder: '请选择税率' }, m('net', '不含税金额'), m('tax', '税额')];
+    return h + '<div class="sub-hd">付款信息</div>' + grp([cur].concat(pre)) + '<div class="sub-hd">发票信息' + (FS.pay === 2 ? '（如有，可在列表中“发票信息录入”补录）' : '') + '</div>' + grp(inv);
+  }
+  function itemCard(it, i) {
+    var nm = F.field({ field_name: 'cfg', field_label: '费用项名称', field_type: 'select', field_required: 1, field_options: Object.keys(CFG).map(function (k) { return { label: CFG[k].name, value: k }; }), placeholder: '请选择费用项名称', value: it.cfg ? String(it.cfg) : '' }, { prefix: 'i' + it.id });
+    return '<section class="card exp-item" data-item="' + it.id + '"><div class="card-bd"><div class="item-hd"><span class="item-no">' + (i + 1) + '</span><b>' + (FS.corp ? '报销项' : '费用项') + '</b><button type="button" class="btn ghost sm" style="margin-left:auto;color:var(--destructive)" data-item-del>' + I('trash-2', 14) + '删除</button></div><div class="form-grid" style="--cols:2">' + nm + '</div><div data-body>' + itemBody(it) + '</div></div></section>';
+  }
+  function itemsBlock() {
+    return '<div class="stack" data-items>' + FS.items.map(function (it, i) { return itemCard(it, i); }).join('') + '</div><button type="button" class="btn" style="width:100%" data-add>' + I('plus', 15) + (FS.corp ? '添加报销项' : '添加费用项') + '</button>';
+  }
+  function totalRows() {
+    var t = {}, ord = [];
+    FS.items.forEach(function (it) { if (!(it.cur in t)) { t[it.cur] = 0; ord.push(it.cur); } t[it.cur] += it.amt || 0; });
+    if (!ord.length) { ord.push('CNY'); t.CNY = 0; }
+    return ord.map(function (c) { return '<div class="total-row"><span class="subtle">' + CUR[c][1] + '</span><span class="amount-lg">' + K.money(t[c], c) + '</span></div>'; }).join('');
+  }
+  function totalCard() { return K.section(FS.corp ? '付款金额总计' : '预算总计', '<div data-total>' + totalRows() + '</div>'); }
+  function recalc() { var b = host.querySelector('[data-total]'); if (b) b.innerHTML = totalRows(); }
+  function renumber() { host.querySelectorAll('[data-item] .item-no').forEach(function (n, i) { n.textContent = i + 1; }); }
+  function addItem() {
+    var it = newItem(); FS.items.push(it);
+    var box = host.querySelector('[data-items]'); box.insertAdjacentHTML('beforeend', itemCard(it, FS.items.length - 1));
+    K.R(box.lastElementChild); recalc(); box.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function removeItem(id) {
+    FS.items = FS.items.filter(function (x) { return x.id !== id; });
+    var el = host.querySelector('[data-item="' + id + '"]'); if (el) el.remove();
+    renumber(); recalc();
+  }
+  function renderBody(it) { var b = host.querySelector('[data-item="' + it.id + '"] [data-body]'); if (b) { b.innerHTML = itemBody(it); K.R(b); } }
+
+  /* ---------------- 表单：附件 / 审批人 / 初始化 ---------------- */
+  CFG[6] = { name: '服务费', type: [], detail: [{ field_name: 'content', field_label: '服务内容', field_type: 'text', field_required: 1, placeholder: '请输入' }] };
+  var MOCK = [{ n: '附件材料.pdf', m: '2.1 MB', k: 'pdf' }, { n: '发票扫描件.png', m: '412 KB', k: 'png' }, { n: '情况说明.docx', m: '64 KB', k: 'doc' }];
+  function copyF(x) { return Object.assign({}, x); }
+  function attCtl(key) {
+    return F.control({ field_type: 'file', files: FS.att[key] || [], accept: key === 'attachments' ? '单个文件 ≤ 50 MB，最多 100 个' : '支持 PDF / 图片 / Office 文件' }, 'att_' + key);
+  }
+  function attRow(t) {
+    return '<div class="attach-row" data-att="' + t[0] + '"><div><div class="a-t">' + t[1] + (t[2] ? '<span class="req">*</span>' : '') + '</div><div class="a-d">' + t[3] + ' · ' + t[4] + '</div></div><div data-att-ctl>' + attCtl(t[0]) + '</div></div>';
+  }
+  function attCard() {
+    var body = FS.corp ? attOf(FS.pay).map(attRow).join('') : '<div data-att="attachments"><div data-att-ctl>' + attCtl('attachments') + '</div></div>';
+    return K.section('附件', body, { id: 'att-card', desc: FS.corp ? '带 * 为必传；所需附件随付款类型变化' : '' });
+  }
+  function approverCard() {
+    return K.section('审批信息', '<div class="form-grid" style="--cols:2">' + F.field(fv({ field_name: 'pm', field_label: '审批人', field_type: 'user', field_required: 1, field_options: ['陈静', '王磊'], placeholder: '请选择审批人', hint: '可选本项目的项目经理（PM）或副项目经理（APM）' })) + '</div>');
+  }
+  function formBody() {
+    var warn = FS.mode === 'edit' && FS.row && FS.row.st === 11 ? '<div class="mail-notice">' + I('mail', 15) + '申办方已拒绝（邮件审批），请修改后重新提交</div>' : '';
+    return '<div class="stack">' + warn + basicCard() + itemsBlock() + totalCard() + attCard() + approverCard() + '</div>';
+  }
+
+  /* 编辑 / 复制：按列表行回填 */
+  function guessCfg(t) { return /差旅/.test(t) ? 1 : /伦理/.test(t) ? 2 : /会议/.test(t) ? 3 : /补贴/.test(t) ? 4 : /检测/.test(t) ? 5 : 6; }
+  function prefill(c, it, r) {
+    var v = {};
+    if (c === 1) { v.kind = it.title.split('-')[1] || '交通'; v.route = '上海 → 南江市'; if (r.start) v.days = [r.start, r.end]; }
+    else if (c === 2) { v.kind = '续期审查'; v.site = SITE_OPT[1]; }
+    else if (c === 3) { v.date = r.start || ''; v.people = 40; v.parts = ['场地', '餐饮']; }
+    else if (c === 4) { v.kind = '交通补贴'; v.site = SITE_OPT[2]; v.count = 12; }
+    else if (c === 5) { v.lab = '华检医学检验有限公司'; v.n = 320; }
+    else v.content = it.title;
+    if (r.corp) {
+      var iv = it.inv || {};
+      if (r.pay === 2) { v.exp = it.exp || '2026-12-05'; v.remark = it.remark || ''; }
+      else v.svc = it.svc || ['2026-01-01', '2026-12-31'];
+      v.invNo = iv.no || ''; v.invType = iv.type || ''; v.invAmt = iv.amt || ''; v.rate = iv.rate ? String(iv.rate) : ''; v.net = iv.net || ''; v.tax = iv.tax || '';
+    }
+    return v;
+  }
+  function initForm(mode, id) {
+    var r = id ? ROWS.filter(function (x) { return x.id === id; })[0] : null, d = r ? detailOf(r) : null;
+    FS = { mode: mode, row: mode === 'edit' ? r : null, corp: false, pay: 1, special: false, v: {}, items: [], att: {} };
+    if (!r) { FS.items = [newItem()]; return; }
+    FS.corp = !!r.corp; FS.v.purpose = r.purpose; FS.v.pm = d.pm;
+    if (r.corp) {
+      FS.pay = r.pay; FS.special = !!d.sp;
+      FS.v.payType = String(r.pay); FS.v.payMethod = String(d.method); FS.v.payee = d.payee; FS.v.bank = d.bank; FS.v.acct = d.acct; FS.v.contract = d.contract; FS.v.node = d.node ? String(d.node) : ''; FS.v.dept = d.dept; FS.v.spType = d.sp ? String(d.sp) : '';
+      Object.keys(d.att).forEach(function (k) { FS.att[k] = d.att[k].map(copyF); });
+    } else {
+      if (r.start) FS.v.plan = [r.start, r.end];
+      FS.att.attachments = d.files.map(copyF);
+    }
+    FS.items = d.items.map(function (it) { var c = guessCfg(it.title); return newItem({ cfg: c, cur: it.cur, amt: it.amt, v: prefill(c, it, r) }); });
+  }
+
+  /* ---------------- 表单视图：联动、校验、提交 ---------------- */
+  var byId = function (n) { return FS.items.filter(function (x) { return x.id === +n; })[0]; };
+  function renderForm() { var b = host.querySelector('[data-form]'); b.innerHTML = formBody(); K.R(b); }
+  function refreshAtt() { document.getElementById('att-card').outerHTML = attCard(); K.R(document.getElementById('att-card')); }
+  function validateForm() {
+    var bad = F.validate(host), miss = null;
+    if (FS.corp) attOf(FS.pay).forEach(function (t) {
+      var row = host.querySelector('[data-att="' + t[0] + '"]'); if (!row) return;
+      var old = row.querySelector('.err-msg'); if (old) old.remove();
+      if (t[2] && !(FS.att[t[0]] || []).length) { row.querySelector('[data-att-ctl]').insertAdjacentHTML('beforeend', '<span class="err-msg">' + I('circle-alert', 13) + '请上传' + t[1] + '</span>'); K.R(row); miss = miss || row; }
+    });
+    if (!bad && miss) miss.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return !!(bad || miss);
+  }
+  function commit(st) {
+    var tot = {}, ord = [], pl = document.getElementById('f_plan'), ins = pl ? pl.closest('.picker').querySelectorAll('input') : [], pu = document.getElementById('f_purpose'), r = FS.row;
+    FS.items.forEach(function (it) { if (!(it.cur in tot)) { tot[it.cur] = 0; ord.push(it.cur); } tot[it.cur] += it.amt || 0; });
+    var patch = { corp: FS.corp ? 1 : 0, pay: FS.corp ? FS.pay : undefined, st: st, purpose: (pu && pu.value.trim()) || '（未填写费用目的）', start: ins[0] ? ins[0].value : '', end: ins[1] ? (ins[1].value || ins[0].value) : '', created: '2026-11-27 10:24:36', amt: ord.map(function (c) { return [c, tot[c]]; }) };
+    if (!patch.amt.length) patch.amt = [['CNY', 0]];
+    if (r) Object.assign(r, patch);
+    else { var nid = Math.max.apply(null, ROWS.map(function (x) { return x.id; })) + 1; r = Object.assign({ id: nid, no: 'FY-2026-0' + nid, user: ME }, patch); ROWS.unshift(r); FS.mode = 'edit'; FS.row = r; }
+    return r;
+  }
+  function mailDlg(r) {
+    K.dialog({ title: '发送审批邮件', desc: r.no + ' 已保存为草稿，确认邮件内容后发送给申办方。', icon: 'mail', validate: false, okText: '发送', cancelText: '稍后再发',
+      body: F.group([
+        { field_name: 'to', field_label: '收件人', field_type: 'email-tags', field_required: 1, value: ['sponsor.finance@example.com'] },
+        { field_name: 'cc', field_label: '抄送', field_type: 'email-tags', value: ['linna@example.com'] },
+        { field_name: 'subj', field_label: '主题', field_type: 'text', field_required: 1, value: '费用申请审批 ' + r.no },
+        { field_name: 'mbody', field_label: '正文', field_type: 'textarea', rows: 5, value: '您好，\n\n附件为 XG102-301 项目的费用申请 ' + r.no + '，请确认并回复审批意见。' }
+      ], { cols: 1, prefix: 'm' }),
+      onOk: function () { r.st = 9; window.toast({ type: 'success', title: '邮件已发送', desc: '申请进入“申办方审批中”，收到回复后状态自动更新' }); go('list'); } });
+  }
+  function act(k, btn) {
+    if (!FS.items.length) { window.toast({ type: 'warning', title: '请至少添加一个' + (FS.corp ? '报销项' : '费用项') }); return; }
+    if (k === 'submit' && validateForm()) { window.toast({ type: 'danger', title: '请检查表单填写是否完整', desc: '已定位到第一个未完成的必填项' }); return; }
+    K.busy(btn, 800).then(function () {
+      var r = commit(k === 'submit' ? 1 : 0);
+      if (k === 'mail') return mailDlg(r);
+      window.toast({ type: 'success', title: k === 'submit' ? '已提交审批' : '已保存为草稿', desc: r.no + (k === 'submit' ? ' 已进入项目经理审批流程' : '') });
+      go('list');
+    });
+  }
+  function viewForm(mode, id) {
+    initForm(mode, id);
+    var src = id ? ROWS.filter(function (x) { return x.id === id; })[0] : null;
+    host.innerHTML = '<div class="view-hd"><button type="button" class="btn ghost icon" data-back aria-label="返回">' + I('arrow-left', 18) + '</button><h2>' + (mode === 'edit' ? '编辑费用申请' : '新增费用申请') + '</h2>' + (mode === 'edit' && src ? K.status(ST, src.st) : mode === 'copy' && src ? '<span class="badge info sq">复制自 ' + src.no + '</span>' : '') + '</div>' +
+      '<div data-form>' + formBody() + '</div>' +
+      '<div class="foot-bar"><span class="subtle" style="font-size:12px">保存为草稿时不校验必填项；提交后进入项目经理审批</span><span class="sp"></span><button type="button" class="btn" data-back>取消</button><button type="button" class="btn" data-fact="save">保存</button><button type="button" class="btn" data-fact="mail">' + I('mail', 15) + '发送邮件</button><button type="button" class="btn primary" data-fact="submit">' + I('send', 15) + '提交</button></div>';
+    K.R(host);
+    host.onclick = function (e) {
+      var t, a;
+      if (e.target.closest('[data-back]')) go('list');
+      else if (e.target.closest('[data-add]')) addItem();
+      else if ((t = e.target.closest('[data-item-del]'))) removeItem(+t.closest('[data-item]').getAttribute('data-item'));
+      else if ((t = e.target.closest('[data-fact]'))) act(t.getAttribute('data-fact'), t);
+      else if ((a = e.target.closest('[data-att]'))) {
+        var key = a.getAttribute('data-att'), list = FS.att[key] = FS.att[key] || [], rm = e.target.closest('button[aria-label="移除"]');
+        if (rm) list.splice(Array.prototype.indexOf.call(a.querySelectorAll('.file-row'), rm.closest('.file-row')), 1);
+        else if (e.target.closest('.dropzone')) list.push(copyF(MOCK[list.length % MOCK.length]));
+        else return;
+        a.querySelector('[data-att-ctl]').innerHTML = attCtl(key); K.R(a);
+      }
+    };
+    host.onchange = function (e) {
+      var t = e.target, m = (t.id || '').match(/^i(\d+)_(cfg|cur)$/), it, v = e.detail && e.detail.value;
+      if (t.id === 'f_corp') { FS.corp = t.classList.contains('on'); FS.v = {}; FS.special = false; FS.pay = 1; FS.att = {}; FS.items = [newItem()]; renderForm(); }
+      else if (t.id === 'f_sp') { FS.special = t.classList.contains('on'); fillSp(); }
+      else if (t.id === 'f_payType' && v) { FS.pay = Number(v); FS.items.forEach(renderBody); refreshAtt(); }
+      else if (m && v && (it = byId(m[1]))) {
+        if (m[2] === 'cfg') { it.cfg = Number(v); it.v = {}; renderBody(it); }
+        else { it.cur = v; host.querySelectorAll('[data-item="' + it.id + '"] [data-cur]').forEach(function (x) { x.textContent = v; }); recalc(); }
+      }
+    };
+    host.oninput = function (e) {
+      var m = (e.target.id || '').match(/^i(\d+)_amt$/), it = m && byId(m[1]);
+      if (it) { it.amt = parseFloat(String(e.target.value).replace(/,/g, '')) || 0; recalc(); }
+    };
+  }
+
+  /* ---------------- 路由：#list / #detail-187 / #form-new / #form-edit-179 / #form-copy-185 ---------------- */
+  var rowOf = function (id) { return ROWS.filter(function (x) { return x.id === id; })[0]; };
+  function show(view, id, mode) {
+    host.onclick = host.onchange = host.oninput = null;
+    L = null;
+    if (view === 'detail' && rowOf(id)) viewDetail(id);
+    else if (view === 'form' && (mode === 'new' || rowOf(id))) viewForm(mode, id);
+    else viewList();
+    var sc = document.querySelector('.main-scroll'); if (sc) sc.scrollTop = 0;
+  }
+  function go(view, id, mode) {
+    show(view, id, mode);
+    var h = view === 'detail' && rowOf(id) ? '#detail-' + id : view === 'form' && (mode === 'new' || rowOf(id)) ? '#form-' + mode + (id ? '-' + id : '') : '';
+    try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* file:// 下忽略 */ }
+  }
+  function fromHash() {
+    var p = location.hash.replace('#', '').split('-');
+    if (p[0] === 'detail') show('detail', +p[1]);
+    else if (p[0] === 'form') show('form', +p[2] || null, p[1]);
+    else show('list');
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

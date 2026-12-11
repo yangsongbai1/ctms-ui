@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 审计</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?v=design  审计设置（按模块开关事件的审计记录）
+   ?v=trail   通用 › 审计追踪（系统模块，module_type 0）
+   ?v=project 项目 › 审计 › 审计追踪（项目模块，module_type 1，按项目过滤）*/
+(function () {
+  var v = new URLSearchParams(location.search).get("v");
+  window.AV = v === "trail" ? "trail" : v === "project" ? "project" : "design";
+  window.PAGE = AV === "project"
+    ? { ctx: "project", top: "audit", active: "p_audit", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["审计"], ["审计追踪"]] }
+    : { ctx: "outer", top: "audit", active: AV === "trail" ? "audit_trail" : "audit_design", crumbs: [["审计设置"], [AV === "trail" ? "审计追踪" : "审计设置"]] };
+})();
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .au-layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--section-gap);margin-top:var(--section-gap);align-items:start}
+  .au-mods{padding:6px;position:sticky;top:0}
+  .au-mods .hd{font-size:12px;color:var(--subtle-foreground);padding:6px 8px 4px}
+  .au-mod{display:flex;align-items:center;gap:8px;width:100%;height:34px;padding:0 10px;border:0;border-radius:6px;background:transparent;font-size:13px;color:var(--gray-700);cursor:pointer;text-align:left}
+  .au-mod:hover{background:var(--muted)}
+  .au-mod.on{background:var(--primary-soft);color:var(--primary-text);font-weight:500}
+  .au-mod .n{margin-left:auto;font:500 11px var(--font-num);color:var(--subtle-foreground)}
+  .au-code{font:12px var(--font-mono);color:var(--subtle-foreground);margin-left:8px}
+  .au-diff td{vertical-align:top}
+  .au-old{color:var(--gray-500);text-decoration:line-through;text-decoration-color:var(--gray-300)}
+  .au-new{color:var(--success-text);font-weight:500}
+  .au-json{border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;margin-top:12px}
+  .au-json .lb{font-weight:600;margin-bottom:8px}
+  .au-json pre{margin:0;padding:8px 10px;border-radius:6px;font:12px/1.6 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+  .au-json .b{background:var(--sub-surface);border:1px solid var(--divider)}
+  .au-json .a{background:var(--success-bg);border:1px solid var(--success-bd);margin-top:6px}
+  .au-json .t{font-size:11px;color:var(--subtle-foreground);margin:6px 0 3px}
+  .au-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;padding:12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);margin-bottom:14px;font-size:12px}
+  .au-meta .k{color:var(--subtle-foreground)}.au-meta .v{margin-top:2px;color:var(--foreground);font-size:13px}
+  @media (max-width:1000px){.au-layout{grid-template-columns:1fr}.au-mods{position:static}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>审计追踪记录谁在什么时间改了什么。我可以汇总某条记录的完整变更历史，或找出近 7 天的权限变更与删除操作。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="shield-alert" data-s="15"></i>近 7 天有哪些授权与撤销权限操作</button>
+    <button><i data-i="history" data-s="15"></i>RSK-2026-003 的完整变更历史</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), AV = window.AV;
+  var ACT = { CREATE: ["info", "创建"], UPDATE: ["", "更新"], DELETE: ["danger", "删除"], EXPORT: ["", "导出"], IMPORT: ["", "导入"], SUBMIT: ["info", "提交"], APPROVE: ["success", "审批通过"], REJECT: ["danger", "审批拒绝"], CANCEL: ["", "取消"], WITHDRAW: ["warning", "撤回"], ASSIGN: ["info", "分配"], REMOVE: ["warning", "移除"], GRANT: ["success", "授权"], REVOKE: ["warning", "撤销权限"], UPLOAD: ["", "上传"], DOWNLOAD: ["", "下载"], SYNC: ["", "同步"] };
+  var MODS = AV === "project"
+    ? [["setup", "立项配置", "settings"], ["expense", "费用管理", "wallet"], ["risk", "风险管理", "shield-alert"], ["equip", "物资设备管理", "package"], ["report", "监查报告", "file-text"], ["pd", "问题与 PD", "file-warning"], ["perm", "权限管理", "key-round"]]
+    : [["user", "用户管理", "users"], ["role", "角色权限", "shield-check"], ["site", "中心库", "hospital"], ["sponsor", "申办方", "building-2"], ["supplier", "供应商", "package"], ["config", "通用配置", "settings"]];
+  var mod = MODS[0][0];
+
+  /* ---------------- 审计设置：每个模块的事件开关（enable_audit 1/0，切换即保存）---------------- */
+  var EVT = {
+    user: [["user.create", "创建用户"], ["user.update", "更新用户"], ["user.enable", "启用 / 禁用用户"], ["user.supervisor", "设置主管"], ["user.export", "导出人员列表"]],
+    role: [["role.create", "创建角色"], ["role.update", "更新角色"], ["role.delete", "删除角色"], ["role.grant", "分配权限"], ["role.assign", "分配人员"]],
+    site: [["site.create", "新增中心"], ["site.update", "编辑中心信息"], ["site.delete", "删除中心"], ["site.contact", "维护中心联系人"]],
+    sponsor: [["sponsor.create", "新增申办方"], ["sponsor.update", "编辑申办方"], ["sponsor.product", "维护产品"]],
+    supplier: [["provider.create", "新增供应商"], ["provider.update", "编辑供应商"], ["provider.delete", "删除供应商"]],
+    config: [["milestone.template", "维护里程碑模版"], ["phase.update", "维护研究分期"], ["rule.update", "维护报告规则"]]
+  };
+  var ON = {}; Object.keys(EVT).forEach(function (m, i) { EVT[m].forEach(function (e, j) { ON[e[0]] = (i + j) % 5 !== 4 ? 1 : 0; }); });
+  function viewDesign() {
+    var list = EVT[mod].map(function (e, i) { return { id: i + 1, code: e[0], name: e[1] }; });
+    host.querySelector("[data-main]").innerHTML = '<section class="card flush"><div class="card-hd"><h3>审计设置</h3><span class="desc">开启后，该事件发生时会写入审计追踪；切换即时生效</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:80px">编号</th><th>事件名</th><th style="width:160px">审计记录</th></tr></thead><tbody>' +
+      list.map(function (e) { var on = !!ON[e.code]; return '<tr><td class="num subtle">' + e.id + "</td><td>" + esc(e.name) + '<span class="au-code">' + e.code + '</span></td><td><div class="row" style="gap:8px"><button type="button" class="switch' + (on ? " on" : "") + '" data-ev="' + e.code + '" aria-pressed="' + on + '" aria-label="' + esc(e.name) + '审计记录"></button><span class="subtle" style="font-size:12px" data-evt="' + e.code + '">' + (on ? "记录" : "不记录") + "</span></div></td></tr>"; }).join("") + "</tbody></table></div></section>";
+    K.R(host);
+  }
+
+  /* ---------------- 审计追踪 ---------------- */
+  var LOG = AV === "project" ? {
+    setup: [[1, "立项配置 · 项目信息", "UPDATE", "陈静", "2026-11-26 16:20:05", "修改项目状态", [["项目状态", "筹备中", "进行中"], ["方案版本", "V1.1", "V2.0"]]], [2, "项目里程碑 · 首家中心启动", "UPDATE", "陈静", "2026-11-25 10:11:42", "调整计划时期", [["调整计划时期", "-", "2026-02-01 → 2026-03-05"]]], [3, "中心确认 · 06 齐鲁医科大学附属医院", "UPDATE", "李娜", "2026-11-20 09:30:18", "中心状态变更", [["中心状态", "已启动", "暂停"], ["暂停原因", "-", "PI 出国交流 3 个月"]]], [4, "监查计划 · 监查访视", "CREATE", "陈静", "2026-11-18 14:02:51", "新增监查计划", [], { k: "首次监查时间", b: "", a: '{"logic":"or","conditions":[{"field":"入组数","op":"≥","value":1},{"field":"项目开始的时间","op":"≥","value":30}]}' }]],
+    expense: [[5, "费用申请 · FY-2026-0187", "SUBMIT", "张伟", "2026-11-27 09:15:30", "提交审批", [["状态", "草稿", "审批中"]]], [6, "费用申请 · FY-2026-0184", "APPROVE", "陈静", "2026-11-26 17:40:12", "审批通过", [["状态", "审批中", "已通过"]]], [7, "垫付管理 · 预付款 #3", "UPDATE", "李娜", "2026-11-24 11:05:00", "录入回款", [["已回款金额", "¥ 12,000.00", "¥ 13,000.00"]]], [8, "费用申请 · 导出", "EXPORT", "王芳", "2026-11-23 15:22:47", "导出费用申请列表", []]],
+    risk: [[9, "风险登记 · RSK-2026-003", "SUBMIT", "李娜", "2026-11-24 09:15:33", "发起编辑审批", [["审批状态", "已通过", "编辑申请审批中"]]], [10, "风险登记 · RSK-2026-006", "UPDATE", "王芳", "2026-09-30 17:20:11", "关闭风险", [["状态", "开放", "关闭"], ["关闭原因", "-", "伦理跟踪审查批件已获取"]]], [11, "风险发生 · OCC-2026-008", "REJECT", "陈静", "2026-11-04 17:30:02", "审批拒绝", [["审批状态", "审批中", "已拒绝"]]]],
+    equip: [[12, "出库单 · REC-1024", "CANCEL", "李娜", "2026-11-22 10:41:09", "撤销出库", [["状态", "已出库", "待出库"]]]],
+    report: [[13, "监查报告 · 01 中心第 3 次监查访视", "UPLOAD", "李娜", "2026-11-12 18:02:44", "上传附件", [["附件", "2 个", "3 个"]]], [14, "确认函 · 01 中心", "SYNC", "系统", "2026-11-12 18:05:00", "同步到 DMS", []]],
+    pd: [[15, "PD · PD-S01-004", "CREATE", "张伟", "2026-11-20 11:20:36", "新增方案偏离", []], [16, "问题 · ISS-012", "DELETE", "王芳", "2026-11-19 09:03:58", "删除问题", [["问题描述", "受试者 S01003 访视超窗", "-"]]]],
+    perm: [[17, "角色 · CRA", "GRANT", "陈静", "2026-11-21 14:30:00", "授予权限 monitor.report.edit", [["权限数", "42", "43"]]], [18, "成员 · 周敏", "ASSIGN", "陈静", "2026-11-18 10:00:12", "分配角色 CRA（非盲态）", [["角色", "-", "CRA"], ["盲态", "-", "非盲态"]]], [19, "角色 · CRC", "REVOKE", "陈静", "2026-11-15 16:45:37", "撤销权限 expense.apply.approve", [["权限数", "18", "17"]]]]
+  } : {
+    user: [[1, "用户 · zhoumin@1001", "UPDATE", "系统管理员", "2026-11-26 10:02:13", "设置上级主管", [["上级主管", "-", "陈静"]]], [2, "用户 · sunli@1001", "CREATE", "系统管理员", "2026-11-20 09:12:40", "同步新账号", []], [3, "人员列表", "EXPORT", "陈静", "2026-11-18 17:30:05", "导出人员列表", []]],
+    role: [[4, "角色 · 稽查员", "CREATE", "系统管理员", "2026-11-25 11:00:00", "新增角色", [], { k: "权限范围", b: "", a: '{"permission_ids":[101,102,215,330]}' }], [5, "角色 · CRA", "GRANT", "系统管理员", "2026-11-22 15:10:31", "分配权限", [["权限数", "56", "58"]]], [6, "角色 · 实习生", "DELETE", "系统管理员", "2026-11-12 09:40:22", "删除角色", []]],
+    site: [[7, "中心 · 湘江省肿瘤医院", "UPDATE", "李娜", "2026-11-24 14:20:00", "修改资质认证", [["GCP认证情况", "认证中", "已认证"], ["认证专业数量", "12", "15"]]], [8, "中心 · 岭南省人民医院", "CREATE", "王芳", "2026-11-10 10:05:18", "新增中心", []]],
+    sponsor: [[9, "申办方 · 星光生物医药有限公司", "UPDATE", "陈静", "2026-11-03 16:00:40", "新增产品 XG-215 片", [["产品数", "1", "2"]]]],
+    supplier: [[10, "供应商 · 华康冷链物流", "UPDATE", "李娜", "2026-10-28 13:30:22", "状态变更", [["状态", "正常", "暂停合作"]]]],
+    config: [[11, "研究分期 · II/III期", "UPDATE", "李娜", "2026-03-05 10:41:09", "修改分期名称", [["分期名称", "II-III期", "II/III期"]]], [12, "里程碑模版 · III 期肿瘤标准里程碑", "UPDATE", "陈静", "2026-10-12 15:20:31", "调整权重", [["入组执行 · 权重", "0.30", "0.35"], ["收尾 · 权重", "0.25", "0.20"]]]]
+  };
+  function detail(l) {
+    var rows = l[6] || [], js = l[7];
+    K.drawer({ title: "查看", desc: esc(l[1]), width: 700, footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: '<div class="au-meta"><div><div class="k">事件</div><div class="v">' + K.status(ACT, l[2]) + '</div></div><div><div class="k">操作人</div><div class="v">' + esc(l[3]) + '</div></div><div><div class="k">操作时间</div><div class="v num">' + l[4] + '</div></div><div><div class="k">备注</div><div class="v">' + esc(l[5]) + "</div></div></div>" +
+        (rows.length ? '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl au-diff"><thead><tr><th style="width:30%">字段</th><th>修改前</th><th>修改后</th></tr></thead><tbody>' + rows.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td class="au-old">' + esc(r[1]) + '</td><td class="au-new">' + esc(r[2]) + "</td></tr>"; }).join("") + "</tbody></table></div>" : "") +
+        (js ? '<div class="au-json"><div class="lb">' + esc(js.k) + '</div><div class="t">修改前</div><pre class="b">' + esc(js.b || "（空）") + '</pre><div class="t">修改后</div><pre class="a">' + esc(JSON.stringify(JSON.parse(js.a), null, 2)) + "</pre></div>" : "") +
+        (!rows.length && !js ? '<div class="empty" style="padding:28px 0"><span class="e-art">' + I("history", 22) + "</span><h4>暂无变更记录</h4><p>该操作没有字段级的修改（如导出、同步、创建）。</p></div>" : "") });
+  }
+  function viewTrail() {
+    var main = host.querySelector("[data-main]"); main.innerHTML = "<div data-lst></div>";
+    var rows = (LOG[mod] || []).map(function (l) { return { id: l[0], obj: l[1], act: l[2], user: l[3], time: l[4], remark: l[5], raw: l }; });
+    K.list(main.querySelector("[data-lst]"), {
+      title: "审计追踪", key: "id", rows: rows, searchPh: "搜索对象名称、操作人", searchKeys: ["obj", "user", "remark"], colsBtn: false,
+      filters: [{ name: "act", label: "事件", w: 130, options: Object.keys(ACT).map(function (k) { return { label: ACT[k][1], value: k }; }) }],
+      dateFilter: "操作时间",
+      cols: [
+        { label: "对象名称", w: 260, render: function (r) { return esc(r.obj); } },
+        { label: "事件", render: function (r) { return K.status(ACT, r.act); } },
+        { label: "操作人", render: function (r) { return r.user === "系统" ? '<span class="badge sq">' + I("bot", 12) + "系统</span>" : K.avatar(r.user); } },
+        { label: "操作时间", w: AV === "project" ? 200 : 160, render: function (r) { return '<span class="num">' + r.time + "</span>"; } },
+        { label: "备注", w: 240, wrap: true, render: function (r) { return '<span class="subtle">' + esc(r.remark) + "</span>"; } }
+      ],
+      actions: function (r) { return [{ key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { detail(r.raw); } }]; },
+      onRow: function (r) { detail(r.raw); },
+      emptyIcon: "history", emptyTitle: "暂无审计记录", emptyDesc: "该模块尚未产生审计记录。"
+    });
+    K.R(main);
+  }
+  function render() {
+    var cnt = function (m) { return AV === "design" ? EVT[m].length : (LOG[m] || []).length; };
+    host.innerHTML = K.header({ title: AV === "design" ? "审计设置" : "审计追踪", desc: AV === "design" ? "按模块选择哪些操作需要写入审计追踪。" : AV === "project" ? "XG102-301 · 项目内各模块的操作留痕，含字段级修改前后对比。" : "系统级模块（用户、角色、中心库、申办方、供应商、通用配置）的操作留痕。" }) +
+      '<div class="au-layout"><nav class="card au-mods" aria-label="审计模块"><div class="hd">' + (AV === "project" ? "项目模块" : "系统模块") + "</div>" + MODS.map(function (m) { return '<button type="button" class="au-mod' + (m[0] === mod ? " on" : "") + '" data-mod="' + m[0] + '">' + I(m[2], 15) + m[1] + '<span class="n">' + cnt(m[0]) + "</span></button>"; }).join("") + '</nav><div data-main></div></div>';
+    K.R(host);
+    if (AV === "design") viewDesign(); else viewTrail();
+  }
+  host.addEventListener("click", function (e) {
+    var m = e.target.closest("[data-mod]");
+    if (m) { mod = m.getAttribute("data-mod"); host.querySelectorAll(".au-mod").forEach(function (x) { x.classList.toggle("on", x === m); }); if (AV === "design") viewDesign(); else viewTrail(); return; }
+    var sw = e.target.closest("[data-ev]");
+    if (sw) { var k = sw.getAttribute("data-ev"); ON[k] = ON[k] ? 0 : 1; var t = host.querySelector('[data-evt="' + k + '"]'); t.textContent = ON[k] ? "记录" : "不记录"; window.toast({ type: "success", title: ON[k] ? "已开启审计记录" : "已关闭审计记录", desc: k }); }
+  });
+  render();
+});
+</script>
+</body>
+</html>

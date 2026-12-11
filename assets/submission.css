@@ -1,0 +1,94 @@
+/* ==========================================================================
+   中心递交管理 · 两个页面共用样式（选择器 + 状态胶囊 + 编辑抽屉）
+   只包含跨页面复用的部分；列表 / 矩阵各自的样式留在页面内。
+   ========================================================================== */
+
+/* 中心编号：统一 01–99，前面不再带 CN- */
+.site-no{display:inline-block;font:600 11px/1.6 var(--font-num);color:var(--muted-foreground);background:var(--muted);border-radius:4px;padding:0 5px;margin-right:6px;vertical-align:1px;letter-spacing:.02em}
+
+/* 递交抽屉里的渠道切换：与任务详情页同一套紧凑 .seg，不再拉满整行 */
+.ch-head{display:flex;align-items:center;gap:10px;margin:0 0 var(--form-gap-y)}
+.ch-head .ch-lb{font-size:var(--text-xs);font-weight:var(--weight-medium);color:var(--muted-foreground);white-space:nowrap}
+.ch-head .ch-state{margin-left:auto;font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+.ch-tabs{flex-shrink:0}
+.ch-tabs button{padding:0 12px}
+.tab-dot{width:7px;height:7px;border-radius:50%;background:var(--gray-300);display:inline-block;margin-right:6px;flex-shrink:0}
+.tab-dot.ok{background:var(--success)}
+.tab-dot.sub{background:var(--success);opacity:.45}
+
+/* 表格里的渠道单元格 */
+.ch-cell{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.ch-meta{font-size:11px;color:var(--subtle-foreground);white-space:nowrap}
+/* 双行单元格（状态胶囊 + 日期）比固定行高更高，改为自动高度并上下留白，避免贴住行线 */
+.tbl tr:has(.ch-cell) td{height:auto;padding-top:7px;padding-bottom:7px}
+
+/* 抽屉顶部上下文 */
+.sm-context{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--divider);border-radius:var(--radius);background:var(--sub-surface);margin-bottom:var(--form-gap-y)}
+.sm-context b{display:block;font-size:var(--text-sm);font-weight:600}
+.sm-context small{display:block;font-size:12px;color:var(--muted-foreground);margin-top:2px}
+
+/* 批量编辑顶部：数量徽标 + 文件标签，与系统青绿 / 灰白一致 */
+.be-ctx{align-items:flex-start}
+.be-count{display:inline-grid;place-items:center;flex-shrink:0;min-width:34px;height:34px;padding:0 6px;border-radius:10px;background:var(--primary-soft);color:var(--primary-text);font:600 13px/1 var(--font-num)}
+.be-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-height:88px;overflow:auto}
+.be-f{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;background:var(--card);border:1px solid var(--divider);font-size:12px;color:var(--foreground);white-space:nowrap}
+.be-tag{height:16px;padding:0 5px;border-radius:4px;background:var(--primary-soft);color:var(--primary-text);font-size:11px;line-height:16px}
+
+/* 递交状态卡片式单选 */
+.sm-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 var(--form-gap-y)}
+.sm-choice label{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;transition:border-color var(--dur-2),background var(--dur-2)}
+.sm-choice label:hover{border-color:var(--border-strong)}
+.sm-choice label:has(input:checked){border-color:var(--primary);background:var(--primary-soft)}
+.sm-choice b{display:block;font-size:var(--text-sm);font-weight:600}
+.sm-choice small{display:block;font-size:12px;color:var(--muted-foreground);margin-top:2px;line-height:1.5}
+
+/* 递交状态胶囊：与矩阵单元格同一套语义 */
+.st{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:500;white-space:nowrap}
+.st.ok{background:var(--success-bg);color:var(--success-text)}
+.st.sub{background:var(--success-bg);color:var(--success-text);box-shadow:inset 0 0 0 1px var(--success-bd)}
+.st.wait{background:var(--warning-bg);color:var(--warning-text)}
+.st.over{background:var(--danger-bg);color:var(--danger-text)}
+.st.none{background:var(--muted);color:var(--gray-600)}
+
+/* 新建任务的「文件 / 中心」双列选择 */
+.sm-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sm-pick .col{border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;height:280px;min-width:0}
+.sm-pick .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--divider);background:var(--sub-surface);font-size:12px;font-weight:600}
+.sm-pick .hd .subtle{font-weight:400}
+.sm-pick .srch{padding:6px 8px;border-bottom:1px solid var(--divider)}
+.sm-pick .ls{flex:1;overflow:auto;padding:4px}
+.sm-pick label{display:flex;align-items:center;gap:8px;padding:6px;border-radius:6px;cursor:pointer;font-size:13px;min-width:0}
+.sm-pick label:hover{background:var(--muted)}
+.sm-pick label .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm-pick small{font-size:11px;color:var(--subtle-foreground)}
+.sm-pick .empty-ls{padding:20px 12px;text-align:center;font-size:12px;color:var(--subtle-foreground)}
+
+/* 中心递交详情（项目中心视角 / 中心模块递交管理 共用） */
+.ct-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12px;color:var(--muted-foreground)}
+.ct-nums b{display:block;font:600 16px var(--font-num);color:var(--foreground);margin-bottom:1px}
+.ct-nums .ok b{color:var(--success-text)}
+.ct-nums .wait b{color:var(--warning-text)}
+.ct-nums .no b{color:var(--gray-500)}
+.ct-ch{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted-foreground)}
+.ct-ch span{display:inline-flex;align-items:center;gap:6px}
+.ct-ch b{font:600 12px var(--font-num);color:var(--foreground)}
+.sum{display:flex;align-items:center;gap:22px;padding:16px 18px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);flex-wrap:wrap}
+.sum .k{font-size:12px;color:var(--muted-foreground)}
+.sum .pct{font:600 28px/1.1 var(--font-num);letter-spacing:-.02em}
+.sum .pct span{font-size:14px;color:var(--muted-foreground);margin-left:1px}
+.sum .bar{flex:1;min-width:200px;display:flex;flex-direction:column;gap:7px}
+.sum .sub{font-size:12px;color:var(--muted-foreground)}
+.sum .ct-nums{min-width:300px;flex:0 0 auto}
+.sf-quick{flex-wrap:wrap;height:auto;min-height:var(--ctl-h)}
+.sf-quick button{height:calc(var(--ctl-h) - 6px)}
+/* 批量操作条：悬浮在底部，不占表格布局 */
+.bulkfloat{
+  position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:calc(var(--z-dialog) - 1);
+  display:flex;align-items:center;gap:10px;white-space:nowrap;
+  padding:8px 10px 8px 18px;border-radius:12px;
+  background:var(--primary-soft);border:1px solid var(--teal-200);
+  box-shadow:var(--shadow-lg);color:var(--teal-900);font-size:var(--text-sm);
+  animation:slideUp var(--dur-3) var(--ease-out)
+}
+.bulkfloat b{font:600 13px var(--font-num);color:var(--teal-800);margin:0 2px}
+@media (max-width:760px){.sum .ct-nums{min-width:0;width:100%}}

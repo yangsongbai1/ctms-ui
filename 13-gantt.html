@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 甘特图</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "timesheet", active: "gantt", crumbs: [["XG102-301", "05-project-overview.html"], ["工时管理"], ["甘特图"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .gt{display:grid;grid-template-columns:280px minmax(0,1fr);position:relative}
+  .gt-left{border-right:1px solid var(--border);background:var(--card);z-index:2}
+  .gt-right{overflow-x:auto;overflow-y:hidden;position:relative}
+  .gt-hd{height:52px;border-bottom:1px solid var(--border);background:var(--table-head);position:relative}
+  .gt-left .gt-hd{display:flex;align-items:flex-end;padding:0 14px 8px;font-size:12px;color:var(--muted-foreground);font-weight:500}
+  .gt-row{height:var(--row-h);border-bottom:1px solid var(--divider);display:flex;align-items:center;position:relative}
+  .gt-left .gt-row{padding:0 12px 0 calc(12px + var(--lvl,0) * 18px);gap:8px;font-size:13px;cursor:default;min-width:0}
+  .gt-left .gt-row.grp{background:var(--sub-surface);font-weight:600;font-size:12px}
+  .gt-left .gt-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gt-left .gt-row .own{font-size:12px;color:var(--subtle-foreground)}
+  .gt-left .gt-row.hl,.gt-right .gt-row.hl{background:var(--row-hover)}
+  .gt-right .gt-row.grp{background:var(--sub-surface)}
+  .scale-top,.scale-bot{position:absolute;left:0;right:0;display:flex}
+  .scale-top{top:0;height:26px;border-bottom:1px solid var(--divider)}
+  .scale-bot{bottom:0;height:26px}
+  .scale-top>div,.scale-bot>div{flex-shrink:0;border-left:1px solid var(--divider);display:flex;align-items:center;padding-left:6px;font:500 11px var(--font-num);color:var(--muted-foreground);white-space:nowrap;overflow:hidden}
+  .scale-bot>div.wk{background:rgba(0,0,0,.015)}
+  .gridlines{position:absolute;inset:52px 0 0 0;display:flex;pointer-events:none}
+  .gridlines>div{flex-shrink:0;border-left:1px solid var(--chart-grid)}
+  .today{position:absolute;top:26px;bottom:0;width:2px;background:var(--destructive);z-index:3;pointer-events:none}
+  .today::before{content:"今天";position:absolute;top:0;left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:4px;background:var(--destructive);color:#fff;font:600 10px/14px var(--font-sans);white-space:nowrap}
+  .bar{position:absolute;height:20px;top:50%;margin-top:-10px;border-radius:5px;background:var(--teal-200);display:flex;align-items:center;overflow:hidden;cursor:pointer;transition:filter var(--dur-1),box-shadow var(--dur-1)}
+  .bar:hover,.bar:focus-visible{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--primary-ring);outline:none}
+  .bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--chart-1);border-radius:5px 0 0 5px}
+  .bar>span{position:relative;padding:0 8px;font:500 11px var(--font-sans);color:var(--teal-950);white-space:nowrap}
+  .bar.done{background:var(--chart-1)}
+  .bar.done>span{color:#fff}
+  .bar.late{background:var(--danger-bg);box-shadow:inset 0 0 0 1px var(--danger-bd)}
+  .bar.late>i{background:var(--destructive)}
+  .bar.plan{background:transparent;box-shadow:inset 0 0 0 1.5px var(--border-strong);background-image:repeating-linear-gradient(135deg,transparent 0 5px,var(--gray-100) 5px 7px)}
+  .bar.plan>span{color:var(--muted-foreground)}
+  .bar.grpbar{height:8px;margin-top:-4px;border-radius:2px;background:var(--gray-400)}
+  .ms{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;transform:rotate(45deg);border-radius:2px;background:var(--card);border:2px solid var(--chart-1);cursor:pointer;z-index:1}
+  .ms.done{background:var(--chart-1)}
+  .ms.late{border-color:var(--destructive);background:var(--danger-bg)}
+  .ms-lbl{position:absolute;top:50%;transform:translateY(-50%);font:500 11px var(--font-sans);color:var(--gray-700);white-space:nowrap;pointer-events:none}
+  .dep{position:absolute;pointer-events:none;overflow:visible}
+  .load{position:absolute;top:8px;bottom:8px;border-radius:3px;display:grid;place-items:center;font:600 10.5px var(--font-num)}
+  .gtip{position:fixed;z-index:60;visibility:hidden;min-width:200px;padding:10px 12px;border-radius:10px;background:var(--popover);border:1px solid var(--border);box-shadow:var(--shadow-lg);font-size:12px;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity var(--dur-1),transform var(--dur-1)}
+  .gtip.on{opacity:1;transform:none;visibility:visible}
+  .gtip b{font-weight:600;font-size:13px;display:block;margin-bottom:6px}
+  .gtip .r{display:flex;justify-content:space-between;gap:16px;line-height:20px}
+  .gtip .r span:first-child{color:var(--muted-foreground)}
+  .gtip .r span:last-child{font-family:var(--font-num)}
+  .heat-legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground)}
+  .heat-legend i{width:18px;height:10px;border-radius:2px;display:inline-block}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main">
+      <h1 class="ph-title">甘特图</h1>
+      <p class="ph-desc">里程碑计划与实际进度；切换到“人员投入”可查看每人每周的工时负荷</p>
+    </div>
+    <div class="ph-actions">
+      <div class="seg" id="view"><button class="on" data-v="plan"><i data-i="chart-gantt" data-s="14"></i>进度计划</button><button data-v="load"><i data-i="users" data-s="14"></i>人员投入</button></div>
+      <button class="btn"><i data-i="download" data-s="15"></i>导出</button>
+    </div>
+  </div>
+
+  <div class="card flush">
+    <div class="toolbar">
+      <button class="btn sm" id="to-today"><i data-i="calendar-clock" data-s="13"></i>今天</button>
+      <div class="seg" style="height:var(--ctl-h-sm)" id="zoom"><button data-z="week">周</button><button class="on" data-z="month">月</button><button data-z="quarter">季</button></div>
+      <button class="btn ghost sm" id="collapse"><i data-i="list-collapse" data-s="13"></i>全部收起</button>
+      <span class="sp"></span>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="gt" id="gt" style="border-top:1px solid var(--divider)">
+      <div class="gt-left" id="gl"></div>
+      <div class="gt-right" id="gr"></div>
+    </div>
+  </div>
+  <div class="gtip" id="tip" role="tooltip"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>“全部中心激活”已落后计划 <b>12 天</b>，关键路径上是 03、11 中心的伦理审查。若 12-15 前仍未完成，末例入组（LPI）预计顺延约 3 周。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="git-branch" data-s="15"></i>显示关键路径</button><button><i data-i="users" data-s="15"></i>下周谁的工时超负荷？</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I, esc = window.CTMS.esc;
+  var T0 = new Date(2026, 0, 1), TODAY = new Date(2026, 10, 27);
+  var dayMs = 864e5, dd = function (s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); };
+  var di = function (d) { return Math.round((d - T0) / dayMs); };
+  var zoom = "month", view = "plan", collapsed = {};
+  var PX = { week: 22, month: 5, quarter: 2 };
+  var PLAN = [
+    { g: "启动阶段", k: "g1", items: [
+      { n: "方案定稿", o: "李娜", s: "2026-01-05", e: "2026-02-10", p: 100 },
+      { n: "组长单位伦理", o: "王芳", s: "2026-01-20", e: "2026-03-05", p: 100 },
+      { n: "首家中心启动", o: "张伟", ms: "2026-02-26", done: true },
+      { n: "首例入组 FPI", o: "陈静", ms: "2026-03-18", done: true }
+    ] },
+    { g: "中心激活", k: "g2", items: [
+      { n: "第一批 12 家中心", o: "张伟", s: "2026-02-15", e: "2026-06-30", p: 100 },
+      { n: "第二批 12 家中心", o: "王磊", s: "2026-06-01", e: "2026-12-15", p: 78, late: true, dep: "第一批 12 家中心" },
+      { n: "全部中心激活", o: "李娜", ms: "2026-12-15", late: true }
+    ] },
+    { g: "入组与随访", k: "g3", items: [
+      { n: "入组（400 例）", o: "陈静", s: "2026-03-18", e: "2027-03-30", p: 71 },
+      { n: "50% 入组", o: "李娜", ms: "2026-08-04", done: true },
+      { n: "末例入组 LPI", o: "李娜", ms: "2027-03-30" },
+      { n: "随访期", o: "刘洋", s: "2026-04-15", e: "2027-07-30", p: 48 }
+    ] },
+    { g: "数据与关闭", k: "g4", items: [
+      { n: "数据清理", o: "孙悦", s: "2027-04-01", e: "2027-08-31", plan: true },
+      { n: "数据库锁定", o: "李娜", ms: "2027-09-15" },
+      { n: "CSR 撰写", o: "王芳", s: "2027-09-15", e: "2027-12-20", plan: true }
+    ] }
+  ];
+  var PEOPLE = [["李娜", "t1", "PM"], ["王芳", "t3", "PM"], ["张伟", "t2", "CRA"], ["王磊", "t5", "CRA"], ["陈晨", "t4", "CRA"], ["刘洋", "t4", "CRC"], ["孙悦", "t3", "CTA"]];
+  var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+  var LOAD = PEOPLE.map(function (p, pi) { var a = []; for (var w = 0; w < 104; w++) a.push(Math.round(16 + rnd() * 30 + (pi === 3 && w >= 44 && w <= 47 ? 14 : 0))); return a; });
+
+  var span = di(new Date(2028, 0, 1));
+  function units() {
+    var tops = [], bots = [], px = PX[zoom];
+    if (zoom === "week") {
+      for (var m = 0; m < 24; m++) { var a = new Date(2026, m, 1), b = new Date(2026, m + 1, 1); tops.push([a.getFullYear() + "-" + String(a.getMonth() + 1).padStart(2, "0"), (di(b) - di(a)) * px]); }
+      var d = new Date(T0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      while (di(d) < span) { bots.push(["W" + Math.ceil((di(d) + 4) / 7) % 53 + " · " + (d.getMonth() + 1) + "/" + d.getDate(), 7 * px, di(d)]); d.setDate(d.getDate() + 7); }
+    } else if (zoom === "month") {
+      [2026, 2027].forEach(function (y) { tops.push([y + " 年", (di(new Date(y + 1, 0, 1)) - di(new Date(y, 0, 1))) * px]); });
+      for (var m2 = 0; m2 < 24; m2++) { var a2 = new Date(2026, m2, 1), b2 = new Date(2026, m2 + 1, 1); bots.push([(a2.getMonth() + 1) + " 月", (di(b2) - di(a2)) * px, di(a2)]); }
+    } else {
+      [2026, 2027].forEach(function (y) { tops.push([y + " 年", (di(new Date(y + 1, 0, 1)) - di(new Date(y, 0, 1))) * px]); });
+      for (var q = 0; q < 8; q++) { var a3 = new Date(2026, q * 3, 1), b3 = new Date(2026, q * 3 + 3, 1); bots.push(["Q" + (q % 4 + 1), (di(b3) - di(a3)) * px, di(a3)]); }
+    }
+    return { tops: tops, bots: bots, px: px };
+  }
+  function legend() {
+    document.getElementById("legend").innerHTML = view === "plan"
+      ? '<span><i class="sw" style="background:var(--chart-1)"></i>已完成部分</span><span><i class="sw" style="background:var(--teal-200)"></i>计划区间</span><span><i class="sw" style="background:var(--destructive)"></i>落后计划</span><span><i class="sw" style="background:var(--gray-100);box-shadow:inset 0 0 0 1px var(--border-strong)"></i>未开始</span><span><i class="sw" style="transform:rotate(45deg) scale(.8);background:var(--chart-1)"></i>里程碑</span><span><i class="ln" style="background:var(--gray-500)"></i>依赖</span>'
+      : '<span class="heat-legend">每周工时 <i style="background:var(--teal-50)"></i>&lt;24 <i style="background:var(--teal-200)"></i>24–36 <i style="background:var(--teal-400)"></i>36–44 <i style="background:var(--warning-bg);box-shadow:inset 0 0 0 1px var(--warning-bd)"></i>&gt;44 超负荷</span>';
+  }
+  function render() {
+    var u = units(), W = span * u.px;
+    var L = '<div class="gt-hd">' + (view === "plan" ? "任务 / 负责人" : "成员") + "</div>", R = "";
+    var rows = [];
+    if (view === "plan") {
+      PLAN.forEach(function (g) {
+        rows.push({ grp: g });
+        if (!collapsed[g.k]) g.items.forEach(function (it) { rows.push({ it: it }); });
+      });
+    } else PEOPLE.forEach(function (p, i) { rows.push({ person: p, load: LOAD[i] }); });
+
+    var rowIdx = {};
+    rows.forEach(function (r, i) {
+      if (r.grp) {
+        L += '<div class="gt-row grp" data-r="' + i + '"><button class="btn ghost icon sm" data-col="' + r.grp.k + '" style="width:20px;height:20px" aria-label="展开或收起">' + I(collapsed[r.grp.k] ? "chevron-right" : "chevron-down", 14) + '</button><span class="nm">' + r.grp.g + '</span><span class="own num">' + r.grp.items.length + "</span></div>";
+        var ss = r.grp.items.map(function (x) { return di(dd(x.s || x.ms)); }), ee = r.grp.items.map(function (x) { return di(dd(x.e || x.ms)); });
+        var a = Math.min.apply(0, ss), b = Math.max.apply(0, ee);
+        R += '<div class="gt-row grp" data-r="' + i + '" style="width:' + W + 'px"><div class="bar grpbar" style="left:' + a * u.px + "px;width:" + Math.max(4, (b - a) * u.px) + 'px"></div></div>';
+      } else if (r.it) {
+        var it = r.it; rowIdx[it.n] = i;
+        L += '<div class="gt-row" style="--lvl:1" data-r="' + i + '">' + I(it.ms ? "flag" : "circle-dot", 13) + '<span class="nm">' + esc(it.n) + '</span><span class="own">' + it.o + "</span></div>";
+        if (it.ms) {
+          var x = di(dd(it.ms)) * u.px;
+          R += '<div class="gt-row" data-r="' + i + '" style="width:' + W + 'px"><span class="ms' + (it.done ? " done" : it.late ? " late" : "") + '" style="left:' + x + 'px" tabindex="0" data-tip="' + i + '"></span><span class="ms-lbl" style="left:' + (x + 12) + 'px">' + esc(it.n) + " · " + it.ms.slice(5) + "</span></div>";
+        } else {
+          var s = di(dd(it.s)) * u.px, w = (di(dd(it.e)) - di(dd(it.s))) * u.px;
+          var cls = it.plan ? "plan" : it.p >= 100 ? "done" : it.late ? "late" : "";
+          R += '<div class="gt-row" data-r="' + i + '" style="width:' + W + 'px"><div class="bar ' + cls + '" style="left:' + s + "px;width:" + w + 'px" tabindex="0" data-tip="' + i + '">' + (it.p && it.p < 100 ? '<i style="width:' + it.p + '%"></i>' : "") + "<span>" + (w > 90 ? esc(it.n) + (it.p && it.p < 100 ? " · " + it.p + "%" : "") : "") + "</span></div></div>";
+        }
+      } else {
+        var p = r.person;
+        L += '<div class="gt-row" data-r="' + i + '"><span class="avatar sm ' + p[1] + '">' + p[0][0] + '</span><span class="nm">' + p[0] + '</span><span class="own">' + p[2] + "</span></div>";
+        var cells = "";
+        r.load.forEach(function (h, w) {
+          var x0 = (di(new Date(2026, 0, 5)) + w * 7) * u.px, ww = 7 * u.px - 2;
+          if (x0 > W) return;
+          var bg = h > 44 ? "var(--warning-bg)" : h > 36 ? "var(--teal-400)" : h >= 24 ? "var(--teal-200)" : "var(--teal-50)";
+          var fg = h > 44 ? "var(--warning-text)" : h > 36 ? "#fff" : "var(--teal-900)";
+          cells += '<div class="load" data-tip="L' + i + "-" + w + '" tabindex="-1" style="left:' + (x0 + 1) + "px;width:" + ww + "px;background:" + bg + ";color:" + fg + (h > 44 ? ";box-shadow:inset 0 0 0 1px var(--warning-bd)" : "") + '">' + (ww > 26 ? h : "") + "</div>";
+        });
+        R += '<div class="gt-row" data-r="' + i + '" style="width:' + W + 'px">' + cells + "</div>";
+      }
+    });
+    var top = '<div class="scale-top">' + u.tops.map(function (t) { return '<div style="width:' + t[1] + 'px">' + t[0] + "</div>"; }).join("") + "</div>";
+    var bot = '<div class="scale-bot">' + u.bots.map(function (t) { return '<div style="width:' + t[1] + 'px">' + (t[1] > 30 ? t[0] : "") + "</div>"; }).join("") + "</div>";
+    var gl = '<div class="gridlines">' + u.bots.map(function (t) { return '<div style="width:' + t[1] + 'px"></div>'; }).join("") + "</div>";
+    var tx = di(TODAY) * u.px;
+
+    document.getElementById("gl").innerHTML = L;
+    document.getElementById("gr").innerHTML = '<div class="gt-hd" style="width:' + W + 'px">' + top + bot + "</div>" + gl + '<div class="today" style="left:' + tx + 'px"></div>' + R + '<svg class="dep" style="left:0;top:0;width:' + W + 'px;height:100%"></svg>';
+    window.renderIcons(document.getElementById("gt"));
+    legend();
+    window._rows = rows;
+    if (view === "plan") {
+      var gr = document.getElementById("gr"), svg = gr.querySelector("svg.dep"), out = "";
+      svg.style.height = gr.scrollHeight + "px";
+      rows.forEach(function (r, i) {
+        if (!r.it || !r.it.dep || rowIdx[r.it.dep] === undefined) return;
+        var fromEl = gr.querySelector('.gt-row[data-r="' + rowIdx[r.it.dep] + '"]'), toEl = gr.querySelector('.gt-row[data-r="' + i + '"]');
+        var from = rows[rowIdx[r.it.dep]].it;
+        // start-to-start: leave the predecessor bar from its bottom edge at its start, enter successor from the left
+        var x1 = di(dd(from.s)) * u.px + 10, y1 = fromEl.offsetTop + fromEl.offsetHeight / 2 + 10, x2 = di(dd(r.it.s)) * u.px, y2 = toEl.offsetTop + toEl.offsetHeight / 2;
+        var xs = x2 - 1, xk = Math.min(x1, x2 - 10);
+        out += '<path d="M' + x1 + "," + y1 + " V" + (y1 + 6) + " H" + xk + " V" + y2 + " H" + xs + '" fill="none" stroke="var(--gray-500)" stroke-width="1.25" stroke-linejoin="round"/>' +
+               '<path d="M' + (xs - 5) + "," + (y2 - 3.5) + " L" + xs + "," + y2 + " L" + (xs - 5) + "," + (y2 + 3.5) + '" fill="none" stroke="var(--gray-500)" stroke-width="1.25"/>';
+      });
+      svg.innerHTML = out;
+    }
+  }
+  function scrollToday(smooth) { var gr = document.getElementById("gr"); gr.scrollTo({ left: di(TODAY) * PX[zoom] - gr.clientWidth * 0.25, behavior: smooth ? "smooth" : "auto" }); }
+  render(); scrollToday(false);
+
+  /* row hover sync + tooltip */
+  var tip = document.getElementById("tip");
+  var gt = document.getElementById("gt");
+  gt.addEventListener("pointerover", function (e) {
+    var r = e.target.closest(".gt-row"); document.querySelectorAll(".gt-row.hl").forEach(function (x) { x.classList.remove("hl"); });
+    if (r) document.querySelectorAll('.gt-row[data-r="' + r.dataset.r + '"]').forEach(function (x) { x.classList.add("hl"); });
+    var t = e.target.closest("[data-tip]"); if (!t) { tip.classList.remove("on"); return; }
+    var key = t.dataset.tip, html = "";
+    if (key[0] === "L") {
+      var parts = key.slice(1).split("-"), p = PEOPLE[+parts[0]], h = LOAD[+parts[0]][+parts[1]];
+      var ws = new Date(2026, 0, 5 + parts[1] * 7);
+      html = "<b>" + p[0] + " · 第 " + (+parts[1] + 2) + " 周</b><div class=\"r\"><span>周起</span><span>" + (ws.getMonth() + 1) + "/" + ws.getDate() + '</span></div><div class="r"><span>工时</span><span>' + h + " h</span></div><div class=\"r\"><span>负荷</span><span>" + Math.round(h / 40 * 100) + "%</span></div>" + (h > 44 ? '<div style="margin-top:6px;color:var(--warning-text)">超过 44 小时，建议调整分配</div>' : "");
+    } else {
+      var it = window._rows[+key].it;
+      if (it.ms) html = "<b>" + esc(it.n) + '</b><div class="r"><span>日期</span><span>' + it.ms + '</span></div><div class="r"><span>负责人</span><span>' + it.o + '</span></div><div class="r"><span>状态</span><span>' + (it.done ? "已达成" : it.late ? "有延期风险" : "未到期") + "</span></div>";
+      else html = "<b>" + esc(it.n) + '</b><div class="r"><span>计划</span><span>' + it.s.slice(2) + " → " + it.e.slice(2) + '</span></div><div class="r"><span>负责人</span><span>' + it.o + '</span></div><div class="r"><span>进度</span><span>' + (it.plan ? "未开始" : it.p + "%") + "</span></div>" + (it.late ? '<div style="margin-top:6px;color:var(--danger-text)">落后计划 12 天</div>' : "");
+    }
+    tip.innerHTML = html;
+    var rc = t.getBoundingClientRect(); var left = Math.min(window.innerWidth - 230, rc.left + Math.min(rc.width / 2, 120));
+    tip.style.left = left + "px"; tip.style.top = (rc.bottom + 8) + "px"; tip.classList.add("on");
+  });
+  gt.addEventListener("pointerleave", function () { tip.classList.remove("on"); document.querySelectorAll(".gt-row.hl").forEach(function (x) { x.classList.remove("hl"); }); });
+  gt.addEventListener("focusin", function (e) { var t = e.target.closest("[data-tip]"); if (t) t.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); });
+  gt.addEventListener("click", function (e) { var c = e.target.closest("[data-col]"); if (c) { collapsed[c.dataset.col] = !collapsed[c.dataset.col]; render(); } });
+  document.getElementById("gr").addEventListener("scroll", function () { tip.classList.remove("on"); }, { passive: true });
+
+  document.querySelectorAll("#zoom button").forEach(function (b) { b.onclick = function () { document.querySelectorAll("#zoom button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); zoom = b.dataset.z; render(); scrollToday(false); }; });
+  document.querySelectorAll("#view button").forEach(function (b) { b.onclick = function () { document.querySelectorAll("#view button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); view = b.dataset.v; render(); scrollToday(false); }; });
+  document.getElementById("to-today").onclick = function () { scrollToday(true); };
+  document.getElementById("collapse").onclick = function () { var all = PLAN.every(function (g) { return collapsed[g.k]; }); PLAN.forEach(function (g) { collapsed[g.k] = !all; }); this.lastChild.textContent = all ? "全部收起" : "全部展开"; render(); };
+  document.addEventListener("density", render);
+});
+</script>
+</body>
+</html>

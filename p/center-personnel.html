@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 人员分配</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "site_people", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["中心追踪"], ["人员分配"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .cp-wrap{display:flex;flex-direction:column;gap:var(--section-gap);margin-top:var(--section-gap)}
+  .cp-acct{font:12px var(--font-mono);color:var(--subtle-foreground);margin-left:6px}
+  .cp-cards{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  .cp-card{display:grid;grid-template-columns:minmax(0,1fr) 110px 170px 28px;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius)}
+  .cp-card b{font-weight:500}.cp-card small{display:block;font-size:11px;color:var(--subtle-foreground)}
+  .cp-pick{display:flex;flex-wrap:wrap;gap:6px}
+  .cp-chip{height:30px;padding:0 10px;border-radius:15px;border:1px solid var(--border);background:var(--card);font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .cp-chip.on{background:var(--primary-soft);border-color:var(--teal-300);color:var(--primary-text)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>主 CRA 决定监查计划和监查报告的默认监查员。我可以检查哪些中心还没有设置盲态或非盲态主 CRA。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="search" data-s="15"></i>哪些中心缺少主 CRA</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), IS_OPEN = 0;
+  /* 项目成员（来自 权限管理 › 人员列表），role：PM / APM / CRA；blind：成员本身的盲态属性 */
+  var MEM = [["陈静", "chenjing", "PM", 0], ["赵敏", "zhaomin", "APM", 0], ["方慧", "fanghui", "APM", 0], ["李娜", "lina", "CRA", 1], ["王芳", "wangfang", "CRA", 1], ["张伟", "zhangwei", "CRA", 1], ["周敏", "zhoumin", "CRA", 0], ["孙丽", "sunli", "CRA", 0]]
+    .map(function (m, i) { return { id: i + 1, name: m[0], user: m[1] + "@1001", role: m[2], blind: m[3] }; });
+  var mOf = function (id) { return MEM.filter(function (m) { return m.id === +id; })[0]; };
+  var DATA = {};
+  function dataOf(i) {
+    if (DATA[i]) return DATA[i];
+    var crasets = [[[4, 1], [7, 1], [5, 0]], [[5, 1], [7, 1]], [[6, 1], [8, 1]], [[4, 1], [8, 1]], [[5, 1]], [[6, 1], [7, 1]], [], [[4, 1], [8, 1], [6, 0]]][i] || [];
+    return (DATA[i] = { pm: i === 6 ? [] : [{ id: 1, mid: 1, st: 1 }, { id: 2, mid: i % 2 ? 3 : 2, st: 1 }], cra: crasets.map(function (c, k) { return { id: k + 1, mid: c[0], main: c[1], st: k === 2 ? 0 : 1 }; }) });
+  }
+  var name = function (m) { return esc(m.name) + '<span class="cp-acct">(' + esc(m.user) + ")</span>"; };
+  var ST = { 1: ["success", "启用"], 0: ["", "禁用"] };
+
+  function addPM(d) {
+    var avail = MEM.filter(function (m) { return (m.role === "PM" || m.role === "APM") && !d.pm.some(function (x) { return x.mid === m.id; }); }), sel = {};
+    var api = K.dialog({ title: "新增 PM/APM", desc: C.site().no + " " + esc(C.site().name), icon: "user-plus", okText: "提交", validate: false,
+      body: '<span class="label">选择成员<span class="req">*</span></span>' + (avail.length ? '<div class="input sm" style="margin-bottom:8px">' + I("search", 13) + '<input data-cpq placeholder="搜索姓名、账号或角色"></div>' : "") + '<div class="cp-pick">' + (avail.length ? avail.map(function (m) { return '<button type="button" class="cp-chip" data-m="' + m.id + '">' + I("plus", 12) + esc(m.name) + ' <span class="subtle">(' + m.user + ")</span> · " + m.role + "</button>"; }).join("") : '<span class="subtle" style="font-size:12px">项目中具有 PM/APM 角色的成员都已分配</span>') + "</div>",
+      onOk: function () { var ids = Object.keys(sel).filter(function (k) { return sel[k]; }); if (!ids.length) { window.toast({ type: "danger", title: "请选择至少一个成员" }); return true; } ids.forEach(function (k) { d.pm.push({ id: Math.max.apply(null, [0].concat(d.pm.map(function (x) { return x.id; }))) + 1, mid: +k, st: 1 }); }); render(); window.toast({ type: "success", title: "新增成功", desc: ids.length + " 位 PM/APM" }); } });
+    api.el.addEventListener("input", function (e) { if (!e.target.matches("[data-cpq]")) return; var q0 = e.target.value.trim().toLowerCase(); [].forEach.call(api.el.querySelectorAll(".cp-pick [data-m]"), function (c) { c.style.display = !q0 || c.textContent.toLowerCase().indexOf(q0) > -1 ? "" : "none"; }); });
+    api.el.addEventListener("click", function (e) { var c = e.target.closest("[data-m]"); if (!c) return; var k = c.getAttribute("data-m"); sel[k] = !sel[k]; c.classList.toggle("on", sel[k]); c.querySelector("svg").outerHTML = I(sel[k] ? "check" : "plus", 12); K.R(c); });
+  }
+  /* 每个盲态组（盲态 / 非盲态）只能有一位主 CRA：选择「是」会把同组其他人改为「否」*/
+  function addCRA(d) {
+    var avail = MEM.filter(function (m) { return m.role === "CRA" && !d.cra.some(function (x) { return x.mid === m.id; }); }), picked = [], q = "";
+    function body() {
+      return '<span class="label">选择成员<span class="req">*</span></span>' + (avail.length ? '<div class="input sm" style="margin-bottom:8px">' + I("search", 13) + '<input data-cpq value="' + esc(q) + '" placeholder="搜索姓名、账号"></div>' : "") + '<div class="cp-pick">' + (avail.length ? avail.map(function (m) { var on = picked.some(function (p) { return p.mid === m.id; }); return '<button type="button" class="cp-chip' + (on ? " on" : "") + '" data-m="' + m.id + '">' + I(on ? "check" : "plus", 12) + esc(m.name) + ' <span class="subtle">(' + m.user + ")</span></button>"; }).join("") : '<span class="subtle" style="font-size:12px">项目中的 CRA 都已分配到本中心</span>') + "</div>" +
+        (picked.length ? '<div class="label" style="margin-top:16px">成员列表</div><div class="cp-cards">' + picked.map(function (p) { var m = mOf(p.mid); return '<div class="cp-card"><span><b>' + esc(m.name) + "</b><small>" + esc(m.user) + "</small></span><span>" + (m.blind ? '<span class="badge sq warning">盲态</span>' : '<span class="badge sq info">非盲态</span>') + '</span><span class="row" style="gap:8px;font-size:12px">主CRA<label class="check radio"><input type="radio" name="mc_' + m.id + '" value="1" data-main="' + m.id + '"' + (p.main ? " checked" : "") + '><span class="box"></span>是</label><label class="check radio"><input type="radio" name="mc_' + m.id + '" value="0" data-main="' + m.id + '"' + (p.main ? "" : " checked") + '><span class="box"></span>否</label></span><button type="button" class="btn ghost icon sm" data-rm="' + m.id + '" aria-label="移除">' + I("x", 14) + "</button></div>"; }).join("") + "</div>" : "") +
+        '<div class="hint" style="margin-top:10px">盲态与非盲态分别只能有一位主 CRA；保存后，同组原来的主 CRA 会改为「否」。</div>';
+    }
+    var api = K.dialog({ title: "新增 CRA", desc: C.site().no + " " + esc(C.site().name), icon: "user-plus", size: "lg", body: body(), okText: "提交", validate: false,
+      onOk: function () {
+        if (!picked.length) { window.toast({ type: "danger", title: "请选择至少一个成员" }); return true; }
+        picked.forEach(function (p) { if (p.main) d.cra.forEach(function (x) { if (mOf(x.mid).blind === mOf(p.mid).blind) x.main = 0; }); d.cra.push({ id: Math.max.apply(null, [0].concat(d.cra.map(function (x) { return x.id; }))) + 1, mid: p.mid, main: p.main, st: 1 }); });
+        render(); window.toast({ type: "success", title: "新增成功", desc: picked.map(function (p) { return mOf(p.mid).name; }).join("、") });
+      } });
+    function applyQ() { [].forEach.call(api.el.querySelectorAll(".cp-pick [data-m]"), function (c) { c.style.display = !q || c.textContent.toLowerCase().indexOf(q) > -1 ? "" : "none"; }); }
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); applyQ(); if (q) { var inp = bd.querySelector("[data-cpq]"); if (inp) { inp.focus(); inp.setSelectionRange(q.length, q.length); } } }
+    api.el.addEventListener("input", function (e) { if (!e.target.matches("[data-cpq]")) return; q = e.target.value.trim().toLowerCase(); applyQ(); });
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-m]"))) { var id = +t.getAttribute("data-m"); if (picked.some(function (p) { return p.mid === id; })) picked = picked.filter(function (p) { return p.mid !== id; }); else picked.push({ mid: id, main: 0 }); redraw(); }
+      else if ((t = e.target.closest("[data-rm]"))) { picked = picked.filter(function (p) { return p.mid !== +t.getAttribute("data-rm"); }); redraw(); }
+    });
+    api.el.addEventListener("change", function (e) {
+      var k = e.target.getAttribute && e.target.getAttribute("data-main"); if (!k) return;
+      var p = picked.filter(function (x) { return x.mid === +k; })[0]; p.main = +e.target.value;
+      if (p.main) picked.forEach(function (x) { if (x !== p && mOf(x.mid).blind === mOf(p.mid).blind) x.main = 0; });
+      redraw();
+    });
+  }
+  function editCRA(d, r) {
+    var m = mOf(r.mid);
+    K.dialog({ title: "编辑", desc: C.site().no + " " + esc(C.site().name), icon: "pencil", okText: "提交",
+      body: F.group([{ field_name: "m", field_label: "成员", field_type: "readonly", value: m.name + " (" + m.user + ")" }, { field_name: "b", field_label: "是否盲态", field_type: "readonly", value: m.blind ? "是" : "否" },
+        { field_name: "main", field_label: "是否为主CRA", field_type: "radio", value: String(r.main), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], hint: "设为「是」后，同为" + (m.blind ? "盲态" : "非盲态") + "的其他 CRA 自动改为「否」" }], { cols: 1, prefix: "ec" }),
+      onOk: function () { var v = +document.querySelector('input[name="ec_main"]:checked').value; if (v) d.cra.forEach(function (x) { if (x !== r && mOf(x.mid).blind === m.blind) x.main = 0; }); r.main = v; render(); window.toast({ type: "success", title: "保存成功", desc: m.name + (v ? " 已设为主CRA" : "") }); } });
+  }
+  function render() {
+    var si = C.siteIndex(), s = C.site(), d = dataOf(si);
+    var missing = [0, 1].filter(function (b) { return !d.cra.some(function (x) { return x.main && mOf(x.mid).blind === b; }); });
+    host.innerHTML = K.header({ title: "人员分配", desc: '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) + " · 从项目成员中为本中心分配 PM/APM 与 CRA；主 CRA 为监查计划与报告的默认监查员" }) +
+      (!IS_OPEN && missing.length ? '<div class="alert warning" style="margin-top:var(--section-gap)">' + I("triangle-alert", 15) + "<span>本中心尚未设置" + missing.map(function (b) { return b ? "盲态" : "非盲态"; }).join("、") + "主 CRA。</span></div>" : "") +
+      '<div class="cp-wrap"><div data-pm></div><div data-cra></div></div>';
+    K.list(host.querySelector("[data-pm]"), { title: "PM/APM", key: "id", rows: d.pm, search: false, colsBtn: false,
+      above: '<div class="row between"><b style="font-weight:600">PM/APM</b></div>', tools: '<button type="button" class="btn primary" data-add-pm>' + I("plus", 15) + "新增</button>",
+      cols: [{ label: "姓名", w: 240, render: function (r) { return name(mOf(r.mid)); } }, { label: "角色", render: function (r) { return mOf(r.mid).role; } }, { label: "状态", render: function (r) { return K.status(ST, r.st); } }],
+      actions: function (r) { return [{ key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认将 " + esc(mOf(r.mid).name) + " 从本中心移除吗？", onOk: function () { d.pm.splice(d.pm.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功" }); } }); } }]; },
+      emptyIcon: "users", emptyTitle: "尚未分配 PM/APM", emptyDesc: "点击「新增」从项目成员中选择。" });
+    K.list(host.querySelector("[data-cra]"), { title: "CRA", key: "id", rows: d.cra, search: false, colsBtn: false,
+      above: '<div class="row between"><b style="font-weight:600">CRA</b></div>', tools: '<button type="button" class="btn primary" data-add-cra>' + I("plus", 15) + "新增</button>",
+      cols: [{ label: "姓名", w: 240, render: function (r) { return name(mOf(r.mid)); } }, { label: "是否盲态", render: function (r) { return mOf(r.mid).blind ? '<span class="badge sq warning">是</span>' : '<span class="badge sq">否</span>'; } },
+        { label: "是否为主CRA", render: function (r) { return r.main ? '<span class="badge brand">' + I("star", 11) + "是</span>" : '<span class="subtle">否</span>'; } }, { label: "角色", render: function () { return "CRA"; } }, { label: "状态", render: function (r) { return K.status(ST, r.st); } }],
+      actions: function (r) { return [{ key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { editCRA(d, r); } }, { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认将 " + esc(mOf(r.mid).name) + " 从本中心移除吗？" + (r.main ? "<br><span style=\"color:var(--warning-text)\">该成员是主 CRA，移除后需重新指定。</span>" : ""), onOk: function () { d.cra.splice(d.cra.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功" }); } }); } }]; },
+      emptyIcon: "users", emptyTitle: "尚未分配 CRA", emptyDesc: "点击「新增」从项目成员中选择 CRA。" });
+    host.onclick = function (e) { if (e.target.closest("[data-add-pm]")) addPM(d); else if (e.target.closest("[data-add-cra]")) addCRA(d); };
+    K.R(host);
+  }
+  document.addEventListener("site:change", render);
+  render();
+});
+</script>
+</body>
+</html>

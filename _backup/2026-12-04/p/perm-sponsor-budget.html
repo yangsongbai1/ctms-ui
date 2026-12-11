@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 申办方预算设置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "sponsor_budget", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["申办方预算设置"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .sb-wrap{max-width:720px;margin-top:var(--section-gap)}
+  .sb-amt .input{height:44px}
+  .sb-amt input{font:600 18px var(--font-num)}
+  .sb-cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+  .sb-cmp>div{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .sb-cmp .k{font-size:12px;color:var(--muted-foreground)}
+  .sb-cmp .v{margin-top:2px;font:600 15px var(--font-num)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>申办方审批金额是项目预算的上限参考。我可以对比合同总额、已申请和已报销金额，提示预算剩余与超支风险。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="chart-column" data-s="15"></i>预算剩余还能覆盖几个月的费用</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, C = window.CTMS, I = C.I;
+  var host = document.getElementById("view");
+  var AMT = 3280000, USED = 1468320.5, CONTRACT = 2950000;
+  var fmt = function (n) { return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  host.innerHTML = K.header({ title: "申办方预算设置", desc: "配置申办方审批的项目预算金额。" }) +
+    '<div class="sb-wrap">' + K.section("申办方审批金额", '<div class="field sb-amt"><label class="label" for="sb_amt">申办方审批金额<span class="req">*</span></label><div class="input"><span class="affix">CNY</span><input id="sb_amt" class="num" inputmode="decimal" style="text-align:right" value="' + fmt(AMT) + '" placeholder="请输入申办方审批金额"></div><span class="hint">以申办方书面批准的项目总预算为准，费用申请超过剩余预算时会提示</span></div>' +
+      '<div class="sb-cmp"><div><div class="k">合同总额</div><div class="v">¥ ' + fmt(CONTRACT) + '</div></div><div><div class="k">已使用（申请 + 报销）</div><div class="v">¥ ' + fmt(USED) + '</div></div><div><div class="k">剩余预算</div><div class="v" data-left></div></div></div>' +
+      '<div class="row" style="margin-top:16px"><button type="button" class="btn primary" data-save>' + I("save", 15) + '保存</button><span class="subtle" style="font-size:12px" data-note></span></div>', { desc: "金额单位：人民币元" }) + "</div>";
+  K.R(host);
+  var inp = document.getElementById("sb_amt");
+  function parse() { var s = inp.value.replace(/,/g, "").trim(); return s === "" ? NaN : Number(s); }
+  function left() { var a = parse(), l = host.querySelector("[data-left]"); if (isNaN(a)) { l.textContent = "—"; return; } var r = a - USED; l.textContent = "¥ " + fmt(r); l.style.color = r < 0 ? "var(--danger-text)" : ""; }
+  left();
+  inp.addEventListener("input", function () { inp.value = inp.value.replace(/[^\d.,]/g, ""); left(); var b = inp.closest(".input"); b.classList.remove("invalid"); var er = b.parentNode.querySelector(".err-msg"); if (er) er.remove(); });
+  inp.addEventListener("blur", function () { var a = parse(); if (!isNaN(a)) inp.value = fmt(a); });
+  inp.addEventListener("focus", function () { inp.value = inp.value.replace(/,/g, ""); });
+  host.querySelector("[data-save]").addEventListener("click", function (e) {
+    var a = parse(), b = inp.closest(".input"), btn = e.currentTarget;
+    if (isNaN(a) || a < 0) { b.classList.add("invalid"); if (!b.parentNode.querySelector(".err-msg")) b.insertAdjacentHTML("afterend", '<span class="err-msg">' + I("circle-alert", 13) + "请输入有效的申办方审批金额</span>"); K.R(b.parentNode); return; }
+    btn.innerHTML = I("loader-circle", 15, "spin") + "保存中..."; btn.disabled = true; K.R(btn);
+    setTimeout(function () { btn.innerHTML = I("save", 15) + "保存"; btn.disabled = false; K.R(btn); inp.value = fmt(a); host.querySelector("[data-note]").textContent = "已于 2026-11-27 10:24 保存"; window.toast({ type: "success", title: "保存成功", desc: "申办方审批金额 ¥ " + fmt(a) }); }, 700);
+  });
+});
+</script>
+</body>
+</html>

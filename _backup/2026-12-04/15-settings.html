@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 项目配置</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "approval_cfg", crumbs: [["XG102-301", "05-project-overview.html"], ["权限管理"], ["审批配置"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .flow{display:flex;flex-direction:column;align-items:center;padding:20px 0 8px}
+  .node{position:relative;width:340px;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-xs);transition:border-color var(--dur-1),box-shadow var(--dur-1)}
+  .node:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md)}
+  .node.sel{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  .node .n-ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex-shrink:0}
+  .node .n-main{flex:1;min-width:0}
+  .node .n-main b{display:block;font-weight:500}
+  .node .n-main small{display:block;font-size:12px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .node .n-acts{display:flex;gap:2px;opacity:0;transition:opacity var(--dur-1)}
+  .node:hover .n-acts{opacity:1}
+  .node.start .n-ic{background:var(--muted);color:var(--gray-600)}
+  .node.ap .n-ic{background:var(--primary-soft);color:var(--primary-text)}
+  .node.cond .n-ic{background:var(--warning-bg);color:var(--warning-text)}
+  .node.cc .n-ic{background:var(--info-bg);color:var(--info-text)}
+  .node.end{width:auto;padding:6px 14px;border-radius:999px;background:var(--sub-surface);box-shadow:none;font-size:12px;color:var(--muted-foreground)}
+  .link{position:relative;width:2px;height:34px;background:var(--border-strong)}
+  .link .add{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:1px solid var(--border-strong);background:var(--card);display:grid;place-items:center;color:var(--gray-500);cursor:pointer;opacity:0;transform:scale(.8);transition:opacity var(--dur-1),transform var(--dur-2) var(--ease-spring),color var(--dur-1),border-color var(--dur-1)}
+  .link:hover .add,.link .add:focus-visible{opacity:1;transform:scale(1)}
+  .link .add:hover{color:var(--primary-text);border-color:var(--primary)}
+  .link::after{content:"";position:absolute;left:50%;bottom:-1px;width:7px;height:7px;margin-left:-3.5px;border-right:2px solid var(--border-strong);border-bottom:2px solid var(--border-strong);transform:rotate(45deg)}
+  .branches{display:flex;gap:24px;position:relative;padding-top:16px}
+  .branches::before{content:"";position:absolute;top:0;left:25%;right:25%;height:16px;border:2px solid var(--border-strong);border-bottom:0;border-radius:8px 8px 0 0}
+  .branch{display:flex;flex-direction:column;align-items:center}
+  .branch .tag{margin-bottom:8px}
+  .branch .node{width:260px}
+  .node.new{animation:pop var(--dur-4) var(--ease-spring)}
+  .matrix th,.matrix td{text-align:center}
+  .matrix th:first-child,.matrix td:first-child{text-align:left}
+  .matrix .grp td{background:var(--sub-surface);font-size:12px;font-weight:500;color:var(--gray-700);text-align:left;height:30px}
+  .pm{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;cursor:pointer;transition:background var(--dur-1),transform var(--dur-2) var(--ease-spring)}
+  .pm:hover{background:var(--accent)}
+  .pm.on{color:var(--primary-text)}
+  .pm.off{color:var(--gray-300)}
+  .pm:active{transform:scale(.85)}
+  .sec-anchor{scroll-margin-top:12px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph bordered">
+    <div class="ph-main">
+      <h1 class="ph-title">审批与权限配置</h1>
+      <p class="ph-desc">本页配置只对 XG102-301 生效。修改会记录在审计追踪中，并在下次发起审批时生效。</p>
+    </div>
+    <div class="ph-actions"><div class="tabs pill" id="sec-tabs"><button class="on" data-go="approval">审批流</button><button data-go="roles">角色权限</button><button data-go="deadline">时限与提醒</button></div></div>
+  </div>
+
+  <!-- approval flow -->
+  <section class="card sec-anchor" id="approval">
+    <div class="card-hd"><h3>审批流程</h3><span class="desc">选择业务类型，设计它的审批节点</span>
+      <div class="tools"><div class="select sm" style="width:180px"><i data-i="receipt" data-s="14"></i><span class="val">费用申请</span><i data-i="chevron-down" data-s="14"></i></div><button class="btn sm"><i data-i="copy" data-s="13"></i>从其他项目复制</button></div></div>
+    <div class="card-bd" style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:0">
+      <div class="flow" id="flow" style="background:radial-gradient(circle,var(--gray-200) 1px,transparent 1px) 0 0/16px 16px;border-right:1px solid var(--divider);padding-bottom:24px">
+        <div class="node start"><span class="n-ic"><i data-i="send" data-s="15"></i></span><div class="n-main"><b>发起人</b><small>项目成员均可发起</small></div></div>
+        <div class="link"><button class="add" aria-label="在此添加节点"><i data-i="plus" data-s="13"></i></button></div>
+        <div class="node ap sel" data-node="pm"><span class="n-ic"><i data-i="user-check" data-s="15"></i></span><div class="n-main"><b>项目经理审批</b><small>角色：PM · 任一人通过</small></div><div class="n-acts"><button class="btn ghost icon sm" aria-label="删除"><i data-i="trash-2" data-s="14"></i></button></div></div>
+        <div class="link"><button class="add" aria-label="在此添加节点"><i data-i="plus" data-s="13"></i></button></div>
+        <div class="node cond"><span class="n-ic"><i data-i="split" data-s="15"></i></span><div class="n-main"><b>条件分支</b><small>按金额</small></div></div>
+        <div class="branches">
+          <div class="branch"><span class="badge sq tag">金额 ≤ ¥ 10,000</span><div class="node ap"><span class="n-ic"><i data-i="landmark" data-s="15"></i></span><div class="n-main"><b>财务审批</b><small>赵敏</small></div></div></div>
+          <div class="branch"><span class="badge warning sq tag">金额 &gt; ¥ 10,000</span><div class="node ap"><span class="n-ic"><i data-i="landmark" data-s="15"></i></span><div class="n-main"><b>财务 + 项目总监</b><small>依次审批 · 赵敏 → 周宁</small></div></div></div>
+        </div>
+        <div class="link" style="margin-top:12px"><button class="add" aria-label="在此添加节点"><i data-i="plus" data-s="13"></i></button></div>
+        <div class="node cc"><span class="n-ic"><i data-i="bell-ring" data-s="15"></i></span><div class="n-main"><b>抄送</b><small>申办方 CTM · 仅通知</small></div></div>
+        <div class="link"></div>
+        <div class="node end">结束</div>
+      </div>
+      <div style="padding:16px 16px 16px 0" id="inspector">
+        <div class="row" style="margin-bottom:12px"><span class="n-ic" style="width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-text)"><i data-i="user-check" data-s="14"></i></span><b style="font-weight:600">项目经理审批</b></div>
+        <div class="col" style="gap:14px">
+          <div class="field"><label class="label">审批人</label><div class="seg" style="width:100%"><button class="on" style="flex:1">按角色</button><button style="flex:1">指定人员</button><button style="flex:1">发起人上级</button></div></div>
+          <div class="field"><label class="label">角色</label><div class="select"><span class="val"><span class="chip" style="height:20px">PM</span></span><i data-i="chevron-down" data-s="15"></i></div></div>
+          <div class="field"><label class="label">多人审批方式</label>
+            <label class="radio-card on" style="padding:8px 10px"><span class="check radio"><span class="box on"></span></span><span><b>或签</b><small>任一人通过即可</small></span></label>
+            <label class="radio-card" style="padding:8px 10px"><span class="check radio"><span class="box"></span></span><span><b>会签</b><small>所有人都需通过</small></span></label></div>
+          <div class="field"><div class="row between"><label class="label">需要电子签名</label><button class="switch on" data-dirty aria-label="需要电子签名"></button></div><span class="hint">符合 21 CFR Part 11，签名时需再次输入密码</span></div>
+          <div class="field"><div class="row between"><label class="label">超时自动提醒</label><button class="switch on" data-dirty aria-label="超时自动提醒"></button></div><div class="input sm"><input class="num" value="24" data-dirty-input><span class="affix">小时后提醒</span></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- roles matrix -->
+  <section class="card flush sec-anchor" id="roles">
+    <div class="card-hd"><h3>角色权限</h3><span class="desc">点击图标切换权限 · 灰色为无权限</span><div class="tools"><button class="btn sm"><i data-i="plus" data-s="13"></i>新建角色</button></div></div>
+    <div class="tbl-wrap" style="border-top:0"><table class="tbl matrix" id="matrix"></table></div>
+  </section>
+
+  <!-- deadlines -->
+  <section class="card sec-anchor" id="deadline">
+    <div class="card-hd"><h3>时限与提醒</h3><span class="desc">报告撰写时限、到期提醒与升级规则</span></div>
+    <div>
+      <div class="set-row"><div><div class="sr-t">监查报告提交时限</div><div class="sr-d">从访视结束日起计算，超时后在项目概览中标红</div></div><div class="sr-c"><div class="input" style="width:110px"><input class="num" value="10" data-dirty-input><span class="affix">工作日</span></div></div></div>
+      <div class="set-row"><div><div class="sr-t">跟进函发送时限</div><div class="sr-d">监查报告审批通过后自动生成跟进函草稿</div></div><div class="sr-c"><div class="input" style="width:110px"><input class="num" value="5" data-dirty-input><span class="affix">工作日</span></div></div></div>
+      <div class="set-row"><div><div class="sr-t">证书与批件到期提醒</div><div class="sr-d">GCP 证书、伦理批件、研究者简历到期前提醒 PM 与 CRA</div></div><div class="sr-c"><div class="opt-group"><button class="opt on" data-dirty>90 天</button><button class="opt on" data-dirty>30 天</button><button class="opt" data-dirty>7 天</button><button class="opt on" data-dirty>当天</button></div></div></div>
+      <div class="set-row"><div><div class="sr-t">审批超时升级</div><div class="sr-d">审批人超过时限未处理时，自动通知其上级</div></div><div class="sr-c"><button class="switch on" data-dirty aria-label="审批超时升级"></button></div></div>
+      <div class="set-row"><div><div class="sr-t">AI 自动起草</div><div class="sr-d">访视结束后，AI 根据 SDV 记录和访视笔记自动生成监查报告草稿</div></div><div class="sr-c"><span class="badge ai sq"><i data-i="sparkles" data-s="10"></i>AI</span><button class="switch" data-dirty aria-label="AI 自动起草"></button></div></div>
+    </div>
+  </section>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>你可以用一句话描述审批规则，我来生成流程，例如：</p></div></div>
+  <div class="ai-suggest"><button><i data-i="workflow" data-s="15"></i>“超过 5 万元的合同需要法务和总监会签”</button><button><i data-i="shield-check" data-s="15"></i>检查 CRA 角色是否有不必要的删除权限</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  /* role matrix */
+  var roles = ["PM", "CRA", "CRC", "CTA", "财务", "申办方"];
+  var G = [
+    ["项目", [["查看概览", "111111"], ["编辑立项配置", "100000"], ["导出数据", "110010"]]],
+    ["报告", [["撰写监查报告", "110000"], ["审批监查报告", "100000"], ["使用 AI 生成", "110100"]]],
+    ["费用", [["发起费用申请", "111100"], ["审批费用申请", "100010"], ["登记付款", "000010"]]],
+    ["文件", [["上传文件", "111100"], ["质控文件", "100100"], ["删除文件", "100000"]]]
+  ];
+  var m = document.getElementById("matrix");
+  m.innerHTML = '<thead><tr><th style="width:220px">权限</th>' + roles.map(function (r) { return "<th>" + r + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    G.map(function (g) { return '<tr class="grp"><td colspan="' + (roles.length + 1) + '">' + g[0] + "</td></tr>" + g[1].map(function (p) {
+      return "<tr><td>" + p[0] + "</td>" + p[1].split("").map(function (v, i) { return '<td><button class="pm ' + (v === "1" ? "on" : "off") + '" aria-pressed="' + (v === "1") + '" aria-label="' + roles[i] + " " + p[0] + '">' + I(v === "1" ? "circle-check" : "circle-minus", 16) + "</button></td>"; }).join("") + "</tr>";
+    }).join(""); }).join("") + "</tbody>";
+  window.renderIcons(m);
+  m.addEventListener("click", function (e) {
+    var b = e.target.closest(".pm"); if (!b) return;
+    var on = !b.classList.contains("on"); b.classList.toggle("on", on); b.classList.toggle("off", !on); b.setAttribute("aria-pressed", on);
+    b.innerHTML = I(on ? "circle-check" : "circle-minus", 16); window.renderIcons(b); dirty();
+  });
+
+  /* flow: add node */
+  document.getElementById("flow").addEventListener("click", function (e) {
+    var a = e.target.closest(".add");
+    if (a) {
+      window.pop(a, '<div class="pop-hd">添加节点</div><button class="menu-i" data-add="ap">' + I("user-check", 15) + '审批人</button><button class="menu-i" data-add="cc">' + I("bell-ring", 15) + '抄送人</button><button class="menu-i" data-add="cond">' + I("split", 15) + '条件分支</button><button class="menu-i" data-add="sign">' + I("signature", 15) + "电子签名</button>", { width: 180 });
+      document.querySelectorAll("[data-add]").forEach(function (b) {
+        b.onclick = function () {
+          window.closePop();
+          var k = b.dataset.add, link = a.parentNode;
+          var map = { ap: ["ap", "user-check", "新审批节点", "点击设置审批人"], cc: ["cc", "bell-ring", "抄送", "点击设置抄送人"], cond: ["cond", "split", "条件分支", "点击设置条件"], sign: ["ap", "signature", "电子签名", "需再次输入密码"] }[k];
+          var n = document.createElement("div"); n.className = "node new " + map[0];
+          n.innerHTML = '<span class="n-ic">' + I(map[1], 15) + '</span><div class="n-main"><b>' + map[2] + "</b><small>" + map[3] + '</small></div><div class="n-acts"><button class="btn ghost icon sm" aria-label="删除">' + I("trash-2", 14) + "</button></div>";
+          var l2 = document.createElement("div"); l2.className = "link"; l2.innerHTML = '<button class="add" aria-label="在此添加节点">' + I("plus", 13) + "</button>";
+          link.after(n); n.after(l2); window.renderIcons(n); window.renderIcons(l2);
+          document.querySelectorAll(".node.sel").forEach(function (x) { x.classList.remove("sel"); }); n.classList.add("sel");
+          dirty();
+        };
+      });
+      return;
+    }
+    var del = e.target.closest(".n-acts .btn");
+    if (del) { var nd = del.closest(".node"); var nx = nd.nextElementSibling; nd.style.transition = "opacity .2s,transform .2s"; nd.style.opacity = 0; nd.style.transform = "scale(.95)"; setTimeout(function () { nd.remove(); if (nx && nx.classList.contains("link")) nx.remove(); }, 200); dirty(); return; }
+    var node = e.target.closest(".node:not(.end)");
+    if (node) { document.querySelectorAll(".node.sel").forEach(function (x) { x.classList.remove("sel"); }); node.classList.add("sel"); }
+  });
+
+  /* dirty tracking -> floating unsaved bar */
+  var bar = null;
+  function dirty() {
+    if (bar) return;
+    bar = document.createElement("div"); bar.className = "unsaved"; bar.setAttribute("role", "status");
+    bar.innerHTML = '<span class="dot"></span><span>有未保存的修改</span><button class="btn sm" data-reset>放弃</button><button class="btn primary sm" data-save>保存配置</button>';
+    document.body.appendChild(bar);
+    bar.querySelector("[data-reset]").onclick = function () { location.reload(); };
+    bar.querySelector("[data-save]").onclick = function () {
+      var b = this; b.classList.add("loading"); b.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 14, "spin") + "</span>"); window.renderIcons(b);
+      setTimeout(function () { bar.remove(); bar = null; window.toast({ type: "success", title: "配置已保存", desc: "变更已写入审计追踪，下次发起审批时生效" }); }, 800);
+    };
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-dirty]"); if (!t) return;
+    if (t.classList.contains("switch")) { t.classList.toggle("on"); t.setAttribute("aria-pressed", t.classList.contains("on")); }
+    if (t.classList.contains("opt")) t.classList.toggle("on");
+    dirty();
+  });
+  document.addEventListener("input", function (e) { if (e.target.matches("[data-dirty-input]")) dirty(); });
+  document.querySelectorAll(".radio-card").forEach(function (r) { r.onclick = function () { r.parentNode.querySelectorAll(".radio-card").forEach(function (x) { x.classList.remove("on"); x.querySelector(".box").classList.remove("on"); }); r.classList.add("on"); r.querySelector(".box").classList.add("on"); dirty(); }; });
+
+  /* section tabs + deep link */
+  var tabs = document.querySelectorAll("#sec-tabs button");
+  tabs.forEach(function (b) { b.onclick = function () { document.getElementById(b.dataset.go).scrollIntoView({ behavior: "smooth", block: "start" }); }; });
+  var scroller = document.querySelector(".main-scroll");
+  scroller.addEventListener("scroll", function () {
+    var cur = 0; tabs.forEach(function (b, i) { if (document.getElementById(b.dataset.go).getBoundingClientRect().top < 260) cur = i; });
+    tabs.forEach(function (b, i) { b.classList.toggle("on", i === cur); });
+  }, { passive: true });
+  if (location.hash) { var el = document.querySelector(location.hash); if (el) setTimeout(function () { el.scrollIntoView({ block: "start" }); }, 50); }
+});
+</script>
+</body>
+</html>

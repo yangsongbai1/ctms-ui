@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 企业中心库</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 中心 › 中心列表 › 企业中心库（全局 enterprise_library）：中心卡片列表 · #c-<id>[-<section>] 中心详情（左侧 10 项导航）*/
+window.PAGE = { ctx: "outer", top: "center", active: "enterprise_library", crumbs: [["中心"], ["中心列表"], ["企业中心库"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .cl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-top:12px}
+  .cl-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);cursor:pointer;transition:border-color var(--dur-1),box-shadow var(--dur-1)}
+  .cl-card:hover{border-color:var(--teal-300);box-shadow:var(--shadow-sm)}
+  .cl-card.sel{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  .cl-card .top{display:flex;gap:10px;align-items:flex-start}
+  .cl-card .logo{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-text);flex-shrink:0}
+  .cl-card h4{margin:0;font-size:15px;font-weight:600;line-height:1.35}
+  .cl-card .no{font:500 12px var(--font-num);color:var(--muted-foreground);margin-top:2px}
+  .cl-card .tags{display:flex;gap:6px;flex-wrap:wrap}
+  .cl-card .foot{display:flex;align-items:center;gap:6px;padding-top:10px;border-top:1px solid var(--divider);font-size:12px;color:var(--muted-foreground)}
+  .cl-card .foot b{color:var(--foreground);font-family:var(--font-num)}
+  .cl-card .foot .acts{margin-left:auto;display:flex;gap:2px;opacity:.6;transition:opacity var(--dur-1)}
+  .cl-card:hover .foot .acts{opacity:1}
+  .cl-card .check{position:absolute;top:12px;right:12px}
+  .cl-bar{display:flex;align-items:center;gap:10px}
+  .cl-bar .input.search{width:280px}
+  /* 详情 */
+  .cd-wrap{display:grid;grid-template-columns:232px minmax(0,1fr);gap:var(--section-gap);margin-top:var(--section-gap);align-items:start}
+  .cd-nav{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px;padding:6px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+  .cd-nav button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 10px;border:0;border-radius:var(--radius);background:transparent;text-align:left;cursor:pointer;color:var(--foreground)}
+  .cd-nav button:hover{background:var(--accent)}
+  .cd-nav button.on{background:var(--primary-soft)}
+  .cd-nav button.on b{color:var(--primary-text)}
+  .cd-nav b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
+  .cd-nav b .pen{color:var(--subtle-foreground)}
+  .cd-nav small{font-size:12px;color:var(--muted-foreground);line-height:1.4}
+  .cd-main{display:flex;flex-direction:column;gap:var(--section-gap);min-width:0}
+  .cd-sub{font-size:13px;font-weight:600;color:var(--gray-700);margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--divider)}
+  .cd-sub:first-child{margin-top:0;padding-top:0;border-top:0}
+  .cd-role{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+  .cd-role-hd{display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);border-bottom:1px solid var(--divider)}
+  .cd-role-hd h4{margin:0;font-size:14px;font-weight:600}
+  .cd-role-hd .sp{flex:1}
+  .cd-pi{border-bottom:1px dashed var(--gray-400);cursor:help}
+  .cd-pc{border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin-top:10px}
+  .cd-pc b{font-weight:500}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以按适应症和既往合作情况推荐候选中心、对比几家中心的立项与伦理周期，或汇总某家中心的 SSU 限速环节。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="hospital" data-s="15"></i>推荐肺癌 III 期研究的候选中心</button>
+    <button><i data-i="timer" data-s="15"></i>对比各中心伦理审查周期</button>
+  </div>
+</template>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var LV = ["三级甲等", "三级乙等", "二级甲等"], TY = ["综合医院", "专科医院", "大学附属医院"];
+  var CEN = [
+    { id: 1, name: "华东医科大学附属第一医院", no: "HD-001", short: "华东一附院", type: "大学附属医院", lv: "三级甲等", beds: 4200, prov: "华东省", city: "江城市", addr: "江城市滨江区解放路 88 号", tel: "0571-8800 1000", mail: "gcp@hdyfy.org.cn", proj: 6 },
+    { id: 2, name: "北方肿瘤医院", no: "BF-002", short: "北肿", type: "专科医院", lv: "三级甲等", beds: 1800, prov: "北方省", city: "燕州市", addr: "燕州市朝阳区潘家园南里 17 号", tel: "010-8778 8000", mail: "gcp@bfzl.org.cn", proj: 4 },
+    { id: 3, name: "南江市人民医院", no: "NJ-003", short: "南江人民", type: "综合医院", lv: "三级甲等", beds: 2600, prov: "南江省", city: "南江市", addr: "南江市鼓楼区中山路 321 号", tel: "025-8366 2000", mail: "gcp@njrmyy.cn", proj: 3 },
+    { id: 4, name: "西岭大学华西临床中心", no: "XL-004", short: "西岭华西", type: "大学附属医院", lv: "三级甲等", beds: 4300, prov: "西岭省", city: "锦城市", addr: "锦城市武侯区国学巷 37 号", tel: "028-8542 2000", mail: "gcp@xlhx.org.cn", proj: 5 },
+    { id: 5, name: "东海省肿瘤医院", no: "DH-005", short: "东海肿瘤", type: "专科医院", lv: "三级甲等", beds: 2000, prov: "东海省", city: "海州市", addr: "海州市拱墅区半山东路 1 号", tel: "0571-8812 2000", mail: "", proj: 2 },
+    { id: 6, name: "齐鲁医科大学附属医院", no: "QL-006", short: "齐鲁附院", type: "大学附属医院", lv: "三级甲等", beds: 3500, prov: "齐鲁省", city: "泉城市", addr: "泉城市历下区文化西路 107 号", tel: "0531-8216 9000", mail: "gcp@qlfy.org.cn", proj: 2 },
+    { id: 7, name: "长白大学第一医院", no: "CB-007", short: "长白一院", type: "大学附属医院", lv: "三级甲等", beds: 3200, prov: "长白省", city: "春城市", addr: "春城市朝阳区新民大街 71 号", tel: "0431-8878 2000", mail: "", proj: 1 },
+    { id: 8, name: "湘江省肿瘤医院", no: "XJ-008", short: "湘江肿瘤", type: "专科医院", lv: "三级甲等", beds: 1500, prov: "湘江省", city: "星城市", addr: "星城市岳麓区桐梓坡路 283 号", tel: "0731-8976 2000", mail: "gcp@xjzl.org.cn", proj: 1 },
+    { id: 9, name: "江城市第二人民医院", no: "JC-009", short: "", type: "综合医院", lv: "三级乙等", beds: 1200, prov: "华东省", city: "江城市", addr: "", tel: "", mail: "", proj: 0 }
+  ];
+  var NAV = [["basic", "基本信息", "中心基础信息和联系方式", 1], ["addr", "详情地址", "中心多个详细地址的管理", 0], ["qual", "资质认证", "GCP认证和伦理委员会信息", 1], ["ssuway", "如何快速获取医院SSU流程", "SSU流程获取方式和相关信息", 1], ["ssu", "SSU基本信息", "SSU立项、伦理、合同信息", 1], ["run", "研究进行", "启动前特殊要求", 1], ["close", "中心关闭", "质控、稽查、归档等要求", 1], ["proj", "合作项目", "已关联项目的完成情况", 0], ["dept", "科室", "该中心的所有科室信息", 0], ["contact", "联系人", "中心各职位的联系人信息", 0]];
+  var CST = { 0: ["", "推荐"], 1: ["info", "备选调研中"], 2: ["brand", "选中"], 3: ["", "未选中", "outline"], 4: ["danger", "退出", "outline"], 5: ["warning", "暂停"], 6: ["success", "已启动"] };
+  var ROLES = ["机构办主任", "机构办秘书", "EC秘书", "合同审核负责人", "中心药房", "启动前质控负责人"];
+  var POOL = [["张红", "zhang.hong@hdyfy.org.cn", "138 0571 2201"], ["徐丽", "xu.li@hdyfy.org.cn", "139 0571 3302"], ["高峰", "gao.feng@hdyfy.org.cn", "137 0571 4403"], ["吴敏", "wu.min@hdyfy.org.cn", "136 0571 5504"], ["郑洁", "zheng.jie@hdyfy.org.cn", "135 0571 6605"], ["钱程", "qian.cheng@hdyfy.org.cn", "133 0571 7706"]];
+  var DET = {};
+  function det(c) {
+    if (DET[c.id]) return DET[c.id];
+    var full = c.id <= 4;
+    return (DET[c.id] = {
+      qual: { gcp: full ? "已认证" : "", n: full ? 28 : "", at: full ? "2019-06-18" : "", vr: full ? ["2023-06-18", "2028-06-17"] : "", ect: full ? "机构伦理委员会" : "", ef: full ? "每月 2 次" : "", ed: full ? 21 : "", hg: full ? "已取得人类遗传资源采集审批（2024）" : "", oth: "" },
+      ssuway: { url: full ? "https://gcp." + c.mail.split("@")[1] : "", wx: full ? c.short + "GCP" : "", oth: full ? "机构办每周三上午集中受理立项材料，需提前电话预约。" : "" },
+      ssu: { lim: full ? "合同审核（财务处会签）" : "", fix: full ? "提前提交预算模板，与财务处预沟通" : "", lead: true, green: c.id === 1, greenD: c.id === 1 ? "国家重点项目可走立项绿色通道，5 个工作日" : "", form: full ? "线上提交 + 纸质材料，约 2 周" : "", rm1: "",
+        cyc: full ? "每月第 2、4 周周四" : "", sync: c.id !== 2, pre: c.id === 1, elead: true, urg: false, after: full ? "会后 7-10 个工作日" : "", strict: full ? "严格" : "", sp: "", egreen: false, egreenD: "", rm2: "",
+        cstart: full ? "伦理批件获得后" : "", tpl: true, must: c.id === 2, path: full ? "机构办官网 › 下载中心" : "", focus: full ? "受试者补偿、保险条款、知识产权" : "", req: "" },
+      run: { pre: full ? "启动会需 PI 及全部授权研究者到场；药房需完成温控验证。" : "" },
+      close: { qc: full ? "机构办质控 2 次（中期 + 关闭前）" : "", audit: full ? "关闭前须完成申办方稽查" : "", arch: full ? "原始文件保存至试验结束后 5 年" : "", sign: full ? "分中心小结需 PI 签字 + 机构盖章" : "", sp: "" },
+      addrs: full ? [{ id: 1, n: "门诊楼 GCP 办公室", a: c.addr + " 门诊楼 8 层" }, { id: 2, n: "药物临床试验中心药房", a: c.addr + " 医技楼 3 层" }] : [],
+      depts: full ? ["肿瘤内科", "胸部肿瘤内科", "呼吸与危重症医学科", "血液科", "皮肤科"].slice(0, c.id + 2).map(function (n, i) { return { id: i + 1, n: n }; }) : [],
+      projs: [["XG Pharma", "XG-102", "III 期", "XG-102 联合化疗治疗晚期 NSCLC", "XG102-301", "肿瘤内科", 6, C.SITES[(c.id - 1) % 8].pi, "李明", "晚期非小细胞肺癌", "是", "入组速度快，配合度高"], ["HY Bio", "HY-2207", "II 期", "HY-2207 片治疗银屑病", "HY-2207", "皮肤科", 2, "孙丽", "", "斑块状银屑病", "否", ""], ["AK Biologics", "AK-509", "III 期", "AK-509 治疗特应性皮炎", "AK-509", "皮肤科", 1, "孙丽", "", "特应性皮炎", "否", "伦理审查严格"]].slice(0, Math.min(3, c.proj)),
+      contacts: full ? { 0: [POOL[0]], 1: [POOL[1], POOL[2]], 2: [POOL[3]], 3: [], 4: [POOL[4]], 5: [] } : { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [] },
+      notes: {}
+    });
+  }
+
+  /* ---------------- 列表 ---------------- */
+  var kw = "", sel = {};
+  function renderList() {
+    var rows = CEN.filter(function (c) { return !kw || (c.name + c.no + c.short + c.city).indexOf(kw) > -1; });
+    var ns = Object.keys(sel).filter(function (k) { return sel[k]; }).length;
+    host.innerHTML = K.header({ title: "中心列表", desc: "企业中心库：沉淀各中心的资质、SSU 流程、合作项目与联系人，供立项选中心时参考", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" }) +
+      '<div class="cl-bar" style="margin-top:var(--section-gap)"><div class="input search"><i data-i="search" data-s="15"></i><input data-kw placeholder="搜索中心名称、编号、城市" value="' + esc(kw) + '"></div><label class="check"><input type="checkbox" data-all' + (rows.length && rows.every(function (c) { return sel[c.id]; }) ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span>全选</label>" +
+      (ns ? '<span class="subtle" style="font-size:13px">已选 <b class="num" style="color:var(--foreground)">' + ns + '</b> 家</span><button type="button" class="btn sm" data-export>' + I("download", 13) + '导出所选</button><button type="button" class="btn ghost sm" data-clear>取消选择</button>' : "") +
+      '<span style="flex:1"></span><span class="subtle" style="font-size:13px">共 <b class="num" style="color:var(--foreground)">' + rows.length + "</b> 家中心</span></div>" +
+      (rows.length ? '<div class="cl-grid">' + rows.map(function (c) {
+        return '<div class="cl-card' + (sel[c.id] ? " sel" : "") + '" data-open="' + c.id + '" role="button" tabindex="0"><label class="check" data-stop><input type="checkbox" data-sel="' + c.id + '"' + (sel[c.id] ? " checked" : "") + '><span class="box">' + I("check", 12) + '</span></label><div class="top"><span class="logo">' + I("hospital", 18) + '</span><div style="min-width:0;padding-right:24px"><h4>' + esc(c.name) + '</h4><div class="no">' + c.no + (c.city ? " · " + esc(c.city) : "") + '</div></div></div><div class="tags">' + (c.lv ? '<span class="badge sq">' + c.lv + "</span>" : "") + (c.type ? '<span class="badge sq">' + c.type + "</span>" : "") + (c.beds ? '<span class="badge sq outline num">' + c.beds + " 床</span>" : "") + "</div>" +
+          '<div class="foot">' + I("folder-kanban", 14) + "已承接项目：<b>" + c.proj + '</b><div class="acts"><button type="button" class="btn ghost icon sm" data-view="' + c.id + '" title="查看">' + I("eye", 14) + '</button><button type="button" class="btn ghost icon sm" data-edit="' + c.id + '" title="编辑">' + I("pencil", 14) + '</button><button type="button" class="btn ghost icon sm" data-del="' + c.id + '" title="删除" style="color:var(--danger-text)">' + I("trash-2", 14) + "</button></div></div></div>";
+      }).join("") + "</div>" : '<div class="card" style="margin-top:12px"><div class="empty"><span class="e-art">' + I("hospital", 24) + "</span><h4>暂无中心数据</h4><p>" + (kw ? "没有匹配「" + esc(kw) + "」的中心。" : "点击「新增」添加中心。") + "</p></div></div>");
+    K.R(host);
+    if (kw) { var k = host.querySelector("[data-kw]"); k.focus(); k.setSelectionRange(k.value.length, k.value.length); }
+  }
+  function newCenter() {
+    K.dialog({ size: "sm", title: "新增中心", icon: "hospital", okText: "确定",
+      body: F.group([{ field_name: "name", field_label: "中心名称", field_type: "text", field_required: 1, placeholder: "医院全称" }, { field_name: "no", field_label: "中心编号", field_type: "text", field_required: 1, placeholder: "如 HD-010" }], { cols: 1, prefix: "nc" }),
+      onOk: function () { var no = document.getElementById("nc_no").value.trim(); if (CEN.some(function (c) { return c.no === no; })) { window.toast({ type: "danger", title: "中心编号已存在", desc: no }); return true; } var c = { id: Date.now(), name: document.getElementById("nc_name").value.trim(), no: no, short: "", type: "", lv: "", beds: "", prov: "", city: "", addr: "", tel: "", mail: "", proj: 0 }; CEN.unshift(c); renderList(); window.toast({ type: "success", title: "新增成功", desc: c.name + " · 可在详情中完善中心信息" }); } });
+  }
+
+  /* ---------------- 详情 ---------------- */
+  var cur = null, sec = "basic", editing = false;
+  function view(fields, cols) { return K.dl(fields.map(function (f) { return Object.assign({}, f, { value: f.field_type === "switch" ? f.value : (Array.isArray(f.value) ? f.value.join(" → ") : f.value) }); }), cols || 3); }
+  function form(fields, prefix, cols) { return F.group(fields, { cols: cols || 3, prefix: prefix }); }
+  function block(fields, prefix, cols) { return editing ? form(fields, prefix, cols) : view(fields, cols); }
+  function secBody(c) {
+    var d = det(c), q = d.qual, s = d.ssu;
+    if (sec === "basic") return block([
+      { field_name: "name", field_label: "中心名称", field_type: "text", field_required: 1, value: c.name }, { field_name: "no", field_label: "中心编号", field_type: "text", field_required: 1, value: c.no }, { field_name: "short", field_label: "中心简称", field_type: "text", value: c.short },
+      { field_name: "type", field_label: "机构类型", field_type: "select", value: c.type, field_options: TY }, { field_name: "lv", field_label: "机构等级", field_type: "select", value: c.lv, field_options: LV }, { field_name: "beds", field_label: "床位数量", field_type: "number", value: c.beds },
+      { field_name: "country", field_label: "国家", field_type: "select", value: "中国", field_options: ["中国"] }, { field_name: "prov", field_label: "州/省", field_type: "text", value: c.prov }, { field_name: "city", field_label: "城市", field_type: "text", value: c.city },
+      { field_name: "addr", field_label: "地理位置", field_type: "textarea", rows: 2, value: c.addr }, { field_name: "tel", field_label: "联系电话", field_type: "text", value: c.tel }, { field_name: "mail", field_label: "邮箱", field_type: "text", value: c.mail }
+    ], "cb");
+    if (sec === "qual") return '<div class="cd-sub">GCP 认证</div>' + block([{ field_name: "gcp", field_label: "GCP认证情况", field_type: "select", value: q.gcp, field_options: ["已认证", "认证中", "未认证"] }, { field_name: "n", field_label: "认证专业数量", field_type: "number", value: q.n }, { field_name: "at", field_label: "认证时间", field_type: "date", value: q.at }, { field_name: "vr", field_label: "认证有效期", field_type: "daterange", value: q.vr }], "cq") +
+      '<div class="cd-sub">伦理委员会</div>' + block([{ field_name: "ect", field_label: "伦理委员会类型", field_type: "select", value: q.ect, field_options: ["机构伦理委员会", "区域伦理委员会"] }, { field_name: "ef", field_label: "伦理审查频率", field_type: "text", value: q.ef }, { field_name: "ed", field_label: "伦理审查效率（天）", field_type: "number", value: q.ed }], "cq") +
+      '<div class="cd-sub">特殊资质</div>' + block([{ field_name: "hg", field_label: "遗传办批件", field_type: "textarea", rows: 2, value: q.hg }, { field_name: "oth", field_label: "其他特殊资质", field_type: "textarea", rows: 2, value: q.oth }], "cq", 2);
+    if (sec === "ssuway") return block([{ field_name: "url", field_label: "网址", field_type: "text", value: d.ssuway.url }, { field_name: "wx", field_label: "公众号", field_type: "text", value: d.ssuway.wx }, { field_name: "oth", field_label: "其他", field_type: "textarea", rows: 3, value: d.ssuway.oth }], "cw", 2);
+    if (sec === "ssu") {
+      var sw = function (n, l, v) { return { field_name: n, field_label: l, field_type: "switch", value: v ? 1 : 0 }; };
+      return '<div class="cd-sub">SSU - 立项</div>' + block([{ field_name: "lim", field_label: "限速环节", field_type: "text", value: s.lim }, { field_name: "fix", field_label: "解决限速的方法", field_type: "text", value: s.fix }, sw("lead", "需要组长单位批件", s.lead), sw("green", "绿色通道", s.green), { field_name: "greenD", field_label: "绿色通道描述", field_type: "text", value: s.greenD }, { field_name: "form", field_label: "立项形式和时长", field_type: "text", value: s.form }, { field_name: "rm1", field_label: "立项环节特殊事项备注", field_type: "textarea", rows: 2, value: s.rm1 }], "cs") +
+        '<div class="cd-sub">SSU - 伦理</div>' + block([{ field_name: "cyc", field_label: "伦理会周期", field_type: "text", value: s.cyc }, sw("sync", "立项/伦理同步", s.sync), sw("pre", "伦理前置", s.pre), sw("elead", "需要组长单位批件", s.elead), sw("urg", "随时伦理加急", s.urg), { field_name: "after", field_label: "伦理会后获得批件时间", field_type: "text", value: s.after }, { field_name: "strict", field_label: "伦理严格程度", field_type: "select", value: s.strict, field_options: ["宽松", "一般", "严格"] }, { field_name: "sp", field_label: "特殊要求", field_type: "text", value: s.sp }, sw("egreen", "绿色通道", s.egreen), { field_name: "egreenD", field_label: "绿色通道描述", field_type: "text", value: s.egreenD }, { field_name: "rm2", field_label: "伦理环节特殊事项备注", field_type: "textarea", rows: 2, value: s.rm2 }], "cs") +
+        '<div class="cd-sub">SSU - 合同</div>' + block([{ field_name: "cstart", field_label: "合同审查开始节点", field_type: "text", value: s.cstart }, sw("tpl", "中心是否有模板", s.tpl), sw("must", "是否必须使用中心模板", s.must), { field_name: "path", field_label: "中心模板获取路径", field_type: "text", value: s.path }, { field_name: "focus", field_label: "审查重点", field_type: "text", value: s.focus }, { field_name: "req", field_label: "特别要求", field_type: "text", value: s.req }], "cs");
+    }
+    if (sec === "run") return block([{ field_name: "pre", field_label: "启动前特殊要求", field_type: "textarea", rows: 4, value: d.run.pre }], "cr", 1);
+    if (sec === "close") return block([{ field_name: "qc", field_label: "质控流程", field_type: "textarea", rows: 2, value: d.close.qc }, { field_name: "audit", field_label: "稽查流程", field_type: "textarea", rows: 2, value: d.close.audit }, { field_name: "arch", field_label: "文件归档要求", field_type: "textarea", rows: 2, value: d.close.arch }, { field_name: "sign", field_label: "分中心小结签字/盖章要求", field_type: "textarea", rows: 2, value: d.close.sign }, { field_name: "sp", field_label: "特殊要求", field_type: "textarea", rows: 2, value: d.close.sp }], "cc", 2);
+    return "";
+  }
+  function listSec(c) {
+    var d = det(c), slot = host.querySelector("[data-sec]");
+    if (sec === "addr") {
+      var api = K.list(slot, { title: "详情地址", key: "id", rows: d.addrs, searchPh: "搜索名称、地址", searchKeys: ["n", "a"], colsBtn: false, tools: '<button type="button" class="btn primary" data-aadd>' + I("plus", 15) + "新增地址</button>",
+        cols: [{ label: "名称", render: function (r) { return '<span style="font-weight:500">' + esc(r.n) + "</span>"; } }, { label: "详细地址", wrap: true, render: function (r) { return esc(r.a); } }],
+        actions: function (r) { return [{ key: "e", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { addrDlg(r); } }, { key: "d", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除地址", danger: true, desc: "确定删除「" + esc(r.n) + "」吗？", onOk: function () { d.addrs.splice(d.addrs.indexOf(r), 1); api.remove(r.id); window.toast({ type: "success", title: "删除成功" }); } }); } }]; },
+        emptyIcon: "map-pin", emptyTitle: "暂无地址", emptyDesc: "添加 GCP 办公室、药房、样本寄送等常用地址。" });
+      function addrDlg(r) { K.dialog({ size: "sm", title: r ? "编辑地址" : "新增地址", icon: "map-pin", body: F.group([{ field_name: "n", field_label: "名称", field_type: "text", field_required: 1, value: r ? r.n : "", placeholder: "如 样本接收点" }, { field_name: "a", field_label: "详细地址", field_type: "textarea", rows: 3, field_required: 1, value: r ? r.a : "" }], { cols: 1, prefix: "ad" }), onOk: function () { var o = r || { id: Date.now() }; o.n = document.getElementById("ad_n").value.trim(); o.a = document.getElementById("ad_a").value.trim(); if (!r) d.addrs.push(o); renderDetail(); window.toast({ type: "success", title: r ? "保存成功" : "新增成功" }); } }); }
+      slot.querySelector("[data-aadd]").onclick = function () { addrDlg(null); };
+    } else if (sec === "dept") {
+      var api2 = K.list(slot, { title: "科室", key: "id", rows: d.depts, search: false, colsBtn: false, tools: '<button type="button" class="btn primary" data-dadd>' + I("plus", 15) + "新增科室</button>",
+        cols: [{ label: "科室名称", render: function (r) { return esc(r.n); } }],
+        actions: function (r) { return [{ key: "e", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { deptDlg(r); } }, { key: "d", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除科室", danger: true, desc: "确定删除「" + esc(r.n) + "」吗？", onOk: function () { d.depts.splice(d.depts.indexOf(r), 1); api2.remove(r.id); } }); } }]; },
+        emptyIcon: "building", emptyTitle: "暂无科室" });
+      function deptDlg(r) { K.dialog({ size: "sm", title: r ? "编辑科室" : "新增科室", icon: "building", body: F.group([{ field_name: "n", field_label: "科室名称", field_type: "text", field_required: 1, value: r ? r.n : "" }], { cols: 1, prefix: "dp" }), onOk: function () { var n = document.getElementById("dp_n").value.trim(); if (r) r.n = n; else d.depts.push({ id: Date.now(), n: n }); renderDetail(); window.toast({ type: "success", title: "保存成功" }); } }); }
+      slot.querySelector("[data-dadd]").onclick = function () { deptDlg(null); };
+    } else if (sec === "proj") {
+      K.list(slot, { title: "合作项目", key: "4", rows: d.projs, search: false, colsBtn: false, tools: '<button type="button" class="btn primary" data-padd>' + I("plus", 15) + "关联项目</button>",
+        cols: [{ label: "申办方", render: function (r) { return esc(r[0]); } }, { label: "Product", render: function (r) { return esc(r[1]); } }, { label: "研究分期", render: function (r) { return r[2]; } }, { label: "项目名称", wrap: true, render: function (r) { return '<span style="display:block;max-width:200px">' + esc(r[3]) + "</span>"; } }, { label: "项目编号", render: function (r) { return '<span class="num">' + r[4] + "</span>"; } }, { label: "科室", render: function (r) { return r[5]; } }, { label: "状态", render: function (r) { return K.status(CST, r[6]); } },
+          { label: "PI", render: function (r) { return '<span class="cd-pi" title="手机：138 0000 1234&#10;邮箱：pi@' + (c.mail.split("@")[1] || "hospital.cn") + '&#10;微信：' + r[7] + '_md">' + esc(r[7]) + "</span>"; } }, { label: "K-Sub-I", render: function (r) { return r[8] || '<span class="subtle">-</span>'; } }, { label: "合作适应症", render: function (r) { return esc(r[9]); } }, { label: "研究牵头", render: function (r) { return r[10]; } }, { label: "合作特点", render: function (r) { return r[11] ? esc(r[11]) : '<span class="subtle">-</span>'; } }],
+        actions: function () { return [{ key: "e", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { projDlg(); } }]; },
+        emptyIcon: "folder-kanban", emptyTitle: "暂无合作项目", emptyDesc: "关联项目后可查看该中心的合作历史与完成情况。" });
+      slot.querySelector("[data-padd]").onclick = function () { projDlg(); };
+    } else if (sec === "contact") {
+      slot.innerHTML = '<div class="col" style="gap:12px">' + ROLES.map(function (ro, i) {
+        var ps = d.contacts[i];
+        return '<div class="cd-role"><div class="cd-role-hd"><h4>' + ro + ' <span class="subtle" style="font-weight:400">(' + ps.length + '人)</span></h4><span class="sp"></span><button type="button" class="btn sm" data-cadd="' + i + '">' + I("plus", 13) + "新增</button></div>" +
+          (ps.length ? '<div class="tbl-wrap" style="border-top:0"><table class="tbl"><thead><tr><th>姓名</th><th>邮箱</th><th>手机号</th><th>沟通/合作特点</th><th class="r">操作</th></tr></thead><tbody>' + ps.map(function (p, j) { var k = i + "-" + p[0]; return "<tr><td>" + K.avatar(p[0]) + '</td><td class="subtle">' + p[1] + '</td><td class="num">' + p[2] + '</td><td class="wrap">' + (d.notes[k] ? esc(d.notes[k]) : '<span class="subtle">-</span>') + '</td><td class="r"><button type="button" class="btn ghost icon sm" data-cedit="' + i + "|" + j + '" title="编辑">' + I("pencil", 13) + "</button></td></tr>"; }).join("") + "</tbody></table></div>"
+            : '<div class="empty" style="padding:16px 0"><p>暂无' + ro + "</p></div>") + "</div>";
+      }).join("") + "</div>";
+    }
+    K.R(slot);
+  }
+  function projDlg() {
+    K.dialog({ size: "lg", title: "关联合作项目", icon: "folder-kanban", body: F.group([
+      { field_name: "sp", field_label: "申办方", field_type: "select", field_required: 1, field_options: ["XG Pharma", "HY Bio", "RT Therapeutics", "AK Biologics"] }, { field_name: "prd", field_label: "Product", field_type: "text", field_required: 1 }, { field_name: "ph", field_label: "研究分期", field_type: "select", field_required: 1, field_options: ["I 期", "II 期", "III 期", "IV 期", "BE"] },
+      { field_name: "pn", field_label: "项目名称", field_type: "text", field_required: 1 }, { field_name: "pno", field_label: "项目编号", field_type: "text", field_required: 1 }, { field_name: "cno", field_label: "中心编号", field_type: "text", field_required: 1, value: cur.no },
+      { field_name: "dept", field_label: "科室", field_type: "select", field_required: 1, field_options: det(cur).depts.map(function (x) { return x.n; }) }, { field_name: "cs", field_label: "中心状态", field_type: "select", field_required: 1, field_options: Object.keys(CST).map(function (k) { return { label: CST[k][1], value: k }; }) }, { field_name: "csd", field_label: "确认中心状态日期", field_type: "date", field_required: 1 },
+      { field_name: "lead", field_label: "研究牵头", field_type: "radio", value: "否", field_options: ["否", "是"] }, { field_name: "ft", field_label: "合作特点", field_type: "textarea", rows: 2 }
+    ], { cols: 3, prefix: "pj" }), onOk: function () { window.toast({ type: "success", title: "保存成功" }); } });
+  }
+  function contactDlg(i, j) {
+    var d = det(cur), ps = d.contacts[i];
+    if (j != null) { var p = ps[j], k = i + "-" + p[0]; K.dialog({ size: "sm", title: "编辑联系人", desc: ROLES[i] + " · " + p[0], icon: "user", body: F.group([{ field_name: "nt", field_label: "沟通/合作特点", field_type: "textarea", rows: 3, value: d.notes[k] || "" }], { cols: 1, prefix: "ct" }), onOk: function () { d.notes[k] = document.getElementById("ct_nt").value.trim(); renderDetail(); window.toast({ type: "success", title: "保存成功" }); } }); return; }
+    var avail = POOL.filter(function (x) { return !ps.some(function (y) { return y[0] === x[0]; }); }), picked = [];
+    var api = K.dialog({ title: "新增联系人", desc: ROLES[i], icon: "user-plus", validate: false, okText: "确定",
+      body: '<div class="field"><span class="label">选择联系人<span class="req" aria-hidden="true">*</span></span><div class="choice-row" style="flex-wrap:wrap;gap:8px 16px" data-pk>' + avail.map(function (x) { return '<label class="check"><input type="checkbox" value="' + x[0] + '"><span class="box">' + I("check", 12) + "</span>" + x[0] + '<span class="subtle" style="font-size:12px;margin-left:4px">' + x[1] + "</span></label>"; }).join("") + '</div><span class="hint">从中心联系人列表中选择，可多选</span></div><div data-cards></div>',
+      onOk: function () { if (!picked.length) { window.toast({ type: "danger", title: "请选择至少一个联系人" }); return true; } picked.forEach(function (n) { var x = POOL.filter(function (y) { return y[0] === n; })[0]; ps.push(x); var t = api.el.querySelector('[data-note="' + n + '"]'); if (t && t.value.trim()) d.notes[i + "-" + n] = t.value.trim(); }); renderDetail(); window.toast({ type: "success", title: "新增成功", desc: ROLES[i] + " +" + picked.length }); } });
+    api.el.addEventListener("change", function (e) {
+      if (!e.target.closest("[data-pk]")) return;
+      var keep = {}; api.el.querySelectorAll("[data-note]").forEach(function (t) { keep[t.getAttribute("data-note")] = t.value; });
+      picked = [].map.call(api.el.querySelectorAll("[data-pk] input:checked"), function (x) { return x.value; });
+      var box = api.el.querySelector("[data-cards]"); box.innerHTML = picked.map(function (n) { return '<div class="cd-pc"><b>' + n + '</b><div class="textarea" style="margin-top:8px"><textarea rows="2" data-note="' + n + '" placeholder="沟通/合作特点（选填）">' + esc(keep[n] || "") + "</textarea></div></div>"; }).join(""); K.R(box);
+    });
+  }
+  function renderDetail() {
+    var c = cur, n = NAV.filter(function (x) { return x[0] === sec; })[0], canEdit = !!n[3];
+    host.innerHTML = '<a class="btn ghost sm" href="#" data-back style="margin-left:-8px">' + I("arrow-left", 14) + "返回中心列表</a>" +
+      K.header({ title: c.name, desc: '<span class="num">' + c.no + "</span>" + (c.city ? " · " + esc(c.city) : "") + (c.lv ? " · " + c.lv : "") + " · 已承接项目 " + c.proj + " 个",
+        actions: canEdit ? (editing ? '<button type="button" class="btn" data-cancel>取消</button><button type="button" class="btn primary" data-save>' + I("save", 15) + "保存</button>" : '<button type="button" class="btn" data-editsec>' + I("pencil", 15) + "编辑</button>") : "" }) +
+      '<div class="cd-wrap"><nav class="cd-nav" aria-label="中心信息">' + NAV.map(function (x) { return '<button type="button" class="' + (x[0] === sec ? "on" : "") + '" data-sec-k="' + x[0] + '"><b>' + x[1] + (x[3] ? I("pencil", 11, "pen") : "") + "</b><small>" + x[2] + "</small></button>"; }).join("") + "</nav>" +
+      '<div class="cd-main">' + (["addr", "dept", "proj", "contact"].indexOf(sec) > -1 ? '<div data-sec></div>' : K.section(n[1], '<div data-form>' + secBody(c) + "</div>", { desc: n[2] })) + "</div></div>";
+    K.R(host);
+    if (["addr", "dept", "proj", "contact"].indexOf(sec) > -1) listSec(c);
+  }
+  function save() {
+    var root = host.querySelector("[data-form]"); if (F.validate(root)) return;
+    var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ""; };
+    if (sec === "basic") { var c = cur; c.name = v("cb_name"); c.no = v("cb_no"); c.short = v("cb_short"); c.beds = v("cb_beds"); c.prov = v("cb_prov"); c.city = v("cb_city"); c.addr = v("cb_addr"); c.tel = v("cb_tel"); c.mail = v("cb_mail"); ["type", "lv"].forEach(function (k) { var e = document.querySelector("#cb_" + k + " .val"); if (e && !e.classList.contains("placeholder")) c[k] = e.textContent; }); }
+    if (sec === "run") det(cur).run.pre = v("cr_pre");
+    if (sec === "ssuway") { var w = det(cur).ssuway; w.url = v("cw_url"); w.wx = v("cw_wx"); w.oth = v("cw_oth"); }
+    var b = host.querySelector("[data-save]"); K.busy(b, 600).then(function () { editing = false; renderDetail(); window.toast({ type: "success", title: "保存成功", desc: NAV.filter(function (x) { return x[0] === sec; })[0][1] }); });
+  }
+
+  /* ---------------- 路由 / 事件 ---------------- */
+  function go(id, s) { cur = id ? CEN.filter(function (c) { return c.id === id; })[0] : null; sec = s || "basic"; editing = false; try { window.history.replaceState(null, "", location.pathname + (cur ? "#c-" + cur.id + "-" + sec : "")); } catch (e) { /* file:// */ } if (cur) renderDetail(); else renderList(); window.scrollTo(0, 0); }
+  function fromHash() { var m = location.hash.match(/^#c-(\d+)(?:-(\w+))?/); go(m ? +m[1] : null, m && m[2] && NAV.some(function (x) { return x[0] === m[2]; }) ? m[2] : "basic"); }
+  host.addEventListener("click", function (e) {
+    var t;
+    if (cur) {
+      if (e.target.closest("[data-back]")) { e.preventDefault(); go(null); return; }
+      if ((t = e.target.closest("[data-sec-k]"))) { if (editing) { window.toast({ type: "warning", title: "请先保存或取消当前编辑" }); return; } sec = t.getAttribute("data-sec-k"); try { window.history.replaceState(null, "", location.pathname + "#c-" + cur.id + "-" + sec); } catch (er) { /* file:// */ } renderDetail(); return; }
+      if (e.target.closest("[data-editsec]")) { editing = true; renderDetail(); return; }
+      if (e.target.closest("[data-cancel]")) { editing = false; renderDetail(); return; }
+      if (e.target.closest("[data-save]")) { save(); return; }
+      if ((t = e.target.closest("[data-cadd]"))) { contactDlg(+t.getAttribute("data-cadd")); return; }
+      if ((t = e.target.closest("[data-cedit]"))) { var p = t.getAttribute("data-cedit").split("|"); contactDlg(+p[0], +p[1]); return; }
+      return;
+    }
+    if (e.target.closest("[data-new]")) { newCenter(); return; }
+    if (e.target.closest("[data-clear]")) { sel = {}; renderList(); return; }
+    if ((t = e.target.closest("[data-export]"))) { K.busy(t, 600).then(function () { window.toast({ type: "success", title: "导出成功", desc: "企业中心库_" + Object.keys(sel).filter(function (k) { return sel[k]; }).length + "家.xlsx" }); }); return; }
+    if (e.target.closest("[data-stop]")) return;
+    if ((t = e.target.closest("[data-del]"))) { e.stopPropagation(); var c = CEN.filter(function (x) { return x.id === +t.getAttribute("data-del"); })[0]; K.confirm({ title: "删除中心", danger: true, desc: "确定要删除这个中心吗？此操作无法撤销。<br><span class=\"subtle\">" + esc(c.name) + "</span>", onOk: function () { CEN.splice(CEN.indexOf(c), 1); delete sel[c.id]; renderList(); window.toast({ type: "success", title: "删除成功" }); } }); return; }
+    if ((t = e.target.closest("[data-edit]"))) { e.stopPropagation(); go(+t.getAttribute("data-edit")); editing = true; renderDetail(); return; }
+    if ((t = e.target.closest("[data-view],[data-open]"))) { go(+(t.getAttribute("data-view") || t.getAttribute("data-open"))); }
+  });
+  host.addEventListener("keydown", function (e) { var t = e.target.closest("[data-open]"); if (t && (e.key === "Enter" || e.key === " ") && e.target === t) { e.preventDefault(); go(+t.getAttribute("data-open")); } });
+  host.addEventListener("change", function (e) {
+    if (cur) return;
+    if (e.target.matches("[data-sel]")) { sel[e.target.getAttribute("data-sel")] = e.target.checked; renderList(); }
+    else if (e.target.matches("[data-all]")) { CEN.filter(function (c) { return !kw || (c.name + c.no + c.short + c.city).indexOf(kw) > -1; }).forEach(function (c) { sel[c.id] = e.target.checked; }); renderList(); }
+  });
+  host.addEventListener("input", function (e) { if (!cur && e.target.matches("[data-kw]")) { kw = e.target.value.trim(); renderList(); } });
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

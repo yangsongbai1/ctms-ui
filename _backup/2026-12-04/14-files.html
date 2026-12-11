@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 文件管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "file", active: "file_mgr", crumbs: [["XG102-301", "05-project-overview.html"], ["文件管理"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .fm{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:640px}
+  .fm-tree{border-right:1px solid var(--border);display:flex;flex-direction:column;min-width:0}
+  .fm-tree .tr-hd{display:flex;flex-direction:column;gap:8px;padding:10px;border-bottom:1px solid var(--divider)}
+  .fm-tree .tr-bd{flex:1;overflow:auto;padding:6px}
+  .fm-tree .tr-ft{padding:10px 12px;border-top:1px solid var(--divider);background:var(--sub-surface);font-size:12px}
+  .fm-main{display:flex;flex-direction:column;min-width:0;position:relative}
+  .fm-path{display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);border-bottom:1px solid var(--divider)}
+  .fm-path .ttl{font-weight:600}
+  .fm-path .code{font:500 12px var(--font-mono);color:var(--muted-foreground);padding:1px 6px;border-radius:4px;background:var(--muted)}
+  .missing-row td{background:repeating-linear-gradient(135deg,var(--card) 0 8px,var(--sub-surface) 8px 16px)!important}
+  .missing-row .fn{color:var(--muted-foreground);font-style:normal}
+  .tbl td:last-child{padding-right:12px}
+  .file-name{display:flex;align-items:center;gap:10px;min-width:0}
+  .file-name .file-ic{width:26px;height:26px;font-size:8px;border-radius:5px}
+  .file-name .cell-2l{max-width:340px}
+  .ver{font:500 11px var(--font-num);padding:1px 6px;border-radius:4px;background:var(--muted);color:var(--gray-700)}
+  .drop-overlay{position:absolute;inset:8px;z-index:6;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--primary);border-radius:var(--radius-lg);background:color-mix(in oklab,var(--primary-soft) 88%,transparent);color:var(--primary-text);font-weight:500;backdrop-filter:blur(2px)}
+  .fm-main.dragging .drop-overlay{display:flex;animation:fadeIn var(--dur-2) var(--ease-out)}
+  .drop-overlay .dz-ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--card);box-shadow:var(--shadow-md);animation:floatY 1.6s var(--ease-in-out) infinite}
+  @keyframes floatY{50%{transform:translateY(-6px)}}
+  .preview{position:absolute;top:0;right:0;bottom:0;width:400px;z-index:5;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--border);box-shadow:var(--shadow-lg);animation:drawerIn var(--dur-3) var(--ease-out)}
+  .preview .pv-doc{margin:14px;flex:1;border:1px solid var(--border);border-radius:6px;background:var(--sub-surface);padding:22px 20px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+  .preview .pv-doc .l{height:6px;border-radius:3px;background:var(--gray-200)}
+  .classify{display:flex;flex-direction:column;gap:8px}
+  .cls-i{display:grid;grid-template-columns:30px minmax(0,1fr) 220px 28px;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);animation:slideUp var(--dur-3) var(--ease-out) both}
+  .cls-i .conf{font:500 11px var(--font-num)}
+  .cls-i .conf.hi{color:var(--success-text)}
+  .cls-i .conf.lo{color:var(--warning-text)}
+  .cls-i.pending .select{background:linear-gradient(90deg,var(--gray-100) 0%,var(--gray-50) 50%,var(--gray-100) 100%);background-size:200% 100%;animation:shimmerText 1.6s linear infinite;color:transparent}
+  .comp-ring{display:flex;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main">
+      <h1 class="ph-title">文件管理</h1>
+      <p class="ph-desc">按 eTMF 参考模型（DIA TMF RM 3.3）组织的项目级与中心级文件</p>
+    </div>
+    <div class="ph-actions">
+      <button class="btn"><i data-i="file-archive" data-s="15"></i>批量下载</button>
+      <button class="btn ai" id="ai-check"><i data-i="scan-search" data-s="15"></i>AI 检查缺失</button>
+      <button class="btn primary" id="upload"><i data-i="upload" data-s="15"></i>上传文件</button>
+    </div>
+  </div>
+
+  <div class="grid g-4">
+    <div class="card kpi"><span class="k-lbl">文件总数</span><span class="k-val">1,284</span><span class="k-foot">本周新增 46</span></div>
+    <div class="card kpi"><span class="k-lbl">完整度</span><div class="comp-ring"><div class="ring" style="--p:92"><span>92%</span></div><span class="k-foot" style="flex-direction:column;align-items:flex-start;gap:0"><span>应有 1,396 · 缺失 112</span></span></div></div>
+    <div class="card kpi"><span class="k-lbl"><span class="status warning"></span>待质控</span><span class="k-val">38</span><span class="k-foot">最久 9 天</span></div>
+    <div class="card kpi"><span class="k-lbl"><span class="status danger"></span>即将过期</span><span class="k-val">7</span><span class="k-foot">30 天内到期的证书 / 批件</span></div>
+  </div>
+
+  <div class="card fm">
+    <aside class="fm-tree" aria-label="目录">
+      <div class="tr-hd">
+        <div class="seg" style="width:100%"><button class="on" style="flex:1">项目级</button><button style="flex:1">中心级</button></div>
+        <div class="input sm"><i data-i="search" data-s="14"></i><input placeholder="搜索目录或编号"></div>
+      </div>
+      <div class="tr-bd"><div class="tree" role="tree" id="tree"></div></div>
+      <div class="tr-ft row between"><label class="check" style="font-size:12px"><input type="checkbox"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span>只看有缺失的目录</label></div>
+    </aside>
+
+    <section class="fm-main" id="fm-main">
+      <div class="fm-path"><i data-i="folder-open" data-s="16" style="color:var(--gray-500)"></i><span class="ttl">伦理委员会</span><span class="code">05.02</span><span class="badge danger sq">缺 2</span><span class="grow"></span>
+        <div class="input sm" style="width:200px"><i data-i="search" data-s="14"></i><input placeholder="在当前目录搜索"></div>
+        <div class="seg" style="height:var(--ctl-h-sm)"><button class="on" aria-label="列表"><i data-i="layout-list" data-s="14"></i></button><button aria-label="网格"><i data-i="layout-grid" data-s="14"></i></button></div>
+      </div>
+      <div class="tbl-wrap" style="border-top:0;flex:1">
+        <table class="tbl" aria-label="文件列表">
+          <thead><tr><th class="w-check"><label class="check"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span></label></th><th>文件</th><th>中心</th><th>版本</th><th>状态</th><th>有效期</th><th>上传</th><th class="r" style="width:104px"></th></tr></thead>
+          <tbody id="files"></tbody>
+        </table>
+      </div>
+      <div class="drop-overlay" aria-hidden="true"><span class="dz-ic"><i data-i="cloud-upload" data-s="22"></i></span>松开以上传到「05.02 伦理委员会」<span class="subtle" style="font-size:12px;font-weight:400">AI 会自动识别文件类型与所属中心</span></div>
+    </section>
+  </div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>05.02 目录缺少 <b>03、11 中心</b>的伦理批件。03 中心的批件已在 11-24 的邮件附件中出现，要我帮你归档吗？</p></div></div>
+  <div class="ai-suggest"><button><i data-i="mail" data-s="15"></i>从邮件中查找并归档缺失文件</button><button><i data-i="clipboard-list" data-s="15"></i>生成全项目缺失文件清单</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I, esc = window.CTMS.esc;
+  var TREE = [
+    { c: "01", n: "试验管理", k: 186, open: false, kids: [{ c: "01.01", n: "试验监督", k: 42 }, { c: "01.02", n: "会议", k: 58 }] },
+    { c: "02", n: "中心管理", k: 74, kids: [{ c: "02.01", n: "选点与可行性", k: 31 }] },
+    { c: "03", n: "监管", k: 52, miss: 1, kids: [{ c: "03.01", n: "药监申报", k: 18, miss: 1 }] },
+    { c: "05", n: "伦理与知情同意", k: 214, miss: 3, open: true, kids: [
+      { c: "05.01", n: "知情同意书", k: 96, miss: 1 },
+      { c: "05.02", n: "伦理委员会", k: 48, miss: 2, on: true },
+      { c: "05.03", n: "伦理沟通", k: 70 } ] },
+    { c: "06", n: "研究中心文件", k: 512, miss: 104, kids: [{ c: "06.01", n: "研究者资质", k: 188, miss: 61 }, { c: "06.02", n: "中心启动", k: 120, miss: 43 }] },
+    { c: "08", n: "数据管理", k: 96 },
+    { c: "09", n: "统计", k: 34 },
+    { c: "10", n: "中心实验室", k: 116, miss: 4 }
+  ];
+  function treeHtml() {
+    var h = "";
+    TREE.forEach(function (n, i) {
+      var hasK = n.kids && n.kids.length;
+      h += '<div class="tree-i" style="--lvl:0" role="treeitem" aria-expanded="' + (!!n.open) + '" data-t="' + i + '"><span class="tw' + (hasK ? "" : " leaf") + '">' + I("chevron-right", 13) + "</span>" + I(n.open ? "folder-open" : "folder", 15) + '<span class="t-lbl"><span class="mono" style="color:var(--subtle-foreground);margin-right:6px">' + n.c + "</span>" + n.n + "</span>" + (n.miss ? '<span class="t-miss" title="缺失 ' + n.miss + ' 份"></span>' : "") + '<span class="t-meta">' + n.k + "</span></div>";
+      if (hasK) {
+        h += '<div class="tree-kids" role="group"' + (n.open ? "" : " hidden") + ">";
+        n.kids.forEach(function (k) { h += '<div class="tree-i' + (k.on ? " on" : "") + '" style="--lvl:1" role="treeitem"' + (k.on ? ' aria-selected="true"' : "") + '><span class="tw leaf"></span>' + I("folder", 15) + '<span class="t-lbl"><span class="mono" style="color:var(--subtle-foreground);margin-right:6px">' + k.c + "</span>" + k.n + "</span>" + (k.miss ? '<span class="t-miss" title="缺失 ' + k.miss + ' 份"></span>' : "") + '<span class="t-meta">' + k.k + "</span></div>"; });
+        h += "</div>";
+      }
+    });
+    return h;
+  }
+  var tree = document.getElementById("tree");
+  tree.innerHTML = treeHtml(); window.renderIcons(tree);
+  tree.addEventListener("click", function (e) {
+    var t = e.target.closest(".tree-i"); if (!t) return;
+    if (t.dataset.t !== undefined) {
+      var n = TREE[+t.dataset.t]; n.open = !n.open; tree.innerHTML = treeHtml(); window.renderIcons(tree); return;
+    }
+    tree.querySelectorAll(".tree-i.on").forEach(function (x) { x.classList.remove("on"); x.removeAttribute("aria-selected"); });
+    t.classList.add("on"); t.setAttribute("aria-selected", "true");
+  });
+
+  var FILES = [
+    ["pdf", "PDF", "伦理批件_组长单位_华东医大一附院.pdf", "01", "V1.0", "ok", "已质控", "2026-12-19", "王磊 · 2025-12-20", "soon"],
+    ["pdf", "PDF", "伦理批件_北方肿瘤医院.pdf", "02", "V1.0", "ok", "已质控", "2026-12-09", "张伟 · 2026-02-11", "soon"],
+    ["pdf", "PDF", "伦理批件_西岭华西临床中心.pdf", "04", "V1.0", "qc", "待质控", "2027-03-02", "张伟 · 2026-11-25", ""],
+    ["doc", "DOC", "伦理委员会成员名单_2026.docx", "01", "V2.1", "ok", "已质控", "—", "王磊 · 2026-01-08", ""],
+    [null, null, "伦理批件 · 南江市人民医院", "03", "", "miss", "缺失", "", "应于 2026-10-30 前归档", ""],
+    [null, null, "伦理批件 · 滨江大学附属肿瘤医院", "11", "", "miss", "缺失", "", "应于 2026-11-15 前归档", ""],
+    ["pdf", "PDF", "伦理审查意见_方案修订V3.0.pdf", "01", "V1.0", "ok", "已质控", "—", "李娜 · 2026-06-02", ""]
+  ];
+  var ST = { ok: '<span class="badge success"><span class="d"></span>已质控</span>', qc: '<span class="badge warning"><span class="d"></span>待质控</span>', miss: '<span class="badge danger dashed">缺失</span>' };
+  function renderFiles(newRows) {
+    var body = document.getElementById("files");
+    body.innerHTML = (newRows || []).concat(FILES).map(function (f, i) {
+      if (f[5] === "miss") return '<tr class="missing-row"><td class="w-check"></td><td><div class="file-name"><span class="file-ic" style="background:var(--card);border:1px dashed var(--border-strong);color:var(--gray-400)">' + I("file-question", 14) + '</span><div class="cell-2l"><b class="fn">' + esc(f[2]) + '</b><small>' + f[8] + '</small></div></div></td><td><span class="proj-avatar" style="background:var(--info-bg);color:var(--info-text)">' + f[3] + "</span></td><td></td><td>" + ST.miss + '</td><td></td><td></td><td class="r"><div class="acts" style="opacity:1"><button class="btn soft sm">' + I("upload", 13) + "上传</button></div></td></tr>";
+      return '<tr class="clickable' + (f.isNew ? " row-new" : "") + '" data-f="' + i + '"><td class="w-check"><label class="check"><span class="box">' + I("check", 12) + '</span></label></td><td><div class="file-name"><span class="file-ic ' + f[0] + '">' + f[1] + '</span><div class="cell-2l"><b>' + esc(f[2]) + "</b></div></div></td>" +
+        '<td><span class="proj-avatar" style="background:var(--info-bg);color:var(--info-text)">' + f[3] + '</span></td><td><span class="ver">' + f[4] + "</span></td><td>" + ST[f[5]] + '</td><td class="num' + (f[9] ? '" style="color:var(--warning-text)' : " subtle") + '">' + f[7] + (f[9] ? " · 即将到期" : "") + '</td><td class="subtle num" style="font-size:12px">' + f[8] + '</td><td class="r"><div class="acts"><button class="btn ghost icon sm" aria-label="预览">' + I("eye", 14) + '</button><button class="btn ghost icon sm" aria-label="下载">' + I("download", 14) + '</button><button class="btn ghost icon sm" aria-label="更多">' + I("ellipsis", 14) + "</button></div></td></tr>";
+    }).join("");
+    window.renderIcons(body);
+  }
+  renderFiles();
+
+  /* preview panel */
+  var main = document.getElementById("fm-main");
+  document.getElementById("files").addEventListener("click", function (e) {
+    var tr = e.target.closest("tr[data-f]"); if (!tr || e.target.closest(".check")) return;
+    var old = main.querySelector(".preview"); if (old) old.remove();
+    var pv = document.createElement("aside"); pv.className = "preview"; pv.setAttribute("aria-label", "文件预览");
+    var name = tr.querySelector(".cell-2l b").textContent;
+    pv.innerHTML = '<div class="dlg-hd" style="border-bottom:1px solid var(--divider);padding-bottom:12px"><div class="grow" style="min-width:0"><h3 class="truncate" style="font-size:14px">' + esc(name) + '</h3><p class="num" style="font-size:12px">V1.0 · 1.8 MB · 4 页</p></div><button class="btn ghost icon sm" aria-label="新窗口打开">' + I("external-link", 15) + '</button><button class="btn ghost icon sm close" data-x aria-label="关闭">' + I("x", 16) + "</button></div>" +
+      '<div class="pv-doc"><div class="l" style="width:40%;margin:0 auto 10px;height:8px;background:var(--gray-300)"></div><div class="l"></div><div class="l" style="width:92%"></div><div class="l" style="width:86%"></div><div class="l" style="width:70%;margin-bottom:10px"></div><div class="l"></div><div class="l" style="width:94%"></div><div class="l" style="width:60%"></div><div style="margin-top:auto;align-self:flex-end;width:90px;height:40px;border-radius:50%;border:2px solid rgba(202,58,53,.35)"></div></div>' +
+      '<div style="padding:0 14px 14px"><dl class="dl" style="--cols:2;gap:10px 16px"><div class="di"><dt>eTMF 编号</dt><dd class="mono">05.02.01</dd></div><div class="di"><dt>文件日期</dt><dd class="num">2025-12-19</dd></div><div class="di"><dt>有效期至</dt><dd class="num" style="color:var(--warning-text)">2026-12-19</dd></div><div class="di"><dt>质控人</dt><dd>孙悦</dd></div></dl></div>' +
+      '<div class="dlg-ft" style="border-radius:0"><button class="btn sm">' + I("history", 13) + '版本历史</button><span class="grow"></span><button class="btn sm">' + I("download", 13) + '下载</button><button class="btn primary sm">' + I("upload", 13) + "上传新版本</button></div>";
+    main.appendChild(pv); window.renderIcons(pv);
+    pv.querySelector("[data-x]").onclick = function () { pv.remove(); };
+  });
+
+  /* drag & drop + AI classification */
+  var depth = 0;
+  main.addEventListener("dragenter", function (e) { e.preventDefault(); depth++; main.classList.add("dragging"); });
+  main.addEventListener("dragover", function (e) { e.preventDefault(); });
+  main.addEventListener("dragleave", function () { if (--depth <= 0) { depth = 0; main.classList.remove("dragging"); } });
+  main.addEventListener("drop", function (e) { e.preventDefault(); depth = 0; main.classList.remove("dragging"); classify(); });
+  document.getElementById("upload").onclick = function () {
+    main.classList.add("dragging");
+    setTimeout(function () { main.classList.remove("dragging"); classify(); }, 1200);
+  };
+  function classify() {
+    var items = [
+      ["pdf", "PDF", "南江市人民医院伦理批件2026.pdf", "05.02 伦理委员会 · 03 中心", 96],
+      ["pdf", "PDF", "ICF_V3.0_签字页扫描.pdf", "05.01 知情同意书 · 01 中心", 91],
+      ["img", "IMG", "IMG_20261126_0932.jpg", "06.01 研究者资质 · GCP 证书", 62]
+    ];
+    var s = document.createElement("div"); s.className = "scrim";
+    var d = document.createElement("div"); d.className = "dialog lg"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+    d.innerHTML = '<div class="dlg-hd"><span class="ai-logo" style="width:32px;height:32px;border-radius:9px">' + I("sparkles", 16) + '</span><div><h3>确认文件归类</h3><p id="cls-sub"><span class="thinking"><i></i><i></i><i></i><span class="shimmer-text">正在识别 3 个文件的类型与所属中心…</span></span></p></div><button class="btn ghost icon sm close" data-x aria-label="关闭">' + I("x", 16) + '</button></div><div class="dlg-bd"><div class="classify" id="cls"></div></div>' +
+      '<div class="dlg-ft"><span class="left">' + I("info", 14) + '置信度低于 80% 的需要人工确认</span><button class="btn" data-x>取消</button><button class="btn primary" id="cls-ok" disabled>上传 3 个文件</button></div>';
+    document.body.appendChild(s); document.body.appendChild(d); window.renderIcons(d);
+    var close = function () { s.remove(); d.remove(); }; s.onclick = close; d.querySelectorAll("[data-x]").forEach(function (b) { b.onclick = close; });
+    var cls = d.querySelector("#cls");
+    cls.innerHTML = items.map(function (it, i) { return '<div class="cls-i pending" style="animation-delay:' + i * 80 + 'ms"><span class="file-ic ' + it[0] + '">' + it[1] + '</span><div class="fr-main"><span class="fr-name">' + it[2] + '</span><span class="fr-meta conf">识别中…</span></div><div class="select sm"><span class="val">' + it[3] + "</span>" + I("chevron-down", 14) + '</div><button class="btn ghost icon sm" aria-label="移除">' + I("x", 14) + "</button></div>"; }).join("");
+    window.renderIcons(cls);
+    items.forEach(function (it, i) {
+      setTimeout(function () {
+        var row = cls.children[i]; row.classList.remove("pending");
+        var c = row.querySelector(".conf"); c.classList.add(it[4] >= 80 ? "hi" : "lo"); c.textContent = (it[4] >= 80 ? "✓ " : "⚠ ") + "置信度 " + it[4] + "%" + (it[4] < 80 ? " · 请确认" : "");
+        if (it[4] < 80) { row.style.borderColor = "var(--warning-bd)"; row.querySelector(".select").classList.add("open"); }
+        else { var sel = row.querySelector(".select"); sel.style.background = "var(--ai-bg)"; sel.style.borderColor = "var(--ai-bd)"; }
+        if (i === items.length - 1) {
+          d.querySelector("#cls-sub").innerHTML = "已识别 3 个文件，1 个需要你确认";
+          d.querySelector("#cls-ok").disabled = false;
+        }
+      }, 900 + i * 600);
+    });
+    d.querySelector("#cls-ok").onclick = function () {
+      close();
+      FILES.splice(4, 1);
+      var nr = ["pdf", "PDF", "南江市人民医院伦理批件2026.pdf", "03", "V1.0", "qc", "待质控", "2027-11-20", "李娜 · 刚刚", ""]; nr.isNew = true;
+      renderFiles([nr]);
+      var pathBadge = document.querySelector(".fm-path .badge"); pathBadge.textContent = "缺 1";
+      window.toast({ type: "success", title: "已上传 3 个文件", desc: "03 中心伦理批件已补齐，等待质控", actions: '<button class="btn link sm">查看</button>' });
+    };
+  }
+  document.getElementById("ai-check").onclick = function () { window.setAI(true); };
+});
+</script>
+</body>
+</html>

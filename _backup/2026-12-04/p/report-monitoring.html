@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 监查报告</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?scope=project 报告撰写 › 监查报告（全部中心，含「所属中心」）· ?scope=center 中心 › 报告撰写 › 监查报告（当前中心）
+   「进入报告撰写」打开报告编辑器（../08-report-editor.html）*/
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_mvr", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["报告撰写"], ["监查报告"]] }
+  : { ctx: "project", top: "project", active: "mvr", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["报告撰写"], ["监查报告"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/reports.js"></script>
+<script src="../assets/shell.js" defer></script>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以统计各中心监查报告的提交与定稿时效，找出即将超时的报告；进入报告撰写后，也可以让我根据上传资料撰写报告。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="alarm-clock" data-s="15"></i>哪些报告 3 天内将超过提交时限</button>
+    <button><i data-i="chart-column" data-s="15"></i>各中心报告平均定稿天数</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, A = window.APPR, R = window.REP, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), CENTER = window.SCOPE === "center", IS_OPEN = 0, blind = 0, tab = "all", S = C.SITES;
+  /* 监查报告（monitorReportList）：st 为监查状态；sub / fin 为提交 / 定稿节点状态 */
+  var v = function (id, si, st, type, ps, pe, ps2, pe2, rs, re, rdur, cra, cnt, sub, subD, fin, finD, b, stime) { return { id: id, si: si, st: st, type: type, ps: ps, pe: pe, dur: R.dur(ps, pe), ps2: ps2, pe2: pe2, dur2: ps2 ? R.dur(ps2, pe2) : "", rs: rs, re: re, rdur: rdur, cra: cra, cnt: cnt, sub: sub, subD: subD, fin: fin, finD: finD, blind: b || 0, stime: stime || "" }; };
+  var ROWS = [
+    v(1, 0, 2, 2, "2026-02-01", "2026-02-02", "", "", "2026-02-01", "2026-02-02", 16, "李娜", 1, 4, "2026-02-06", 4, "2026-02-20"),
+    v(2, 0, 2, 4, "2026-04-13", "2026-04-14", "", "", "2026-04-13", "2026-04-14", 15, "李娜", 2, 5, "2026-04-28", 4, "2026-05-08"),
+    v(3, 0, 3, 4, "2026-10-27", "2026-10-28", "2026-11-10", "2026-11-11", "2026-11-10", "2026-11-11", 16, "李娜", 3, 4, "2026-11-18", 2, "", 0, "2026-11-18 17:20:05"),
+    v(4, 0, 1, 4, "2026-12-08", "2026-12-09", "", "", "", "", "", "李娜", 4, 1, "", 1, ""),
+    v(5, 0, 5, 4, "2026-11-17", "2026-11-17", "", "", "2026-11-17", "2026-11-17", 7, "周敏", 1, 3, "2026-11-27", 2, "", 1),
+    v(6, 1, 2, 4, "2026-09-07", "2026-09-08", "", "", "2026-09-07", "2026-09-08", 16, "王芳", 2, 4, "2026-09-12", 4, "2026-09-25"),
+    v(7, 1, 6, 4, "2026-11-23", "2026-11-24", "2026-11-23", "2026-11-25", "", "", "", "王芳", 3, 1, "", 1, "", 0, "2026-11-22 10:11:40"),
+    v(8, 2, 8, 4, "2026-10-12", "2026-10-13", "", "", "2026-10-12", "2026-10-13", 14, "张伟", 2, 3, "2026-10-23", 2, ""),
+    v(9, 2, 4, 3, "2026-11-02", "2026-11-02", "", "", "", "", "", "张伟", 3, "", "", "", ""),
+    v(10, 3, 7, 2, "2026-11-20", "2026-11-21", "", "", "", "", "", "李娜", 1, 1, "", 1, ""),
+    v(11, 4, 0, 1, "2026-12-03", "2026-12-03", "", "", "", "", "", "王芳", 1, "", "", "", "")
+  ];
+  var due = function (r, n) { return r.re ? (function () { var t = new Date(r.re + "T00:00:00"); t.setDate(t.getDate() + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); })() : ""; };
+  var sOf = function (si) { return S[si].no + " " + S[si].name; };
+  var WF = { report: [{ id: 61, name: "监查报告审批（CRA → 项目经理）", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 1], [2, "申办方 CRA 经理"]], sign: 1 }], cancel: [{ id: 62, name: "计划取消审批", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0]] }] };
+  function logs(r) {
+    if (r.st === 0 || r.st === 1) return [];
+    var L = [{ t: r.cra + " 发起「" + ([6, 7, 9, 4].indexOf(r.st) > -1 ? "计划取消" : "报告撰写") + "」审批", d: (r.stime || r.re + " 18:00:00"), tone: "info", icon: "send" }];
+    if (r.st === 3 || r.st === 6) L.push({ t: "等待 陈静（项目经理）审批", d: "待审批", tone: "warning", icon: "clock-3" });
+    if (r.st === 2 || r.st === 4) L.push({ t: "陈静（项目经理）审批通过", d: (r.finD || "2026-11-03") + " 09:30:00", tone: "success", icon: "check", q: "同意" });
+    if (r.st === 5 || r.st === 7) L.push({ t: "陈静（项目经理）审批拒绝", d: "2026-11-25 14:00:00", tone: "danger", icon: "x", q: r.st === 5 ? "问题跟踪章节缺少整改期限，请补充后重新提交" : "中心入组正常，不同意取消本次监查" });
+    if (r.st === 8 || r.st === 9) L.push({ t: r.cra + " 撤回审批", d: "2026-10-24 11:00:00", icon: "undo-2" });
+    return L;
+  }
+  /* 实际监查填写 */
+  function editDlg(r) {
+    var st = { rs: r.rs || r.ps2 || r.ps, re: r.re || r.pe2 || r.pe };
+    function anom() { return Math.abs(R.days(r.ps, st.rs)) > 7 || Math.abs(R.days(r.pe, st.re)) > 7; }
+    function body() {
+      return F.group([
+        { field_name: "plan", field_label: "计划监查时期", field_type: "readonly", value: r.ps + " → " + r.pe },
+        { field_name: "cra", field_label: "监查员", field_type: "select", field_required: 1, value: r.cra, field_options: R.cra(r.si) },
+        { field_name: "real", field_label: "实际监查日期", field_type: "daterange", field_required: 1, value: [st.rs, st.re] },
+        { field_name: "rdur", field_label: "实际监查时长（h）", field_type: "number", field_required: 1, value: r.rdur || R.dur(st.rs, st.re), suffix: "h" }
+      ], { cols: 2, prefix: "rr" }) + (anom() ? '<div class="rp-anom" style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "ex", field_label: "监查时间异常说明", field_type: "textarea", rows: 2, placeholder: "请输入异常原因（实际日期与计划相差超过 7 天）" }], { cols: 1, prefix: "rr" }) + "</div>" : "") +
+        '<div style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "c", field_label: "备注", field_type: "textarea", rows: 2, placeholder: "请输入备注信息" }], { cols: 1, prefix: "rr" }) + "</div>";
+    }
+    var api = K.dialog({ title: "实际监查填写", desc: sOf(r.si) + " · " + R.MT[r.type] + " · 第 " + r.cnt + " 次", icon: "pencil", size: "lg", body: body(), okText: "提交",
+      onOk: function () { var ins = document.getElementById("rr_real").closest(".picker").querySelectorAll("input"); r.rs = ins[0].value; r.re = ins[1].value || ins[0].value; r.rdur = +document.getElementById("rr_rdur").value || R.dur(r.rs, r.re); r.cra = document.querySelector("#rr_cra .val").textContent.replace(/ \(.*\)$/, ""); if (!r.sub) { r.sub = 2; r.fin = 2; } render(r.id); window.toast({ type: "success", title: "保存成功", desc: "实际监查日期 " + r.rs + " → " + r.re }); } });
+    api.el.addEventListener("change", function (e) { if (e.target.closest && e.target.closest('[data-field="real"]')) { var ins = document.getElementById("rr_real").closest(".picker").querySelectorAll("input"); st.rs = ins[0].value; st.re = ins[1].value || ins[0].value; var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); } });
+  }
+  function rowActions(r) {
+    var editor = function () { location.href = "../08-report-editor.html"; };
+    if (tab === "pending") return [
+      { key: "appr", label: "审批", icon: "file-search", inline: true, tone: "primary", run: function () { A.approve({ title: "审批", desc: sOf(r.si) + " · " + (r.st === 6 ? "计划取消" : "监查报告") + " · 第 " + r.cnt + " 次", need: "both", sign: r.st === 3, files: r.st === 3 ? ["监查报告V1.0.pdf"] : [], onDone: function (a) { r.st = r.st === 3 ? (a === "approve" ? 2 : 5) : (a === "approve" ? 4 : 7); if (r.st === 2) { r.fin = r.finD ? 4 : 4; r.finD = "2026-11-27"; } render(); } }); } },
+      { key: "edit2", label: "进入报告撰写", icon: "receipt-text", inline: true, iconOnly: true, run: editor },
+      { key: "hist", label: "审批历史", icon: "file-clock", run: function () { A.history(sOf(r.si) + " · 第 " + r.cnt + " 次", logs(r)); } },
+      { key: "word", label: "下载监查报告Word", icon: "download", run: function () { window.toast({ type: "success", title: "已开始下载", desc: "监查报告_" + S[r.si].no + "_第" + r.cnt + "次.docx" }); } }
+    ];
+    return [
+      { key: "edit", label: "编辑（实际监查填写）", icon: "pencil", inline: true, iconOnly: true, run: function () { editDlg(r); } },
+      { key: "write", label: "进入报告撰写", icon: "receipt-text", inline: true, iconOnly: true, run: editor },
+      { key: "withdraw", label: "撤销审批", icon: "undo-2", inline: true, iconOnly: true, hidden: r.st !== 3 && r.st !== 6, run: function () { A.withdraw(sOf(r.si) + " · 第 " + r.cnt + " 次", function () { r.st = r.st === 6 ? 9 : 8; render(r.id); }); } },
+      { key: "cancel", label: "计划取消", icon: "file-x", disabled: [2, 4, 6, 3].indexOf(r.st) > -1, hint: [2, 4, 6, 3].indexOf(r.st) > -1 ? "不可用" : "", run: function () { A.submit({ title: "计划取消", desc: R.MT[r.type] + " · 第 " + r.cnt + " 次", workflows: WF.cancel, pre: '<div class="form-grid" style="--cols:1;margin-bottom:var(--form-gap-y)">' + F.field({ field_name: "site", field_label: "中心名称", field_type: "text", value: sOf(r.si), disabled: true }, { prefix: "pc" }) + "</div>", onOk: function () { r.st = 6; r.stime = "2026-11-27 10:24:36"; render(r.id); } }); } },
+      { key: "hist", label: "审批历史", icon: "file-clock", run: function () { A.history(sOf(r.si) + " · 第 " + r.cnt + " 次", logs(r)); } },
+      r.st === 2 ? { key: "dl", label: "下载报告", icon: "download", run: function () { R.download("监查报告_" + S[r.si].no + "_第" + r.cnt + "次"); } } : { key: "word", label: "下载监查报告Word", icon: "download", run: function () { window.toast({ type: "success", title: "已开始下载", desc: "监查报告_" + S[r.si].no + "_第" + r.cnt + "次.docx" }); } }
+    ];
+  }
+  function render(hl) {
+    var si = C.siteIndex(), base = ROWS.filter(function (r) { return (!CENTER || r.si === si) && (IS_OPEN || r.blind === blind); }), pend = base.filter(function (r) { return r.st === 3 || r.st === 6; }), rows = tab === "pending" ? pend : base;
+    host.innerHTML = K.header({ title: "监查报告", desc: (CENTER ? '<span class="badge sq info num">' + S[si].no + "</span> " + esc(S[si].name) + " · " : "XG102-301 全部中心 · ") + "填写实际监查时间、进入报告撰写并发起审批；提交 / 定稿的规定日期由「报告撰写时限配置」从实际监查结束起计算。" }) +
+      '<div class="rp-top"><div class="seg" role="tablist">' + [["all", "全部", base.length], ["pending", "待审批", pend.length]].map(function (x) { return '<button type="button" class="' + (tab === x[0] ? "on" : "") + '" data-mtab="' + x[0] + '">' + x[1] + ' <span class="tag-count">' + x[2] + "</span></button>"; }).join("") + "</div>" + (IS_OPEN ? "" : R.blindTabs(blind)) + "</div><div data-lst></div>";
+    var cols = (CENTER ? [] : [{ label: "所属中心", w: 170, render: function (r) { return '<span class="num subtle">' + S[r.si].no + "</span> " + esc(S[r.si].name); } }]).concat([
+      { label: "PI", render: function (r) { return esc(S[r.si].pi); } },
+      { label: "监查状态", w: 130, render: function (r) { return K.status(R.MS, r.st); } },
+      { label: "监查类型", w: 130, render: function (r) { return esc(R.MT[r.type]); } },
+      { label: "预计监查日期", render: function (r) { return R.two(r.ps, r.pe, "开始时间", "结束时间"); } }, { label: "预计监查时长（h）", align: "r", render: function (r) { return r.dur; } },
+      { label: "调整后监查日期", render: function (r) { return r.ps2 ? R.two(r.ps2, r.pe2, "开始时间", "结束时间") : '<span class="subtle">-</span>'; } }, { label: "调整后预计监查时长（h）", align: "r", render: function (r) { return r.dur2 || '<span class="subtle">-</span>'; } },
+      { label: "实际监查日期", render: function (r) { return r.rs ? R.two(r.rs, r.re, "开始时间", "结束时间") : '<span class="subtle">-</span>'; } }, { label: "实际监查时长（h）", align: "r", render: function (r) { return r.rdur || '<span class="subtle">-</span>'; } },
+      { label: "监查员", render: function (r) { return K.avatar(r.cra); } }, { label: "监查次数", align: "r", render: function (r) { return String(r.cnt); } },
+      { label: "提交状态", render: function (r) { return R.node(r.sub, r.subD, due(r, 7)); } }, { label: "定稿状态", render: function (r) { return R.node(r.fin, r.finD, due(r, 20)); } }
+    ]).concat(tab === "pending" ? [{ label: "提交时间", render: function (r) { return '<span class="num">' + r.stime + "</span>"; } }] : []);
+    K.list(host.querySelector("[data-lst]"), {
+      title: "监查报告", key: "id", rows: rows, search: false, colsBtn: false,
+      filters: tab === "all" ? [{ name: "st", label: "监查状态", w: 150, options: Object.keys(R.MS).map(function (k) { return { label: R.MS[k][1], value: +k }; }) }, { name: "type", label: "监查类型", w: 150, options: Object.keys(R.MT).map(function (k) { return { label: R.MT[k], value: +k }; }) }] : [],
+      tools: tab === "all" ? R.exportBtn(["所属中心", "PI", "监查状态", "监查类型", "预计监查日期", "预计监查时长（h）", "调整后监查日期", "调整后预计监查时长（h）", "实际监查日期", "实际监查时长（h）", "监查员", "监查次数", "提交状态", "定稿状态", "首次提交时间", "最近一次提交时间", "定稿时间", "报告审核时效"], "监查报告.xlsx") : "",
+      cols: cols, actions: rowActions,
+      emptyIcon: tab === "pending" ? "circle-check" : "file-text", emptyTitle: tab === "pending" ? "暂无待审批报告" : "暂无监查报告", emptyDesc: "监查计划到达计划开始日期后会自动生成监查报告。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) { var t; if ((t = e.target.closest("[data-mtab]"))) { tab = t.getAttribute("data-mtab"); render(); } else if ((t = e.target.closest("[data-rp-blind]"))) { blind = +t.getAttribute("data-rp-blind"); render(); } });
+  if (CENTER) document.addEventListener("site:change", function () { render(); });
+  render();
+});
+</script>
+</body>
+</html>

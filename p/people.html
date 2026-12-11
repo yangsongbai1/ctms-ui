@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 人员列表</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?v=global 人员 › 人员列表（账号来自外部账号体系：编辑资料、分配全局角色、设置主管）· ?v=project 权限管理 › 人员列表（项目成员：新增 / 移除、项目角色、盲态）*/
+window.PV = new URLSearchParams(location.search).get("v") === "project" ? "project" : "global";
+window.PAGE = PV === "global" ? { ctx: "outer", top: "personnel", active: "personnel_list", crumbs: [["人员"], ["人员列表"]] }
+  : { ctx: "project", top: "permission", active: "member", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["人员列表"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .pp-acct{font:12px var(--font-mono);color:var(--gray-700)}
+  .pp-tags{display:flex;flex-wrap:wrap;gap:4px;max-width:240px}
+  .pp-tags span{display:inline-flex;height:20px;align-items:center;padding:0 6px;border-radius:5px;font-size:11px;background:var(--muted);color:var(--gray-700);white-space:nowrap}
+  .pp-sw{display:flex;align-items:center;gap:6px}
+  .pp-sw small{font-size:12px;color:var(--muted-foreground)}
+  .pp-edit .opt-group{max-width:300px}
+  .pp-pick{display:grid;grid-template-columns:240px minmax(0,1fr);gap:12px;height:380px}
+  .pp-pick .col{border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;min-height:0}
+  .pp-pick .hd{padding:8px 10px;border-bottom:1px solid var(--divider);background:var(--sub-surface);font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .pp-pick .ls{flex:1;overflow:auto;padding:4px}
+  .pp-it{display:flex;align-items:center;gap:8px;padding:6px;border-radius:6px;cursor:pointer;font-size:13px}
+  .pp-it:hover{background:var(--muted)}
+  .pp-it small{display:block;font-size:11px;color:var(--subtle-foreground)}
+  .pp-card{display:grid;grid-template-columns:150px minmax(0,1fr) auto 28px;gap:10px;align-items:center;padding:10px;border-bottom:1px solid var(--divider)}
+  .pp-card:last-child{border-bottom:0}
+  .pp-card .nm b{display:block;font-weight:500}.pp-card .nm small{font-size:11px;color:var(--subtle-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以找出长期未登录但仍启用的账号、没有分配角色的成员，或按组织架构批量建议上级主管。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="user-x" data-s="15"></i>列出没有任何角色的人员</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), G = window.PV === "global", IS_OPEN = 0;
+  var G_ROLES = ["系统管理员", "项目经理", "临床监查员", "财务", "质量保证"], P_ROLES = ["PM", "APM", "CRA", "CRC", "医学经理", "申办方观察员"];
+  var USERS = [
+    { id: 1, user: "chenjing@1001", name: "陈静", sup: "", email: "chenjing@ctms.example.com", phone: "13800000001", roles: ["系统管理员", "项目经理"], on: 1, all: 1 },
+    { id: 2, user: "lina@1001", name: "李娜", sup: "陈静", email: "lina@ctms.example.com", phone: "13800000002", roles: ["临床监查员"], on: 1, all: 0 },
+    { id: 3, user: "wangfang@1001", name: "王芳", sup: "陈静", email: "wangfang@ctms.example.com", phone: "13800000003", roles: ["临床监查员"], on: 1, all: 0 },
+    { id: 4, user: "zhangwei@1001", name: "张伟", sup: "陈静", email: "zhangwei@ctms.example.com", phone: "13800000004", roles: ["临床监查员"], on: 1, all: 0 },
+    { id: 5, user: "zhoumin@1001", name: "周敏", sup: "", email: "zhoumin@ctms.example.com", phone: "13800000005", roles: ["临床监查员"], on: 1, all: 0 },
+    { id: 6, user: "sunli@1001", name: "孙丽", sup: "", email: "sunli@ctms.example.com", phone: "13800000006", roles: [], on: 1, all: 0 },
+    { id: 7, user: "zhaomin@1001", name: "赵敏", sup: "陈静", email: "zhaomin@ctms.example.com", phone: "13800000007", roles: ["项目经理", "质量保证"], on: 1, all: 1 },
+    { id: 8, user: "liuyang@1001", name: "刘洋", sup: "", email: "liuyang@ctms.example.com", phone: "13800000008", roles: [], on: 1, all: 0 },
+    { id: 9, user: "jiangtao@1001", name: "蒋涛", sup: "", email: "jiangtao@ctms.example.com", phone: "13800000009", roles: ["财务"], on: 1, all: 0 },
+    { id: 10, user: "kongjie@1001", name: "孔洁", sup: "", email: "kongjie@ctms.example.com", phone: "13800000010", roles: [], on: 0, all: 0 },
+    { id: 11, user: "fanghui@1001", name: "方慧", sup: "赵敏", email: "fanghui@ctms.example.com", phone: "13800000011", roles: ["质量保证"], on: 1, all: 0 },
+    { id: 12, user: "luoyu@1001", name: "罗宇", sup: "", email: "luoyu@ctms.example.com", phone: "", roles: [], on: 0, all: 0 }
+  ];
+  var MEMBERS = [
+    { id: 1, uid: 1, roles: ["PM"], on: 1, blind: 0 }, { id: 2, uid: 7, roles: ["APM"], on: 1, blind: 0 }, { id: 3, uid: 2, roles: ["CRA"], on: 1, blind: 1 },
+    { id: 4, uid: 3, roles: ["CRA"], on: 1, blind: 1 }, { id: 5, uid: 4, roles: ["CRA"], on: 1, blind: 1 }, { id: 6, uid: 5, roles: ["CRA"], on: 1, blind: 0 },
+    { id: 7, uid: 6, roles: ["CRA"], on: 1, blind: 0 }, { id: 8, uid: 8, roles: ["医学经理"], on: 1, blind: 0 }, { id: 9, uid: 10, roles: ["CRC"], on: 0, blind: 1 }
+  ];
+  var uOf = function (id) { return USERS.filter(function (u) { return u.id === +id; })[0]; };
+  var tags = function (a) { return a.length ? '<span class="pp-tags">' + a.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("") + "</span>" : '<span class="subtle">未分配</span>'; };
+  var sw = function (attr, on, txt) { return '<span class="pp-sw" data-stop><button type="button" class="switch' + (on ? " on" : "") + '" ' + attr + ' aria-pressed="' + !!on + '"></button><small>' + (on ? txt[1] : txt[0]) + "</small></span>"; };
+  var L = null;
+
+  /* ================= 全局人员 ================= */
+  function editUser(u) {
+    K.dialog({ title: "编辑人员列表", desc: esc(u.user), icon: "user-cog", okText: "提交",
+      body: F.group([{ field_name: "name", field_label: "姓名", field_type: "text", field_required: 1, value: u.name }, { field_name: "email", field_label: "邮箱", field_type: "text", field_required: 1, value: u.email }, { field_name: "phone", field_label: "电话", field_type: "text", value: u.phone }, { field_name: "sup", field_label: "上级主管", field_type: "select", value: u.sup, field_options: USERS.filter(function (x) { return x.id !== u.id; }).map(function (x) { return { label: x.name, value: x.name }; }), placeholder: "请选择（可清空）" }], { cols: 1, prefix: "pu" }),
+      onOk: function () {
+        var em = document.getElementById("pu_email").value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { window.toast({ type: "danger", title: "请输入有效的邮箱地址" }); return true; }
+        var sv = document.querySelector("#pu_sup .val"); L.update(u.id, { name: document.getElementById("pu_name").value.trim(), email: em, phone: document.getElementById("pu_phone").value.trim(), sup: sv.classList.contains("placeholder") ? "" : sv.textContent });
+        window.toast({ type: "success", title: "保存成功", desc: u.name });
+      } });
+  }
+  function roleAssign(u) {
+    var api = K.dialog({ title: "分配角色", desc: "人员：" + esc(u.name + "（" + u.user + "）"), icon: "shield-check", okText: "确定", validate: false,
+      body: '<div class="row between" style="margin-bottom:8px"><span class="label" style="margin:0">角色</span><button type="button" class="btn ghost sm" data-allr>全选</button></div>' + F.control({ field_type: "checkbox", value: u.roles, field_options: G_ROLES.map(function (r) { return { label: r, value: r }; }) }, "pu_roles"),
+      onOk: function () { var rs = Array.prototype.map.call(api.el.querySelectorAll("#pu_roles input:checked"), function (x) { return x.value; }); L.update(u.id, { roles: rs }); window.toast({ type: "success", title: "分配成功", desc: u.name + " · " + (rs.join("、") || "无角色") }); } });
+    api.el.addEventListener("click", function (e) { if (e.target.closest("[data-allr]")) api.el.querySelectorAll("#pu_roles input").forEach(function (x) { x.checked = true; }); });
+  }
+  function globalView() {
+    host.innerHTML = K.header({ title: "人员列表", desc: "账号来自外部账号体系，这里维护姓名、联系方式、上级主管与全局角色；停用后该账号无法登录 CTMS。" }) + "<div data-lst></div>";
+    L = K.list(host.querySelector("[data-lst]"), {
+      title: "人员列表", key: "id", rows: USERS, select: true, searchPh: "请输入关键字", searchKeys: ["user", "name", "email", "phone"],
+      filters: [{ name: "role1", label: "角色", w: 130, options: G_ROLES.map(function (r) { return { label: r, value: r }; }) }, { name: "on", label: "启用", w: 100, options: [{ label: "启用", value: 1 }, { label: "禁用", value: 0 }] }],
+      cols: [
+        { label: "关联账号", render: function (u) { return '<span class="pp-acct">' + esc(u.user) + "</span>"; } }, { label: "姓名", render: function (u) { return K.avatar(u.name); } },
+        { label: "主管", render: function (u) { return u.sup ? esc(u.sup) : '<span class="subtle">-</span>'; } }, { label: "邮箱", w: 200, render: function (u) { return esc(u.email); } },
+        { label: "电话", render: function (u) { return u.phone ? '<span class="num">' + u.phone + "</span>" : '<span class="subtle">-</span>'; } }, { label: "角色", render: function (u) { return tags(u.roles); } },
+        { label: "启用", render: function (u) { return sw('data-on="' + u.id + '"', u.on, ["禁用", "启用"]); } }, { label: "查看所有项目", render: function (u) { return sw('data-all-st="' + u.id + '"', u.all, ["否", "是"]); } }
+      ],
+      actions: function (u) { return [{ key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { editUser(u); } }, { key: "role", label: "分配角色", icon: "users", inline: true, iconOnly: true, run: function () { roleAssign(u); } }]; },
+      bulk: [{ key: "sup", label: "批量设置主管", icon: "users", run: function (sel) {
+        K.dialog({ title: "批量设置主管", desc: "为选中的 " + sel.length + " 位人员设置主管", icon: "users", okText: "确定",
+          body: F.group([{ field_name: "sup", field_label: "选择主管", field_type: "select", field_required: 1, field_options: USERS.filter(function (x) { return sel.indexOf(x) < 0; }).map(function (x) { return { label: x.name, value: x.name }; }), placeholder: "请选择主管" }], { cols: 1, prefix: "bs" }),
+          onOk: function () { var v = document.querySelector("#bs_sup .val").textContent; sel.forEach(function (u) { u.sup = v; }); L.clearSel(); window.toast({ type: "success", title: "设置成功", desc: sel.length + " 位人员的主管已设为 " + v }); } });
+      } }]
+    });
+    USERS.forEach(function (u) { u.role1 = u.roles[0] || ""; });
+    K.R(host);
+  }
+
+  /* ================= 项目成员 ================= */
+  var editing = null;
+  function addMembers() {
+    var cand = USERS.filter(function (u) { return u.on && !MEMBERS.some(function (m) { return m.uid === u.id; }); }), picked = [], q = "";
+    function body() {
+      var vis = cand.filter(function (u) { return !q || (u.name + u.user).indexOf(q) > -1; });
+      return '<div class="pp-pick"><div class="col"><div class="hd">选择成员<span class="badge sq num" style="margin-left:auto">' + cand.length + '</span></div><div style="padding:6px 8px;border-bottom:1px solid var(--divider)"><div class="input sm">' + I("search", 13) + '<input data-q placeholder="搜索姓名或账号" value="' + esc(q) + '"></div></div><div class="ls">' +
+        (vis.length ? vis.map(function (u) { var on = picked.some(function (p) { return p.uid === u.id; }); return '<label class="pp-it"><span class="check"><input type="checkbox" data-pk="' + u.id + '"' + (on ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></span><span>" + esc(u.name) + "<small>" + esc(u.user) + "</small></span></label>"; }).join("") : '<div class="subtle" style="padding:16px;text-align:center;font-size:12px">没有可添加的人员</div>') +
+        '</div></div><div class="col"><div class="hd">待添加成员 · 设置角色' + (IS_OPEN ? "" : "与盲态") + '<span class="badge sq num" style="margin-left:auto">' + picked.length + '</span></div><div class="ls">' +
+        (picked.length ? picked.map(function (p) { var u = uOf(p.uid); return '<div class="pp-card" data-card="' + p.uid + '"><div class="nm"><b>' + esc(u.name) + "</b><small>" + esc(u.user) + "</small></div>" + F.control({ field_type: "checkbox", value: p.roles, field_options: P_ROLES.map(function (r) { return { label: r, value: r }; }), compact: true }, "pr_" + p.uid).replace('class="choice-row"', 'class="choice-row" style="flex-wrap:wrap;gap:4px 10px"') +
+          (IS_OPEN ? "<span></span>" : sw('data-pblind="' + p.uid + '"', p.blind, ["非盲态", "盲态"])) + '<button type="button" class="btn ghost icon sm" data-unpick="' + p.uid + '" aria-label="移除">' + I("x", 14) + "</button></div>"; }).join("") : '<div class="empty" style="padding:40px 0"><span class="e-art">' + I("user-plus", 22) + "</span><h4>从左侧勾选成员</h4><p>为每位成员设置项目角色" + (IS_OPEN ? "" : "，并标记是否为盲态人员") + "。</p></div>") + "</div></div></div>";
+    }
+    var api = K.dialog({ title: "新增成员", desc: "从本租户的启用账号中选择，添加为 XG102-301 的项目成员", icon: "user-plus", size: "lg", body: body(), okText: "提交", validate: false,
+      onOk: function () {
+        if (!picked.length) { window.toast({ type: "danger", title: "请选择至少一个成员" }); return true; }
+        picked.forEach(function (p) { p.roles = Array.prototype.map.call(api.el.querySelectorAll("#pr_" + p.uid + " input:checked"), function (x) { return x.value; }); MEMBERS.unshift({ id: Math.max.apply(null, MEMBERS.map(function (m) { return m.id; })) + 1, uid: p.uid, roles: p.roles, on: 1, blind: p.blind }); });
+        projectView(); window.toast({ type: "success", title: "新增成功", desc: picked.map(function (p) { return uOf(p.uid).name; }).join("、") + " 已加入项目" });
+      } });
+    api.el.style.width = "min(860px, calc(100vw - 32px))";
+    function grab() { picked.forEach(function (p) { var el = api.el.querySelector("#pr_" + p.uid); if (el) p.roles = Array.prototype.map.call(el.querySelectorAll("input:checked"), function (x) { return x.value; }); }); }
+    function redraw(focusQ) { grab(); var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); if (focusQ) { var i = bd.querySelector("[data-q]"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    api.el.addEventListener("change", function (e) { var k = e.target.getAttribute && e.target.getAttribute("data-pk"); if (k) { if (e.target.checked) picked.push({ uid: +k, roles: ["CRA"], blind: 1 }); else picked = picked.filter(function (p) { return p.uid !== +k; }); redraw(); } });
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-unpick]"))) { picked = picked.filter(function (p) { return p.uid !== +t.getAttribute("data-unpick"); }); redraw(); }
+      else if ((t = e.target.closest("[data-pblind]"))) { var p = picked.filter(function (x) { return x.uid === +t.getAttribute("data-pblind"); })[0]; p.blind = p.blind ? 0 : 1; setTimeout(function () { t.nextElementSibling.textContent = p.blind ? "盲态" : "非盲态"; }, 0); }
+    });
+    api.el.addEventListener("input", function (e) { if (e.target.hasAttribute("data-q")) { q = e.target.value.trim(); redraw(true); } });
+  }
+  function projectView(hl) {
+    MEMBERS.forEach(function (m) { var u = uOf(m.uid); m.user = u.user; m.name = u.name; m.email = u.email; m.phone = u.phone; m.role1 = m.roles[0] || ""; });
+    host.innerHTML = K.header({ title: "人员列表", desc: "XG102-301 项目成员。角色决定成员在项目内的权限" + (IS_OPEN ? "。" : "；盲态成员只能看到盲态模块的数据。"), actions: '<button type="button" class="btn primary" data-addm>' + I("user-plus", 15) + "新增成员</button>" }) + "<div data-lst></div>";
+    var cols = [
+      { label: "账号", render: function (m) { return '<span class="pp-acct">' + esc(m.user) + "</span>"; } }, { label: "姓名", render: function (m) { return K.avatar(m.name); } },
+      { label: "邮箱", w: 200, render: function (m) { return esc(m.email); } }, { label: "电话", render: function (m) { return m.phone ? '<span class="num">' + m.phone + "</span>" : '<span class="subtle">-</span>'; } },
+      { label: "角色", w: 220, render: function (m) { return editing === m.id ? '<div class="pp-edit" data-stop>' + F.control({ field_type: "checkbox", value: m.roles, field_options: P_ROLES.map(function (r) { return { label: r, value: r }; }) }, "er_" + m.id).replace('class="choice-row"', 'class="choice-row" style="flex-wrap:wrap;gap:4px 10px;max-width:320px"') + "</div>" : m.roles.map(function (r) { return esc(r); }).join("、") || '<span class="subtle">未分配</span>'; } },
+      { label: "启用", render: function (m) { return sw('data-mon="' + m.id + '"', m.on, ["禁用", "启用"]); } }
+    ];
+    if (!IS_OPEN) cols.push({ label: "盲态", render: function (m) { return sw('data-mblind="' + m.id + '"', m.blind, ["非盲态", "盲态"]); } });
+    L = K.list(host.querySelector("[data-lst]"), {
+      title: "人员管理", key: "id", rows: MEMBERS, searchPh: "请输入关键字", searchKeys: ["user", "name", "email"],
+      filters: [{ name: "role1", label: "角色", w: 120, options: P_ROLES.map(function (r) { return { label: r, value: r }; }) }, { name: "on", label: "启用", w: 100, options: [{ label: "启用", value: 1 }, { label: "禁用", value: 0 }] }],
+      cols: cols,
+      actions: function (m) {
+        if (editing === m.id) return [{ key: "save", label: "保存", icon: "check", inline: true, tone: "primary", run: function () { m.roles = Array.prototype.map.call(host.querySelectorAll("#er_" + m.id + " input:checked"), function (x) { return x.value; }); editing = null; projectView(m.id); window.toast({ type: "success", title: "角色已保存", desc: m.name + " · " + (m.roles.join("、") || "无角色") }); } }, { key: "cancel", label: "取消", inline: true, tone: "", run: function () { editing = null; projectView(); } }];
+        return [{ key: "edit", label: "编辑角色", icon: "pencil", inline: true, iconOnly: true, run: function () { editing = m.id; projectView(); } },
+          { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除成员", danger: true, okText: "删除", desc: "确认删除成员“" + esc(m.name) + "”吗？<br><span class=\"subtle\">删除后该成员无法再访问本项目，已提交的数据保留。</span>", onOk: function () { MEMBERS.splice(MEMBERS.indexOf(m), 1); projectView(); window.toast({ type: "success", title: "删除成功", desc: m.name }); } }); } }];
+      }
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) {
+    if (e.target.closest("[data-addm]")) { addMembers(); return; }
+    var t = e.target.closest("button.switch"); if (!t) return;
+    var key = ["data-on", "data-all-st", "data-mon", "data-mblind"].filter(function (a) { return t.hasAttribute(a); })[0]; if (!key) return;
+    var id = +t.getAttribute(key), rec = key === "data-on" || key === "data-all-st" ? uOf(id) : MEMBERS.filter(function (m) { return m.id === id; })[0];
+    var fld = { "data-on": "on", "data-all-st": "all", "data-mon": "on", "data-mblind": "blind" }[key], txt = { on: ["禁用", "启用"], all: ["否", "是"], blind: ["非盲态", "盲态"] }[fld];
+    rec[fld] = rec[fld] ? 0 : 1;
+    setTimeout(function () { t.nextElementSibling.textContent = txt[rec[fld]]; }, 0);
+    window.toast({ type: "success", title: "已更新", desc: (rec.name || uOf(rec.uid).name) + " · " + { on: "启用", all: "查看所有项目", blind: "盲态" }[fld] + "：" + txt[rec[fld]] });
+  });
+  if (G) globalView(); else projectView();
+});
+</script>
+</body>
+</html>

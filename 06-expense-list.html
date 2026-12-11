@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 费用申请</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "expense", crumbs: [["我的项目", "04-project-list.html"], ["XG102-301", "05-project-overview.html"], ["费用管理"], ["费用申请"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .drawer-wrap{position:fixed;inset:0;z-index:var(--z-overlay)}
+  .type-ic{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--muted);color:var(--gray-600)}
+  .sla{font-size:11px;color:var(--warning-text)}
+  .amount-lg{font:600 22px/30px var(--font-num);letter-spacing:-.01em}
+  .bill{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius)}
+  .bill+.bill{margin-top:6px}
+  .ai-check{display:flex;gap:8px;padding:8px 10px;border-radius:var(--radius);background:var(--ai-bg);border:1px solid var(--ai-bd);font-size:12px;color:var(--ai-text)}
+  .ai-check+.ai-check{margin-top:6px}
+  .ai-check.ok{background:var(--success-bg);border-color:var(--success-bd);color:var(--success-text)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main">
+      <h1 class="ph-title">费用申请</h1>
+      <p class="ph-desc">项目内所有费用申请与审批进度。金额单位 CNY，含税。</p>
+    </div>
+    <div class="ph-actions">
+      <button class="btn" id="export-btn"><i data-i="download" data-s="15"></i>导出 Excel</button>
+      <button class="btn primary" id="new-btn"><i data-i="plus" data-s="15"></i>新建申请</button>
+    </div>
+  </div>
+
+
+  <div class="list-top">
+    <div class="input search"><i data-i="search" data-s="15"></i><input id="kw" placeholder="搜索单号、标题、申请人"></div>
+    <button class="btn filter-btn" id="flt-btn" aria-haspopup="true"><i data-i="list-filter" data-s="15"></i>筛选<span class="n" id="fcount" hidden>0</span></button>
+    <span class="sp"></span>
+    <button class="btn ghost icon" title="列设置" aria-label="列设置"><i data-i="columns-3" data-s="16"></i></button>
+    <button class="btn ghost icon" title="刷新" aria-label="刷新"><i data-i="refresh-cw" data-s="16"></i></button>
+  </div>
+  <div class="card flush">
+    <div style="padding:0 var(--card-pad)">
+      <div class="tabs" role="tablist" id="tabs" style="border-bottom:0">
+        <button class="on" data-tab="all">全部 <span class="tag-count">32</span></button>
+        <button data-tab="mine-todo">待我审批 <span class="tag-count">6</span></button>
+        <button data-tab="mine">我发起的 <span class="tag-count">9</span></button>
+        <button data-tab="draft">草稿 <span class="tag-count">2</span></button>
+      </div>
+    </div>
+    <div id="bulk-slot"></div>
+    <div class="tbl-wrap">
+      <table class="tbl" aria-label="费用申请列表">
+        <thead><tr>
+          <th class="w-check"><label class="check"><input type="checkbox" id="chk-all"><span class="box"><i data-i="check" data-s="12" data-w="3"></i></span></label></th>
+          <th><span class="sort">单号<i data-i="arrow-down-up" data-s="12"></i></span></th>
+          <th style="min-width:280px">标题 / 中心</th>
+          <th>费用类型</th>
+                    <th>申请人</th>
+          <th>状态</th>
+          <th class="r sorted"><span class="sort">金额<i data-i="arrow-down-up" data-s="12"></i></span></th>
+          <th><span class="sort">提交时间<i data-i="arrow-down-up" data-s="12"></i></span></th>
+          <th class="r sticky-r" style="width:1%">操作</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="pager"><span>共 <b class="num">32</b> 条 · 合计 <b class="num">¥ 186,420.00</b></span><span class="sp"></span><button class="pg" aria-label="上一页"><i data-i="chevron-left" data-s="14"></i></button><button class="pg on">1</button><button class="pg">2</button><button class="pg">3</button><button class="pg">4</button><button class="pg" aria-label="下一页"><i data-i="chevron-right" data-s="14"></i></button><div class="select sm" style="width:96px"><span class="val num">10 条/页</span><i data-i="chevron-down" data-s="14"></i></div></div>
+  </div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你审核费用申请：核对发票、比对差旅标准、检查预算余额。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>预审 6 笔待审批申请，标出异常</button>
+    <button><i data-i="chart-column" data-s="15"></i>按中心汇总本月费用</button>
+    <button><i data-i="file-spreadsheet" data-s="15"></i>生成本月费用对账表</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var C = window.CTMS, I = C.I, esc = C.esc;
+  var T = { travel: ["差旅费", "map-pin"], ethics: ["伦理审查费", "clipboard-check"], meeting: ["会议费", "users"], subject: ["受试者补贴", "user"], lab: ["检测费", "microscope"], courier: ["物流费", "package"] };
+  var ST = { draft: ["dashed", "草稿"], pending: ["warning", "待审批"], flow: ["info", "审批中"], ok: ["success", "已通过"], rej: ["danger", "已驳回"] };
+  var rows = [
+    ["FY-2026-0187", "01 中心第 3 次监查差旅", "travel", "01 华东医大一附院", "张伟", "t2", "pending", 3280, "11-26 16:20", "等待 6 小时"],
+    ["FY-2026-0186", "伦理审查费 · 02 中心续期", "ethics", "02 北方肿瘤医院", "王芳", "t3", "flow", 12000, "11-25 10:02"],
+    ["FY-2026-0185", "研究者会议场地与餐饮", "meeting", "—", "李娜", "t1", "ok", 46500, "11-22 09:41"],
+    ["FY-2026-0184", "受试者交通补贴（11 月）", "subject", "03 南江市人民医院", "刘洋", "t4", "rej", 860, "11-21 18:12"],
+    ["FY-2026-0183", "中心实验室 PK 样本检测", "lab", "04 西岭华西临床中心", "赵敏", "t3", "pending", 18400, "11-21 11:30", "等待 1 天"],
+    ["FY-2026-0182", "生物样本冷链运输", "courier", "01 华东医大一附院", "王磊", "t5", "ok", 2150, "11-20 15:08"],
+    ["FY-2026-0181", "04 中心启动访视差旅", "travel", "04 西岭华西临床中心", "张伟", "t2", "ok", 4120, "11-19 09:15"],
+    ["FY-2026-0180", "受试者交通补贴（11 月）", "subject", "01 华东医大一附院", "王磊", "t5", "pending", 1180, "11-18 17:44", "等待 3 天"],
+    ["FY-2026-0179", "11 中心关闭访视差旅", "travel", "11 滨江大学附属肿瘤医院", "陈晨", "t4", "draft", 2960, "—"],
+    ["FY-2026-0178", "伦理审查费 · 07 中心", "ethics", "07 东湖区中心医院", "王芳", "t3", "ok", 8000, "11-15 10:20"]
+  ];
+  var sel = {};
+  var fmt = function (n) { return "¥ " + n.toLocaleString("en-US", { minimumFractionDigits: 2 }); };
+  var tab = "all", kw = "", flt = { type: [], center: [] };
+  function nFlt() { return flt.type.length + flt.center.length; }
+
+  function visible() {
+    return rows.filter(function (r) {
+      if (tab === "mine-todo" && r[6] !== "pending") return false;
+      if (tab === "mine" && r[4] !== "张伟" && r[4] !== "李娜") return false;
+      if (tab === "draft" && r[6] !== "draft") return false;
+      if (kw && (r[0] + r[1] + r[4]).indexOf(kw) < 0) return false;
+      if (flt.type.length && flt.type.indexOf(r[2]) < 0) return false;
+      if (flt.center.length && flt.center.indexOf(r[3]) < 0) return false;
+      return true;
+    });
+  }
+  function filterPop(anchor) {
+    var centers = []; rows.forEach(function (r) { if (r[3] !== "—" && centers.indexOf(r[3]) < 0) centers.push(r[3]); });
+    var groups = [["type", "费用类型", Object.keys(T).map(function (k) { return [k, T[k][0]]; })], ["center", "中心", centers.map(function (c) { return [c, c]; })]];
+    var p = window.pop(anchor, '<div class="flt-pop">' + groups.map(function (g) {
+      return '<div class="flt-g"><div class="ttl">' + g[1] + '</div><div class="opt-group" data-fk="' + g[0] + '">' + g[2].map(function (o) { return '<button type="button" class="opt' + (flt[g[0]].indexOf(o[0]) > -1 ? " on" : "") + '" data-v="' + esc(o[0]) + '">' + esc(o[1]) + "</button>"; }).join("") + "</div></div>";
+    }).join("") + '<div class="ft"><button type="button" class="btn ghost sm" data-freset>' + I("x", 13) + '重置筛选</button><span style="flex:1"></span><button type="button" class="btn sm" data-fcancel>取消</button><button type="button" class="btn primary sm" data-fok>确定</button></div></div>', { width: 360, align: "right" });
+    if (!p) return;
+    p.addEventListener("click", function (e) {
+      if (e.target.closest("[data-freset]")) { flt = { type: [], center: [] }; window.closePop(); render(); return; }
+      if (e.target.closest("[data-fcancel]")) { window.closePop(); return; }
+      if (e.target.closest("[data-fok]")) {
+        p.querySelectorAll("[data-fk]").forEach(function (g) { flt[g.getAttribute("data-fk")] = [].map.call(g.querySelectorAll(".opt.on"), function (b) { return b.getAttribute("data-v"); }); });
+        window.closePop(); render(); return;
+      }
+      var op = e.target.closest(".opt-group .opt"); if (op) op.classList.toggle("on");
+    });
+  }
+  document.getElementById("flt-btn").onclick = function () { filterPop(this); };
+  function syncFlt() { var b = document.getElementById("flt-btn"), n = document.getElementById("fcount"); b.classList.toggle("soft", !!nFlt()); n.hidden = !nFlt(); n.textContent = nFlt(); }
+  function render() {
+    syncFlt();
+    var list = visible();
+    var body = document.getElementById("rows");
+    body.innerHTML = list.map(function (r) {
+      var on = !!sel[r[0]];
+      return '<tr class="clickable' + (on ? " sel" : "") + '" data-id="' + r[0] + '">' +
+        '<td class="w-check"><label class="check" data-stop><input type="checkbox" ' + (on ? "checked" : "") + ' data-chk="' + r[0] + '"><span class="box">' + I("check", 12) + "</span></label></td>" +
+        '<td class="num">' + r[0] + "</td>" +
+        '<td><div class="cell-2l" style="max-width:320px"><b>' + esc(r[1]) + '</b><small>' + r[3] + (r[9] ? ' · <span class="sla">' + r[9] + "</span>" : "") + "</small></div></td>" +
+        '<td><span class="row" style="gap:8px"><span class="type-ic">' + I(T[r[2]][1], 13) + "</span>" + T[r[2]][0] + "</span></td>" +
+                '<td><span class="row" style="gap:6px"><span class="avatar sm ' + r[5] + '">' + r[4][0] + "</span>" + r[4] + "</span></td>" +
+        '<td><span class="badge ' + ST[r[6]][0] + '">' + (r[6] === "draft" ? "" : '<span class="d"></span>') + ST[r[6]][1] + "</span></td>" +
+        '<td class="r num">' + fmt(r[7]) + "</td>" +
+        '<td class="num subtle">' + r[8] + "</td>" +
+        '<td class="r sticky-r"><div class="acts">' + (r[6] === "pending" ? '<button class="btn soft sm" data-approve="' + r[0] + '">审批</button>' : '<button class="btn ghost icon sm" aria-label="查看">' + I("eye", 14) + "</button>") +
+        '<button class="btn ghost icon sm" data-more aria-label="更多">' + I("ellipsis", 14) + "</button></div></td></tr>";
+    }).join("") || '<tr><td colspan="9" style="height:auto"><div class="empty"><span class="e-art">' + I("inbox", 24) + "</span><h4>这里还没有记录</h4><p>切换到“全部”查看所有费用申请。</p></div></td></tr>";
+    window.renderIcons(body);
+    syncBulk();
+  }
+  function syncBulk() {
+    var ids = Object.keys(sel).filter(function (k) { return sel[k]; });
+    var slot = document.getElementById("bulk-slot");
+    var all = document.getElementById("chk-all");
+    var vis = visible();
+    var nSel = vis.filter(function (r) { return sel[r[0]]; }).length;
+    all.checked = nSel && nSel === vis.length;
+    all.nextElementSibling.classList.toggle("ind", nSel > 0 && nSel < vis.length);
+    if (!ids.length) { slot.innerHTML = ""; return; }
+    var sum = rows.filter(function (r) { return sel[r[0]]; }).reduce(function (a, r) { return a + r[7]; }, 0);
+    if (!slot.firstChild) {
+      slot.innerHTML = '<div class="bulkbar"><span>已选 <b class="num" id="b-n"></b> 项 · <span class="num" id="b-sum"></span></span><button class="btn sm" id="b-approve">' + I("list-checks", 13) + '批量审批</button><button class="btn sm" id="b-export">' + I("download", 13) + '导出所选</button><button class="btn sm">' + I("printer", 13) + '打印报销单</button><span class="sp"></span><button class="btn sm" style="--b-bd:transparent;--b-bg:transparent" id="b-clear">取消选择</button></div>';
+      window.renderIcons(slot);
+      slot.querySelector("#b-clear").onclick = function () { sel = {}; render(); };
+      slot.querySelector("#b-export").onclick = function () { runExport(ids.length + " 条所选记录"); };
+      slot.querySelector("#b-approve").onclick = function () { window.toast({ type: "info", title: "批量审批", desc: "将打开 BatchApproval 面板（第二批设计稿）" }); };
+    }
+    slot.querySelector("#b-n").textContent = ids.length;
+    slot.querySelector("#b-sum").textContent = fmt(sum);
+  }
+  render();
+
+  document.getElementById("chk-all").addEventListener("change", function (e) {
+    visible().forEach(function (r) { sel[r[0]] = e.target.checked; }); render();
+  });
+  document.getElementById("rows").addEventListener("click", function (e) {
+    var c = e.target.closest("[data-chk]");
+    if (c) { sel[c.dataset.chk] = c.checked; var tr = c.closest("tr"); tr.classList.toggle("sel", c.checked); syncBulk(); return; }
+    if (e.target.closest("[data-stop]")) return;
+    var more = e.target.closest("[data-more]");
+    if (more) { window.pop(more, '<button class="menu-i">' + I("copy", 15) + '复制为新申请</button><button class="menu-i">' + I("printer", 15) + '打印</button><button class="menu-i">' + I("history", 15) + '审计记录</button><div class="menu-sep"></div><button class="menu-i danger">' + I("rotate-ccw", 15) + "撤回</button>", { width: 180, align: "right" }); return; }
+    var tr2 = e.target.closest("tr[data-id]");
+    if (tr2) openDrawer(tr2.dataset.id);
+  });
+  document.querySelectorAll("#tabs [data-tab]").forEach(function (b) {
+    b.onclick = function () { document.querySelectorAll("#tabs button").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); tab = b.dataset.tab; render(); };
+  });
+  document.getElementById("kw").addEventListener("input", function (e) { kw = e.target.value.trim(); render(); });
+
+  /* ---- detail drawer ---- */
+  function openDrawer(id) {
+    var r = rows.filter(function (x) { return x[0] === id; })[0];
+    var wrap = document.createElement("div");
+    wrap.className = "drawer-wrap";
+    var pending = r[6] === "pending";
+    wrap.innerHTML = '<div class="scrim"></div><aside class="drawer" role="dialog" aria-modal="true" aria-label="费用申请详情" style="width:560px">' +
+      '<div class="dlg-hd"><div class="grow"><div class="row" style="gap:8px"><span class="num subtle" style="font-size:12px">' + r[0] + '</span><span class="badge ' + ST[r[6]][0] + '"><span class="d"></span>' + ST[r[6]][1] + '</span></div><h3 style="margin-top:4px">' + esc(r[1]) + '</h3></div><button class="btn ghost icon sm" title="上一条"><i data-i="chevron-up" data-s="16"></i></button><button class="btn ghost icon sm" title="下一条"><i data-i="chevron-down" data-s="16"></i></button><button class="btn ghost icon sm close" data-close aria-label="关闭"><i data-i="x" data-s="16"></i></button></div>' +
+      '<div class="dlg-bd" style="display:flex;flex-direction:column;gap:20px">' +
+        '<div class="row between"><div><div class="subtle" style="font-size:12px">申请金额</div><div class="amount-lg">' + fmt(r[7]) + '</div></div><div class="col" style="align-items:flex-end;gap:2px"><span class="subtle" style="font-size:12px">预算余额（差旅）</span><span class="num" style="font-weight:500">¥ 38,420.00</span></div></div>' +
+        (pending ? '<div><div class="label" style="margin-bottom:8px;gap:6px"><i data-i="sparkles" data-s="14" style="color:var(--ai)"></i>AI 预审</div><div class="ai-check ok"><i data-i="circle-check" data-s="14"></i>2 张发票验真通过，金额合计一致</div><div class="ai-check ok"><i data-i="circle-check" data-s="14"></i>住宿 ¥ 480/晚，低于华东地区标准 ¥ 550</div><div class="ai-check"><i data-i="info" data-s="14"></i>出行日期 11-19 至 11-21，与监查访视记录 MV-003 一致</div></div>' : "") +
+        '<dl class="dl" style="--cols:2"><div class="di"><dt>费用类型</dt><dd>' + T[r[2]][0] + '</dd></div><div class="di"><dt>关联中心</dt><dd>' + r[3] + '</dd></div><div class="di"><dt>申请人</dt><dd>' + r[4] + ' · CRA</dd></div><div class="di"><dt>提交时间</dt><dd class="num">2026-' + r[8] + '</dd></div><div class="di"><dt>关联访视</dt><dd><a href="#">MV-003 第 3 次常规监查</a></dd></div><div class="di"><dt>成本中心</dt><dd class="num">CC-XG102-OPS</dd></div></dl>' +
+        '<div><div class="label" style="margin-bottom:8px">附件 · 3</div><div class="bill"><span class="file-ic pdf">PDF</span><div class="fr-main grow"><span class="fr-name" style="font-size:13px">高铁电子发票_上海-南京.pdf</span><span class="fr-meta num">¥ 278.00 · 已验真</span></div><button class="btn ghost icon sm"><i data-i="eye" data-s="14"></i></button></div><div class="bill"><span class="file-ic pdf">PDF</span><div class="fr-main grow"><span class="fr-name" style="font-size:13px">酒店住宿发票_2晚.pdf</span><span class="fr-meta num">¥ 960.00 · 已验真</span></div><button class="btn ghost icon sm"><i data-i="eye" data-s="14"></i></button></div><div class="bill"><span class="file-ic img">IMG</span><div class="fr-main grow"><span class="fr-name" style="font-size:13px">出租车票据.jpg</span><span class="fr-meta num">¥ 2,042.00</span></div><button class="btn ghost icon sm"><i data-i="eye" data-s="14"></i></button></div></div>' +
+        '<div><div class="label" style="margin-bottom:10px">审批流程</div><div class="tl">' +
+          '<div class="tl-i"><span class="tl-dot cur"><i data-i="clock-3" data-s="12"></i></span><div class="tl-body"><div class="t1"><b>李娜（你）</b> 待审批 · PM</div><div class="t2">已等待 6 小时</div></div></div>' +
+          '<div class="tl-i"><span class="tl-dot"><i data-i="circle-dashed" data-s="12"></i></span><div class="tl-body"><div class="t1">赵敏 · 财务</div><div class="t2">等待上一节点</div></div></div>' +
+          '<div class="tl-i"><span class="tl-dot success"><i data-i="send" data-s="12"></i></span><div class="tl-body"><div class="t1"><b>' + r[4] + '</b> 提交申请</div><div class="t2 num">2026-' + r[8] + '</div></div></div>' +
+        "</div></div>" +
+        (pending ? '<div class="field"><label class="label">审批意见<span class="optional">（驳回时必填）</span></label><div class="textarea"><textarea style="min-height:56px" placeholder="例如：金额与差旅标准一致，同意"></textarea></div></div>' : "") +
+      "</div>" +
+      '<div class="dlg-ft">' + (pending ? '<span class="left"><kbd>⌘</kbd><kbd>↵</kbd> 通过</span><button class="btn danger-outline" data-reject>驳回</button><button class="btn primary" data-pass><i data-i="check" data-s="15"></i>通过</button>' : '<button class="btn" data-close>关闭</button>') + "</div></aside>";
+    document.body.appendChild(wrap);
+    window.renderIcons(wrap);
+    var close = function () { wrap.remove(); document.removeEventListener("keydown", key); };
+    var key = function (e) { if (e.key === "Escape") close(); if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && pending) pass(); };
+    document.addEventListener("keydown", key);
+    wrap.querySelector(".scrim").onclick = close;
+    wrap.querySelectorAll("[data-close]").forEach(function (b) { b.onclick = close; });
+    function pass() {
+      var b = wrap.querySelector("[data-pass]");
+      b.classList.add("loading"); b.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 15, "spin") + "</span>"); window.renderIcons(b);
+      setTimeout(function () {
+        close(); r[6] = "flow"; r[9] = ""; render();
+        var tr = document.querySelector('tr[data-id="' + r[0] + '"]');
+        if (tr) tr.querySelectorAll("td").forEach(function (td) { td.style.animation = "aiWritten 1.6s var(--ease-out)"; });
+        window.toast({ type: "success", title: "已通过", desc: r[0] + " 已流转至 赵敏（财务）", actions: '<button class="btn link sm">撤销</button>' });
+      }, 700);
+    }
+    if (pending) {
+      wrap.querySelector("[data-pass]").onclick = pass;
+      wrap.querySelector("[data-reject]").onclick = function () {
+        var ta = wrap.querySelector("textarea"), box = ta.closest(".textarea");
+        if (!ta.value.trim()) { box.classList.add("invalid"); if (!box.nextElementSibling) box.insertAdjacentHTML("afterend", '<span class="err-msg">' + I("circle-alert", 13) + "驳回时请填写意见</span>"); window.renderIcons(box.parentNode); ta.focus(); return; }
+        close(); r[6] = "rej"; render(); window.toast({ type: "info", title: "已驳回", desc: r[0] + " 已退回给 " + r[4] });
+      };
+    }
+  }
+
+  /* ---- export with generation motion (task tray) ---- */
+  function runExport(scope) {
+    var btn = document.getElementById("export-btn");
+    var tray = document.querySelector(".tasks");
+    if (!tray) {
+      tray = document.createElement("div"); tray.className = "tasks"; tray.setAttribute("role", "status");
+      tray.innerHTML = '<div class="tasks-hd"><b>任务中心</b><span class="tag-count" id="tk-n">1</span><span class="grow"></span><button class="btn ghost icon sm" title="收起"><i data-i="chevron-down" data-s="15"></i></button><button class="btn ghost icon sm" data-x title="关闭"><i data-i="x" data-s="15"></i></button></div><div id="tk-list"></div>';
+      document.body.appendChild(tray); window.renderIcons(tray);
+      tray.querySelector("[data-x]").onclick = function () { tray.remove(); };
+    }
+    var t = document.createElement("div"); t.className = "task";
+    t.innerHTML = '<span class="file-ic xls">XLS</span><div class="tk-main"><div class="tk-row"><span class="n">费用申请_XG102-301_20261127.xlsx</span><small class="pct">0%</small></div><div class="progress sm"><i style="width:0%"></i></div><span class="subtle st" style="font-size:11px">正在查询 ' + scope + "…</span></div>";
+    tray.querySelector("#tk-list").prepend(t);
+    btn.classList.add("loading"); btn.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 15, "spin") + "</span>"); window.renderIcons(btn);
+    var p = 0, bar = t.querySelector(".progress i"), pct = t.querySelector(".pct"), st = t.querySelector(".st");
+    var iv = setInterval(function () {
+      p += 7 + Math.random() * 12; if (p > 100) p = 100;
+      bar.style.width = p + "%"; pct.textContent = Math.round(p) + "%";
+      st.textContent = p < 40 ? "正在查询 " + scope + "…" : p < 85 ? "正在写入第 " + Math.round(p / 3) + " / 32 行…" : "正在生成文件…";
+      if (p >= 100) {
+        clearInterval(iv);
+        btn.classList.remove("loading"); var sw = btn.querySelector(".spin-wrap"); if (sw) sw.remove();
+        t.querySelector(".tk-main").innerHTML = '<div class="tk-row"><span class="n">费用申请_XG102-301_20261127.xlsx</span><small>48 KB</small></div><span class="row" style="gap:4px;font-size:11px;color:var(--success-text)">' + I("circle-check", 12) + "已完成 · 32 行</span>";
+        t.insertAdjacentHTML("beforeend", '<button class="btn sm" style="animation:pop var(--dur-4) var(--ease-spring)">' + I("download", 13) + "下载</button>");
+        t.querySelector(".file-ic").style.animation = "pop var(--dur-4) var(--ease-spring)";
+        window.renderIcons(t);
+      }
+    }, 260);
+  }
+  document.getElementById("export-btn").onclick = function () { runExport("32 条记录"); };
+  document.getElementById("new-btn").onclick = function () { window.location.href = "07-form.html#expense"; };
+});
+</script>
+</body>
+</html>

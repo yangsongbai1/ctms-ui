@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 沟通报告</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?scope=project 报告撰写 › 沟通报告（全部中心；新增时选择所属中心）· ?scope=center 中心 › 报告撰写 › 沟通报告（当前中心；一键新建）*/
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_comm", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["报告撰写"], ["沟通报告"]] }
+  : { ctx: "project", top: "project", active: "comm", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["报告撰写"], ["沟通报告"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/reports.js"></script>
+<script src="../assets/shell.js" defer></script>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>把会议纪要或邮件往来上传给我，我可以按沟通报告模板整理沟通内容与行动项，保存后你再发起审批。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="wand-sparkles" data-s="15"></i>根据会议纪要生成沟通报告</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, A = window.APPR, R = window.REP, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), CENTER = window.SCOPE === "center", IS_OPEN = 0, blind = 0, tab = "all", S = C.SITES;
+  var c = function (id, si, st, user, ct, topic, sub, subD, fin, finD, b, stime) { return { id: id, si: si, st: st, user: user, ct: ct, topic: topic, sub: sub, subD: subD, fin: fin, finD: finD, blind: b || 0, stime: stime || "" }; };
+  var ROWS = [
+    c(1, 0, 2, "李娜", "2026-10-15 14:20:31", "与 PI 沟通入组进度与筛选失败原因", 4, "2026-10-17", 4, "2026-10-24"),
+    c(2, 0, 3, "李娜", "2026-11-20 09:12:08", "SAE 上报流程再培训沟通", 4, "2026-11-21", 2, "", 0, "2026-11-21 18:02:44"),
+    c(3, 0, 1, "周敏", "2026-11-26 16:40:12", "非盲态药品清点差异沟通", 2, "", 1, "", 1),
+    c(4, 1, 5, "王芳", "2026-11-05 10:30:00", "伦理跟踪审查材料准备", 3, "2026-11-12", 2, ""),
+    c(5, 1, 8, "王芳", "2026-10-28 15:05:41", "中心研究费付款进度沟通", 2, "", 1, ""),
+    c(6, 2, 2, "张伟", "2026-09-30 11:20:00", "入组速度滞后原因分析", 5, "2026-10-09", 4, "2026-10-16"),
+    c(7, 3, 3, "李娜", "2026-11-24 13:00:00", "PI 变更后启动计划沟通", 4, "2026-11-25", 2, "", 0, "2026-11-25 10:20:00")
+  ];
+  var sOf = function (si) { return S[si].no + " " + S[si].name; };
+  var WF = [{ id: 71, name: "沟通报告审批（CRA → 项目经理）", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0]] }];
+  var due = function (ct, n) { var t = new Date(ct.slice(0, 10) + "T00:00:00"); t.setDate(t.getDate() + n); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  function logs(r) {
+    if (r.st === 1) return [];
+    var L = [{ t: r.user + " 发起「沟通报告」审批", d: r.stime || r.ct, tone: "info", icon: "send" }];
+    if (r.st === 3) L.push({ t: "等待 陈静（项目经理）审批", d: "审批中", tone: "warning", icon: "clock-3" });
+    if (r.st === 2) L.push({ t: "陈静（项目经理）审批通过", d: (r.finD || "") + " 10:00:00", tone: "success", icon: "check", q: "同意" });
+    if (r.st === 5) L.push({ t: "陈静（项目经理）审批拒绝", d: "2026-11-13 09:40:00", tone: "danger", icon: "x", q: "请补充行动项的截止日期" });
+    if (r.st === 8) L.push({ t: r.user + " 撤销审批", d: "2026-10-29 09:00:00", icon: "undo-2" });
+    return L;
+  }
+  var nid = function () { return Math.max.apply(null, ROWS.map(function (r) { return r.id; })) + 1; };
+  function create(si) { var r = c(nid(), si, 1, "李娜", "2026-11-27 10:24:36", "（新建）待在报告撰写中填写沟通主题", 1, "", 1, "", blind); ROWS.unshift(r); render(r.id); window.toast({ type: "success", title: "已新建沟通报告", desc: sOf(si) + " · 点击「进入报告撰写」开始填写" }); }
+  function rowActions(r) {
+    var editor = function () { location.href = "../08-report-editor.html"; }, name = sOf(r.si) + " · " + r.ct.slice(0, 10);
+    var dl = { key: "dl", label: "下载沟通报告", icon: "download", hidden: r.st !== 2, run: function () { if (CENTER) R.download("沟通报告_" + S[r.si].no + "_" + r.ct.slice(0, 10)); else window.toast({ type: "success", title: "已开始下载", desc: "沟通报告_" + S[r.si].no + "_" + r.ct.slice(0, 10) + ".pdf" }); } };
+    if (tab === "pending") return [
+      { key: "appr", label: "审批", icon: "file-search", inline: true, tone: "primary", run: function () { A.approve({ title: "审批", desc: name, need: "both", onDone: function (a) { r.st = a === "approve" ? 2 : 5; if (r.st === 2) { r.fin = 4; r.finD = "2026-11-27"; } render(); } }); } },
+      { key: "write", label: "进入报告撰写", icon: "receipt-text", inline: true, iconOnly: true, run: editor },
+      { key: "hist", label: "审批历史", icon: "file-clock", run: function () { A.history(name, logs(r)); } }, dl
+    ];
+    return [
+      { key: "write", label: "进入报告撰写", icon: "receipt-text", inline: true, iconOnly: true, run: editor },
+      { key: "withdraw", label: "撤销审批", icon: "undo-2", inline: true, iconOnly: true, hidden: r.st !== 3, run: function () { A.withdraw(name, function () { r.st = 8; render(r.id); }); } },
+      { key: "submit", label: "发起审批", icon: "send", inline: true, iconOnly: true, hidden: [1, 5, 8].indexOf(r.st) < 0, run: function () { A.submit({ title: "发起报告审批", desc: name, workflows: WF, onOk: function () { r.st = 3; r.stime = "2026-11-27 10:24:36"; r.sub = 4; r.subD = "2026-11-27"; render(r.id); } }); } },
+      { key: "hist", label: "审批历史", icon: "file-clock", run: function () { A.history(name, logs(r)); } }, dl,
+      { key: "del", label: "删除", icon: "trash-2", danger: true, sep: true, hidden: [1, 5, 8].indexOf(r.st) < 0, run: function () { K.confirm({ title: "确认删除", danger: true, okText: "删除", desc: "确定要删除这条沟通报告吗？删除后无法恢复。", onOk: function () { ROWS.splice(ROWS.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功" }); } }); } }
+    ];
+  }
+  function render(hl) {
+    var si = C.siteIndex(), base = ROWS.filter(function (r) { return (!CENTER || r.si === si) && (IS_OPEN || r.blind === blind); }), pend = base.filter(function (r) { return r.st === 3; }), rows = tab === "pending" ? pend : base;
+    host.innerHTML = K.header({ title: "沟通报告", desc: (CENTER ? '<span class="badge sq info num">' + S[si].no + "</span> " + esc(S[si].name) + " · " : "XG102-301 全部中心 · ") + "记录与中心、伦理或申办方的重要沟通；在报告撰写中填写内容后发起审批，审批通过后可下载。" }) +
+      '<div class="rp-top"><div class="seg" role="tablist">' + [["all", "全部", base.length], ["pending", "待审批", pend.length]].map(function (x) { return '<button type="button" class="' + (tab === x[0] ? "on" : "") + '" data-ctab="' + x[0] + '">' + x[1] + ' <span class="tag-count">' + x[2] + "</span></button>"; }).join("") + "</div>" + (IS_OPEN ? "" : R.blindTabs(blind)) + "</div><div data-lst></div>";
+    var cols = (CENTER ? [] : [{ label: "所属中心", w: 170, render: function (r) { return '<b style="font-weight:500">' + esc(sOf(r.si)) + "</b>"; } }]).concat([
+      { label: "沟通状态", render: function (r) { return K.status(R.CS, r.st); } },
+      { label: "沟通主题", w: 230, wrap: true, render: function (r) { return '<span class="subtle">' + esc(r.topic) + "</span>"; } },
+      { label: "沟通人", render: function (r) { return K.avatar(r.user); } },
+      { label: "创建时间", render: function (r) { return '<span class="num">' + r.ct + "</span>"; } },
+      { label: "提交状态", render: function (r) { return R.node(r.sub, r.subD, due(r.ct, 3)); } },
+      { label: "定稿状态", render: function (r) { return R.node(r.fin, r.finD, due(r.ct, 10)); } }
+    ]).concat(tab === "pending" ? [{ label: "提交时间", render: function (r) { return '<span class="num">' + r.stime + "</span>"; } }] : []);
+    K.list(host.querySelector("[data-lst]"), {
+      title: "沟通报告", key: "id", rows: rows, search: false, colsBtn: false,
+      tools: tab === "all" ? '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增沟通报告</button>" : "",
+      cols: cols, actions: rowActions,
+      emptyIcon: tab === "pending" ? "circle-check" : "message-square-text", emptyTitle: tab === "pending" ? "暂无待审批的沟通报告" : "暂无沟通报告", emptyDesc: "点击「新增沟通报告」记录一次沟通。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-ctab]"))) { tab = t.getAttribute("data-ctab"); render(); }
+    else if ((t = e.target.closest("[data-rp-blind]"))) { blind = +t.getAttribute("data-rp-blind"); render(); }
+    else if ((t = e.target.closest("[data-new]"))) {
+      if (CENTER) { t.disabled = true; t.innerHTML = I("loader-circle", 15, "spin") + "创建中..."; K.R(t); setTimeout(function () { create(C.siteIndex()); }, 700); }
+      else K.dialog({ title: "新增沟通报告", icon: "message-square-text", okText: "提交", body: F.group([{ field_name: "si", field_label: "所属中心", field_type: "select", field_required: 1, placeholder: "请选择中心", field_options: S.map(function (s, i) { return { label: sOf(i), value: String(i) }; }) }], { cols: 1, prefix: "nc" }),
+        onOk: function () { var lb = document.querySelector("#nc_si .val").textContent; create(S.map(function (s, i) { return sOf(i); }).indexOf(lb)); } });
+    }
+  });
+  if (CENTER) document.addEventListener("site:change", function () { render(); });
+  render();
+});
+</script>
+</body>
+</html>

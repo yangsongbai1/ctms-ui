@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 生物样本管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "bio", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["样本管理"], ["生物样本管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .bs-warn{color:var(--danger-text);display:inline-flex;align-items:center;gap:4px}
+  .bs-flt{padding:12px;width:420px}
+  .bs-flt .ft{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--divider)}
+  .bs-info{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);font-size:13px;line-height:1.7;margin-bottom:14px}
+  .bs-cfg td input{width:100%;height:30px;border:1px solid var(--input);border-radius:var(--radius);padding:0 8px;font:inherit}
+  .bs-map{padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--sub-surface);margin-bottom:12px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>样本数据从 EDC 的采样表单同步。我可以列出即将超过存储时限仍未寄送的样本，或把寄送单照片里的寄送时间批量填入。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="alarm-clock" data-s="15"></i>3 天内将超时的样本</button>
+    <button><i data-i="scan-text" data-s="15"></i>从寄送单识别寄送时间</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), TODAY = "2026-11-27", NO_EDC = [6, 7];
+  var FLOW = { 0: ["", "待寄送"], 1: ["warning", "运输中", "outline"], 2: ["success", "已接收", "outline"] };
+  var TIME = { 0: ["success", "正常"], 1: ["warning", "即将超时"], 2: ["danger", "已超时"] };
+  var ETMF = { 0: ["", "未同步"], 1: ["success", "已同步"], 2: ["danger", "同步失败"] };
+  var TYPES = [{ id: 1, name: "PK血浆", days: 30 }, { id: 2, name: "全血", days: 3 }, { id: 3, name: "血清", days: 14 }, { id: 4, name: "尿液", days: 2 }];
+  var MAPS = [{ id: 1, ver: "V2.0", form: "PK 采样记录", type: "PK血浆", pt: "PK_TPT", ct: "PK_DAT" }, { id: 2, ver: "V2.0", form: "实验室检查采样", type: "血清", pt: "LB_TPT", ct: "LB_DAT" }];
+  var daysOf = function (t) { return (TYPES.filter(function (x) { return x.name === t; })[0] || { days: 30 }).days; };
+  var dd = function (a, b) { return Math.round((new Date(b.slice(0, 10) + "T00:00:00") - new Date(a.slice(0, 10) + "T00:00:00")) / 864e5); };
+  var plus1 = function (d) { var t = new Date(d.slice(0, 10) + "T00:00:00"); t.setDate(t.getDate() + 1); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  var DATA = {};
+  function samplesOf(si) {
+    if (DATA[si]) return DATA[si];
+    var subj = ["001", "002", "003", "005", "006"].map(function (n) { return "S" + C.SITES[si].no + n; }), rows = [], id = 0;
+    var spec = [["C1D1", "PK血浆", "给药前0h", "2026-11-03 08:10"], ["C1D1", "PK血浆", "给药后2h", "2026-11-03 10:15"], ["C1D1", "血清", "给药前0h", "2026-11-03 08:12"], ["C1D8", "PK血浆", "给药前0h", "2026-11-10 08:30"], ["C2D1", "全血", "给药前0h", "2026-11-24 08:20"], ["C2D1", "PK血浆", "给药后6h", "2026-11-24 14:05"]];
+    subj.slice(0, si % 3 === 1 ? 3 : 5).forEach(function (s, k) {
+      spec.forEach(function (sp, j) {
+        if ((k + j) % 4 === 3 && j > 2) return;
+        var flow = j < 3 && k < 3 ? 2 : j < 4 ? 1 : 0, ct = sp[3].replace("11-03", "11-0" + (3 + (k % 3))); if (j === 4 && k % 2 === 0) ct = "2026-11-25 08:20";   /* 全血 3 天时限 → 即将超时示例 */
+        var r = { id: ++id, subj: s, ver: "V2.0", visit: sp[0], type: sp[1], pt: sp[2], ct: ct, flow: flow, etmf: flow === 2 ? (id % 5 === 0 ? 2 : 1) : 0 };
+        if (flow >= 1) r.st = plus1(ct) + " 16:00";
+        if (flow === 2) r.rt = plus1(r.st) + " 10:30";
+        if (k === 1 && j === 1) r.st = "2026-11-02 16:00";   /* 寄送时间早于采集时间（数据异常示例）*/
+        if (flow === 2) r.file = id % 3 ? { n: "样本寄送单-" + s + "-" + sp[0] + ".pdf" } : null;
+        rows.push(r);
+      });
+    });
+    return (DATA[si] = rows);
+  }
+  function calc(r) { if (r.flow === 2) { r.left = null; r.time = 0; return; } r.left = daysOf(r.type) - dd(r.ct, TODAY); r.time = r.left <= 0 ? 2 : r.left <= 3 ? 1 : 0; }
+  var F0 = { subj: "", visit: "", type: "", flow: "", time: "", etmf: "" }, flt = Object.assign({}, F0);
+  function nFlt() { return Object.keys(flt).filter(function (k) { return flt[k] !== ""; }).length; }
+
+  /* 编辑 / 批量：按流转状态录入寄送时间 → 接收时间 → 上传寄送文件 */
+  function editDlg(list) {
+    var flow = list[0].flow, batch = list.length > 1, r0 = list[0];
+    var title = flow === 0 ? "录入寄送时间" : flow === 1 ? "录入接收时间" : "编辑样本信息";
+    var info = batch ? "" : '<div class="bs-info"><b>样本信息</b><br>' + esc(C.site().no + " " + C.site().name) + " - " + r0.subj + " - " + r0.visit + "<br>" + esc(r0.type) + " - " + esc(r0.pt) + '<br>采集时间：<span class="num">' + r0.ct + "</span><br>当前状态：" + (r0.flow === 2 ? "" : K.status(TIME, r0.time) + " ") + K.status(FLOW, r0.flow) + "</div>";
+    var st = { file: !batch && r0.file ? [{ n: r0.file.n, m: "320 KB" }] : [] };
+    function body() {
+      if (flow === 2) return info + '<div class="field full"><span class="label">寄送文件</span><div data-up>' + F.control({ field_type: "file", files: st.file, accept: "1 个文件，.pdf / .doc / .docx" }, "bs_file") + "</div></div>";
+      return info + F.group([{ field_name: "t", field_label: flow === 0 ? "寄送时间" : "接收时间", field_type: "datetime", field_required: 1, value: "" }], { cols: 1, prefix: "bs" });
+    }
+    var api = K.dialog({ title: (batch ? "批量" : "") + title, desc: batch ? "已选择 " + list.length + " 个样本" : flow === 2 ? "上传寄送文件" : r0.subj + " · " + r0.visit + " · " + r0.type, icon: flow === 2 ? "file-up" : "truck", body: body(), okText: "保存",
+      onOk: function () {
+        if (flow === 2) { list.forEach(function (r) { r.file = st.file[0] || null; }); render(); window.toast({ type: "success", title: batch ? "成功更新 " + list.length + " 个样本" : "保存成功" }); return; }
+        var v = document.getElementById("bs_t").value; if (!v) { window.toast({ type: "danger", title: "请选择时间" }); return true; }
+        var bad = list.filter(function (r) { return flow === 0 ? v < r.ct : v < r.st; });
+        if (bad.length) { window.toast({ type: "danger", title: flow === 0 ? "寄送时间不能早于采集时间" : "接收时间不能早于寄送时间", desc: bad.map(function (r) { return r.subj + " " + r.visit; }).join("、") }); return true; }
+        list.forEach(function (r) { if (flow === 0) { r.st = v; r.flow = 1; } else { r.rt = v; r.flow = 2; r.etmf = 0; } });
+        render(); window.toast({ type: "success", title: batch ? "成功更新 " + list.length + " 个样本" : "保存成功", desc: "流转状态：" + FLOW[flow + 1][1] });
+      } });
+    api.el.addEventListener("click", function (e) { var u = e.target.closest("[data-up]"); if (!u) return; if (e.target.closest('button[aria-label="移除"]')) st.file = []; else if (e.target.closest(".dropzone")) st.file = [{ n: "样本寄送单-" + (batch ? "批量" : r0.subj) + ".pdf", m: "280 KB" }]; else return; u.innerHTML = F.control({ field_type: "file", files: st.file, accept: "1 个文件，.pdf / .doc / .docx" }, "bs_file"); K.R(u); });
+  }
+  function typeCfg() {
+    var adding = false, editId = null;
+    function body() {
+      return '<div class="row between" style="margin-bottom:8px"><span class="subtle" style="font-size:12px">存储时限：从采集时间起允许的最长寄送天数，用于计算剩余时间与时限状态</span><button type="button" class="btn primary sm" data-tadd' + (adding ? " disabled" : "") + ">" + I("plus", 13) + '新增</button></div><div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl bs-cfg"><thead><tr><th>样本类型</th><th style="width:160px">存储时限(天)</th><th class="r" style="width:140px">操作</th></tr></thead><tbody>' +
+        TYPES.map(function (t) { return editId === t.id ? "<tr><td>" + esc(t.name) + '</td><td><input class="num" id="tc_days" value="' + t.days + '" inputmode="numeric"></td><td class="r"><button type="button" class="btn primary sm" data-tsave="' + t.id + '">保存</button><button type="button" class="btn ghost sm" data-tcancel>取消</button></td></tr>' : "<tr><td>" + esc(t.name) + '</td><td class="num">' + t.days + '</td><td class="r"><button type="button" class="btn ghost sm" data-tedit="' + t.id + '">' + I("pencil", 13) + "编辑</button></td></tr>"; }).join("") +
+        (adding ? '<tr class="row-new"><td><input id="tc_name" placeholder="输入样本类型"></td><td><input class="num" id="tc_ndays" value="0" inputmode="numeric"></td><td class="r"><button type="button" class="btn primary sm" data-tnew>保存</button><button type="button" class="btn ghost sm" data-tcancel>取消</button></td></tr>' : "") + "</tbody></table></div>";
+    }
+    var api = K.dialog({ title: "样本类型时限配置", icon: "settings", body: body(), footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if (e.target.closest("[data-tadd]")) { adding = true; editId = null; redraw(); }
+      else if (e.target.closest("[data-tcancel]")) { adding = false; editId = null; redraw(); }
+      else if ((t = e.target.closest("[data-tedit]"))) { editId = +t.getAttribute("data-tedit"); adding = false; redraw(); }
+      else if ((t = e.target.closest("[data-tsave]"))) { TYPES.filter(function (x) { return x.id === +t.getAttribute("data-tsave"); })[0].days = +document.getElementById("tc_days").value || 0; editId = null; redraw(); render(); window.toast({ type: "success", title: "保存成功" }); }
+      else if (e.target.closest("[data-tnew]")) { var nm = document.getElementById("tc_name").value.trim(); if (!nm) { window.toast({ type: "danger", title: "请输入样本类型" }); return; } TYPES.push({ id: TYPES.length + 1, name: nm, days: +document.getElementById("tc_ndays").value || 0 }); adding = false; redraw(); window.toast({ type: "success", title: "新增成功", desc: nm }); }
+    });
+  }
+  function mapCfg() {
+    var form = null;
+    function body() {
+      return '<div class="row between" style="margin-bottom:8px"><span class="subtle" style="font-size:12px">把 EDC 采样表单的字段映射到样本记录，系统据此自动生成样本</span><button type="button" class="btn primary sm" data-madd' + (form ? " disabled" : "") + ">" + I("plus", 13) + "新增</button></div>" +
+        (form ? '<div class="bs-map"><b style="display:block;margin-bottom:10px">' + (form.id ? "编辑映射配置" : "添加映射配置") + "</b>" + F.group([
+          { field_name: "ver", field_label: "选择EDC版本", field_type: "select", field_required: 1, value: form.ver || "", field_options: [{ label: "V1.1", value: "V1.1" }, { label: "V2.0", value: "V2.0" }], hint: "选择要映射的EDC版本" },
+          { field_name: "form", field_label: "选择映射表单", field_type: "select", field_required: 1, value: form.form || "", field_options: form.ver ? [{ label: "PK 采样记录", value: "PK 采样记录" }, { label: "实验室检查采样", value: "实验室检查采样" }, { label: "尿样采集", value: "尿样采集" }] : [], disabled: !form.ver, hint: "从EDC系统中选择要映射的表单" },
+          { field_name: "type", field_label: "配置样本类型", field_type: "select", field_required: 1, value: form.type || "", field_options: TYPES.map(function (t) { return { label: t.name, value: t.name }; }), hint: "该表单对应的样本类型" },
+          { field_name: "pt", field_label: "采样点", field_type: "select", field_required: 1, value: form.pt || "", field_options: ["PK_TPT", "LB_TPT", "UR_TPT"].map(function (x) { return { label: x, value: x }; }), disabled: !form.form, hint: "EDC 变量（必需字段）" },
+          { field_name: "ct", field_label: "采集时间", field_type: "select", field_required: 1, value: form.ct || "", field_options: ["PK_DAT", "LB_DAT", "UR_DAT"].map(function (x) { return { label: x, value: x }; }), disabled: !form.form, hint: "EDC 变量（必需字段）" }
+        ], { cols: 2, prefix: "mp" }) + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="btn" data-mcancel>取消</button><button type="button" class="btn primary" data-msave>保存</button></div></div>' : "") +
+        '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>版本</th><th>表单</th><th>样本类型</th><th>字段映射</th><th class="r">操作</th></tr></thead><tbody>' +
+        (MAPS.length ? MAPS.map(function (m) { return "<tr><td>" + m.ver + "</td><td>" + esc(m.form) + "</td><td>" + esc(m.type) + '</td><td class="num" style="font-size:12px">采样点: ' + m.pt + " / 采集时间: " + m.ct + '</td><td class="r"><button type="button" class="btn ghost sm" data-medit="' + m.id + '">编辑</button><button type="button" class="btn ghost sm" style="color:var(--danger-text)" data-mdel="' + m.id + '">删除</button></td></tr>'; }).join("") : '<tr><td colspan="5" style="height:auto"><div class="empty" style="padding:20px 0"><p>暂无配置，点击"新增"添加映射</p></div></td></tr>') + "</tbody></table></div>";
+    }
+    var api = K.dialog({ title: "EDC映射配置", icon: "git-compare", size: "lg", body: body(), footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener("change", function (e) { var m = (e.target.id || "").match(/^mp_(ver|form|type|pt|ct)$/); if (m && e.detail) { form[m[1]] = e.detail.value; if (m[1] === "ver") { form.form = ""; form.pt = ""; form.ct = ""; } if (m[1] === "ver" || m[1] === "form") redraw(); } });
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if (e.target.closest("[data-madd]")) { form = {}; redraw(); }
+      else if (e.target.closest("[data-mcancel]")) { form = null; redraw(); }
+      else if ((t = e.target.closest("[data-medit]"))) { form = Object.assign({}, MAPS.filter(function (x) { return x.id === +t.getAttribute("data-medit"); })[0]); redraw(); }
+      else if ((t = e.target.closest("[data-mdel]"))) { var id = +t.getAttribute("data-mdel"); K.confirm({ title: "删除映射配置", danger: true, okText: "确定", desc: "删除后将同时删除所有关联的生物样本管理记录，确认删除？", onOk: function () { MAPS.splice(MAPS.findIndex(function (x) { return x.id === id; }), 1); redraw(); window.toast({ type: "success", title: "删除成功" }); } }); }
+      else if (e.target.closest("[data-msave]")) { if (!(form.ver && form.form && form.type && form.pt && form.ct)) { window.toast({ type: "danger", title: "请完整填写所有必填字段" }); return; } if (form.id) Object.assign(MAPS.filter(function (x) { return x.id === form.id; })[0], form); else MAPS.push(Object.assign({ id: MAPS.length + 10 }, form)); form = null; redraw(); window.toast({ type: "success", title: "保存成功" }); }
+    });
+  }
+  function filterPop(anchor) {
+    var draft = Object.assign({}, flt), o = function (m) { return [{ label: "全部", value: "" }].concat(Object.keys(m).map(function (k) { return { label: m[k][1], value: k }; })); };
+    var p = window.pop(anchor, '<div class="bs-flt"><b style="display:block;margin-bottom:10px">筛选条件</b>' + F.group([
+      { field_name: "subj", field_label: "受试者编号", field_type: "text", value: draft.subj, placeholder: "如 S01001" }, { field_name: "visit", field_label: "访视", field_type: "text", value: draft.visit, placeholder: "如 C1D1" },
+      { field_name: "type", field_label: "样本类型", field_type: "select", value: draft.type, field_options: [{ label: "全部", value: "" }].concat(TYPES.map(function (t) { return { label: t.name, value: t.name }; })) },
+      { field_name: "flow", field_label: "流转状态", field_type: "select", value: draft.flow, field_options: o(FLOW) }, { field_name: "time", field_label: "时限状态", field_type: "select", value: draft.time, field_options: o(TIME) }, { field_name: "etmf", field_label: "ETMF归档状态", field_type: "select", value: draft.etmf, field_options: o(ETMF) }
+    ], { cols: 2, prefix: "ft" }) + '<div class="ft"><button type="button" class="btn ghost sm" data-freset>' + I("x", 13) + '重置筛选</button><span style="flex:1"></span><button type="button" class="btn sm" data-fcancel>取消</button><button type="button" class="btn primary sm" data-fok>确定</button></div></div>', { width: 440, align: "right" });
+    if (!p) return;
+    p.addEventListener("change", function (e) { var m = (e.target.id || "").match(/^ft_(type|flow|time|etmf)$/); if (m && e.detail) draft[m[1]] = e.detail.value; });
+    p.addEventListener("click", function (e) {
+      if (e.target.closest("[data-freset]")) { flt = Object.assign({}, F0); window.closePop(); render(); }
+      else if (e.target.closest("[data-fcancel]")) window.closePop();
+      else if (e.target.closest("[data-fok]")) { draft.subj = document.getElementById("ft_subj").value.trim(); draft.visit = document.getElementById("ft_visit").value.trim(); flt = draft; window.closePop(); render(); }
+    });
+  }
+  function render() {
+    var si = C.siteIndex(), s = C.site();
+    var acts = '<button type="button" class="btn" data-tcfg>' + I("settings", 15) + '样本类型配置</button><button type="button" class="btn" data-mcfg>' + I("git-compare", 15) + "映射配置</button>";
+    if (NO_EDC.indexOf(si) > -1) {
+      host.innerHTML = K.header({ title: "生物样本管理", desc: "管理PK样本的采集、寄送和接收时限 · " + '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name), actions: acts }) +
+        '<div class="card" style="margin-top:var(--section-gap)"><div class="empty" style="padding:56px 24px"><span class="e-art" style="color:var(--warning-text)">' + I("circle-alert", 26) + "</span><h4>尚未关联EDC系统</h4><p>生物样本管理功能需要先关联EDC系统，请在系统关联管理设置中完成EDC关联配置后再使用此功能。</p></div></div>";
+      K.R(host); return;
+    }
+    var all = samplesOf(si); all.forEach(calc);
+    var rows = all.filter(function (r) { return (!flt.subj || r.subj.indexOf(flt.subj) > -1) && (!flt.visit || r.visit.indexOf(flt.visit) > -1) && (!flt.type || r.type === flt.type) && (flt.flow === "" || String(r.flow) === flt.flow) && (flt.time === "" || (r.flow !== 2 && String(r.time) === flt.time)) && (flt.etmf === "" || String(r.etmf) === flt.etmf); });
+    var cnt = function (fn) { return all.filter(fn).length; }, nf = nFlt();
+    host.innerHTML = K.header({ title: "生物样本管理", desc: "管理PK样本的采集、寄送和接收时限 · " + '<span class="badge sq info num">' + s.no + "</span> " + esc(s.name) + " · 样本由 EDC 采样表单同步生成", actions: acts }) + '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    K.list(host.querySelector("[data-lst]"), {
+      title: "生物样本", key: "id", rows: rows, select: true, search: false, colsBtn: false,
+      notice: [cnt(function (r) { return r.flow !== 2 && r.time === 2; }) && { tone: "danger", icon: "alarm-clock", text: "已超时 <b>" + cnt(function (r) { return r.flow !== 2 && r.time === 2; }) + "</b> 个样本" }, cnt(function (r) { return r.flow !== 2 && r.time === 1; }) && { tone: "warning", icon: "hourglass", text: "即将超时 <b>" + cnt(function (r) { return r.flow !== 2 && r.time === 1; }) + "</b> 个" }],
+      tools: '<button type="button" class="btn' + (nf ? " soft" : "") + '" data-flt>' + I("filter", 15) + "筛选" + (nf ? " · " + nf : "") + "</button>",
+      cols: [
+        { label: "受试者编号", render: function (r) { return '<span class="num" style="font-weight:500">' + r.subj + "</span>"; } }, { label: "版本", render: function (r) { return r.ver; } }, { label: "访视", render: function (r) { return r.visit; } },
+        { label: "样本类型", render: function (r) { return esc(r.type); } }, { label: "采样点", render: function (r) { return esc(r.pt); } }, { label: "采集时间", render: function (r) { return '<span class="num">' + r.ct.slice(0, 10) + "</span>"; } },
+        { label: "寄送时间", render: function (r) { return r.st ? (r.st < r.ct ? '<span class="bs-warn num" title="寄送时间不能早于采集时间">' + I("triangle-alert", 13) + r.st.slice(0, 10) + "</span>" : '<span class="num">' + r.st.slice(0, 10) + "</span>") : '<span class="subtle">-</span>'; } },
+        { label: "接收时间", render: function (r) { return r.rt ? (r.rt < r.st ? '<span class="bs-warn num" title="接收时间不能早于寄送时间">' + I("triangle-alert", 13) + r.rt.slice(0, 10) + "</span>" : '<span class="num">' + r.rt.slice(0, 10) + "</span>") : '<span class="subtle">-</span>'; } },
+        { label: "剩余时间", align: "r", render: function (r) { return r.left == null ? '<span class="subtle">-</span>' : r.left <= 0 ? '<span style="color:var(--danger-text)">已超时</span>' : r.left + "天"; } },
+        { label: "流转状态", render: function (r) { return K.status(FLOW, r.flow); } }, { label: "时限状态", render: function (r) { return r.flow === 2 ? '<span class="subtle">-</span>' : K.status(TIME, r.time); } }, { label: "ETMF归档状态", render: function (r) { return K.status(ETMF, r.etmf); } }
+      ],
+      actions: function (r) { return [{ key: "edit", label: r.flow === 0 ? "录入寄送时间" : r.flow === 1 ? "录入接收时间" : "上传寄送文件", icon: "pencil", inline: true, iconOnly: true, run: function () { editDlg([r]); } }]; },
+      bulk: [{ key: "batch", label: "批量操作", icon: "list-checks", run: function (sel) {
+        var f0 = sel[0].flow; if (!sel.every(function (r) { return r.flow === f0; })) { window.toast({ type: "warning", title: "请选择流转状态相同的样本" }); return; }
+        if (f0 === 2 && !sel.every(function (r) { return r.type === sel[0].type && r.rt.slice(0, 10) === sel[0].rt.slice(0, 10); })) { window.toast({ type: "warning", title: "已接收样本需样本类型与接收时间都相同" }); return; }
+        editDlg(sel);
+      } }],
+      bulkExtra: function (sel) { var f0 = sel[0].flow; return sel.every(function (r) { return r.flow === f0; }) ? "将批量" + (f0 === 0 ? "录入寄送时间" : f0 === 1 ? "录入接收时间" : "上传寄送文件") : '<span style="color:var(--danger-text)">所选样本流转状态不同，无法批量操作</span>'; },
+      emptyIcon: "test-tubes", emptyTitle: "没有符合条件的样本", emptyDesc: "调整筛选条件后重试。"
+    });
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) { var t; if ((t = e.target.closest("[data-flt]"))) filterPop(t); else if (e.target.closest("[data-tcfg]")) typeCfg(); else if (e.target.closest("[data-mcfg]")) mapCfg(); });
+  document.addEventListener("site:change", function () { flt = Object.assign({}, F0); render(); });
+  render();
+});
+</script>
+</body>
+</html>

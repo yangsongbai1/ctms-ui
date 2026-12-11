@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>里程碑日期编辑方案对比</title>
+<link rel="stylesheet" href="../../assets/tokens.css">
+<style>
+  body{margin:0;background:#EEF1F2;color:#0F1A1D;font-family:var(--font-sans,-apple-system,"PingFang SC",sans-serif);font-size:14px;line-height:1.6}
+  .wrap{max-width:1480px;margin:0 auto;padding:28px 32px 80px}
+  h1{margin:0;font-size:24px;font-weight:600}
+  .lead{margin:8px 0 0;color:#5B6568;max-width:980px}
+  .opt{margin-top:24px;border:1px solid #DDE2E4;border-radius:14px;background:#fff;overflow:hidden}
+  .opt.rec{border-color:#008A6B;box-shadow:0 0 0 3px rgba(0,138,107,.14)}
+  .hd{display:flex;align-items:center;gap:12px;padding:14px 18px}
+  .lt{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font:700 16px var(--font-num);background:#E8ECEE}
+  .opt.rec .lt{background:#008A6B;color:#fff}
+  .hd b{font-size:16px;font-weight:600}
+  .tag{height:20px;padding:0 8px;border-radius:10px;font-size:11px;display:inline-flex;align-items:center;background:#EEF1F2;color:#5B6568}
+  .tag.rec{background:#E6F6F1;color:#00684F}
+  .tag.warn{background:#FFF4E5;color:#9A5B00}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;padding:0 18px 18px}
+  .row img{display:block;width:100%;border:1px solid #DDE2E4;border-radius:8px}
+  .side{display:flex;flex-direction:column;gap:10px;font-size:13px}
+  .side .k{font-weight:600;font-size:12px;color:#5B6568;letter-spacing:.02em}
+  .pro,.con{padding:8px 10px;border-radius:8px}
+  .pro{background:#E6F6EE;color:#14804A}
+  .con{background:#FDECEC;color:#B42318}
+  .meta{color:#5B6568;font-size:12px}
+  .foot{margin-top:28px;padding:14px 16px;border:1px dashed #DDE2E4;border-radius:10px;background:#F7F9FA;color:#5B6568;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>里程碑批量编辑：日期怎么改</h1>
+  <p class="lead">现在批量编辑里只能改名称、阶段、时长、权重、备注，日期不能改。三组日期（首次计划、调整计划、实际完成）都是「开始 + 结束」。下面是三种排布，都是真实页面在批量态下的截图，设计稿未改动。</p>
+
+  <section class="opt">
+    <div class="hd"><span class="lt">A</span><b>拆两列：计划开始 / 计划结束 分开</b><span class="tag warn">你提的方案</span></div>
+    <div class="row"><img src="A-拆两列.png" alt="方案 A">
+      <div class="side">
+        <span class="k">效果</span><span>三组日期各拆成 2 列，共 6 列，每列一个日期框。</span>
+        <div class="pro">开始、结束一眼能对位，不用展开，最直白。</div>
+        <div class="con">表格从 10 列变 13 列，1440 宽要横向滚动才能看到右边（图中已滚到「实际开始」）；批量时列宽被压，日期显示不全。</div>
+      </div></div>
+  </section>
+
+  <section class="opt rec">
+    <div class="hd"><span class="lt">B</span><b>同格上下两行：起 / 止</b><span class="tag rec">已选定 · 已实现</span></div>
+    <div class="row"><img src="B-同格上下两行.png" alt="方案 B">
+      <div class="side">
+        <span class="k">效果</span><span>不改列，原来「计划开始：… / 计划结束：…」两行文字，直接换成两行日期框。</span>
+        <div class="pro">表格宽度完全不变（1156/1156，不用横向滚动）；和现在的两行文字是同一结构，切换批量不跳；改任意一组日期都是一次点击。</div>
+        <div class="con">每格略挤，年份 2026 与日期同一行显示，字号比正文小一号。</div>
+      </div></div>
+  </section>
+
+  <section class="opt">
+    <div class="hd"><span class="lt">C</span><b>同格保留文字，点击弹区间浮层</b></div>
+    <div class="row"><img src="C-点击弹浮层.png" alt="方案 C">
+      <div class="side">
+        <span class="k">效果</span><span>表格外观不变；点日期格弹出小面板，里面选开始/结束，点确定写回。</span>
+        <div class="pro">表格最干净，不显示输入框；宽度不变。</div>
+        <div class="con">每改一格要「点开 → 选两个日期 → 确定」三步，批量改很多行时操作次数多。</div>
+      </div></div>
+  </section>
+
+  <div class="foot">已按 B 实现：批量编辑中每组日期在同一格里上下两行「起 / 止」，直接输入 YYYY-MM-DD，保存时校验格式与「开始 ≤ 结束」。以下为当初的对比材料。三种都支持改：首次计划开始/结束、调整计划开始/结束、实际完成开始/结束。选定后我把它做进设计稿；也可以组合，例如「只把实际完成日期拆两列，计划类用 B 的同格两行」。</div>
+</div>
+</body>
+</html>

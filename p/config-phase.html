@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 研究分期字典</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "outer", top: "config", active: "phase", crumbs: [["通用配置"], ["研究分期字典"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>研究分期字典是立项配置「研究分期」和项目进度筛选的选项来源。删除或改名会影响引用它的项目显示，我可以先帮你查哪些项目在用某个分期。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="search" data-s="15"></i>哪些项目在使用「II/III期」</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  /* 研究分期字典（/common/study_phase_config/list）：分期名称以字符串形式写入项目的 phase 字段 */
+  var ROWS = [
+    { id: 1, name: "I期", user: "陈静", ct: "2025-06-02 09:12:30", ut: "2025-06-02 09:12:30", used: 3 },
+    { id: 2, name: "II期", user: "陈静", ct: "2025-06-02 09:12:41", ut: "2025-06-02 09:12:41", used: 5 },
+    { id: 3, name: "III期", user: "陈静", ct: "2025-06-02 09:12:52", ut: "2025-06-02 09:12:52", used: 6 },
+    { id: 4, name: "IV期", user: "陈静", ct: "2025-06-02 09:13:04", ut: "2025-06-02 09:13:04", used: 1 },
+    { id: 5, name: "I/II期", user: "李娜", ct: "2025-09-18 14:20:11", ut: "2025-09-18 14:20:11", used: 2 },
+    { id: 6, name: "II/III期", user: "李娜", ct: "2025-09-18 14:20:36", ut: "2026-03-05 10:41:09", used: 1 },
+    { id: 7, name: "BE试验", user: "王芳", ct: "2026-01-07 16:02:47", ut: "2026-01-07 16:02:47", used: 0 },
+    { id: 8, name: "上市后研究", user: "王芳", ct: "2026-04-22 11:30:05", ut: "2026-04-22 11:30:05", used: 0 }
+  ];
+  function dlg(r, L) {
+    K.dialog({ title: r ? "编辑研究分期" : "新增研究分期", desc: r ? esc(r.name) + (r.used ? " · 已被 " + r.used + " 个项目使用，改名后这些项目同步显示新名称" : "") : "", icon: "book-open", okText: "提交",
+      body: F.group([{ field_name: "name", field_label: "分期名称", field_type: "text", field_required: 1, value: r ? r.name : "", placeholder: "如：III期", max: 50, hint: "最多 50 个字符，保存时去除首尾空格" }], { cols: 1, prefix: "ph" }),
+      onOk: function () {
+        var v = document.getElementById("ph_name").value.trim();
+        if (v.length > 50) { window.toast({ type: "danger", title: "分期名称最多 50 个字符" }); return true; }
+        if (ROWS.some(function (x) { return x.name === v && x !== r; })) { window.toast({ type: "danger", title: "分期名称已存在" }); return true; }
+        if (r) L.update(r.id, { name: v, ut: "2026-11-27 10:24:36" }); else L.add({ id: Math.max.apply(null, ROWS.map(function (x) { return x.id; })) + 1, name: v, user: "李娜", ct: "2026-11-27 10:24:36", ut: "2026-11-27 10:24:36", used: 0 });
+        window.toast({ type: "success", title: r ? "保存成功" : "新增成功", desc: v });
+      } });
+  }
+  host.innerHTML = K.header({ title: "研究分期字典", desc: "维护立项配置与项目进度中可选的研究分期。", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" }) + "<div data-lst></div>";
+  var L = K.list(host.querySelector("[data-lst]"), {
+    title: "研究分期字典", key: "id", rows: ROWS, searchPh: "请输入关键字", searchKeys: ["name", "user"], colsBtn: false,
+    cols: [
+      { label: "分期名称", w: 220, render: function (r) { return '<b style="font-weight:500">' + esc(r.name) + "</b>"; } },
+      { label: "使用中项目", align: "r", render: function (r) { return r.used ? String(r.used) : '<span class="subtle">0</span>'; } },
+      { label: "创建人", render: function (r) { return K.avatar(r.user); } },
+      { label: "创建时间", render: function (r) { return '<span class="num">' + r.ct + "</span>"; } },
+      { label: "更新时间", render: function (r) { return '<span class="num">' + r.ut + "</span>"; } }
+    ],
+    actions: function (r) { return [
+      { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { dlg(r, L); } },
+      { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () {
+        K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？" + (r.used ? '<br><span style="color:var(--warning-text)">「' + esc(r.name) + "」正被 " + r.used + " 个项目使用，删除后这些项目的研究分期将显示为原文本。</span>" : ""), onOk: function () { L.remove(r.id); window.toast({ type: "success", title: "删除成功", desc: r.name }); } });
+      } }
+    ]; },
+    onRow: function (r) { dlg(r, L); }
+  });
+  host.addEventListener("click", function (e) { if (e.target.closest("[data-new]")) dlg(null, L); });
+  K.R(host);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 费用报销</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "reimb", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["费用管理"], ["费用报销"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .view-hd{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--divider);margin-bottom:16px}
+  .view-hd h2{font-size:18px;font-weight:600;margin:0}
+  .view-hd .sp{flex:1}
+  .stack{display:flex;flex-direction:column;gap:16px}
+  .amt-stack{display:flex;flex-direction:column;gap:2px;align-items:flex-end}
+  .kv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 24px}
+  .kv-grid .k{font-size:12px;color:var(--muted-foreground)}
+  .kv-grid .v{margin-top:4px;font-weight:500;word-break:break-all}
+  .amount-lg{font:600 22px/30px var(--font-num);letter-spacing:-.01em}
+  .total-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
+  .foot-bar{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);margin-top:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md)}
+  .foot-bar .sp{flex:1}
+  .rb-notice{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--radius);font-size:13px;background:var(--info-bg);border:1px solid var(--info-bd);color:var(--info-text)}
+  .rb-notice.warn{background:var(--warning-bg);border-color:var(--warning-bd,var(--border));color:var(--warning-text)}
+  .rb-item .rb-hd{display:flex;align-items:center;gap:10px}
+  .rb-item .rb-hd b{font-weight:600}
+  .rb-no{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;font:600 12px var(--font-num);background:var(--primary-soft);color:var(--primary-text);flex:none}
+  .rb-gen{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500}
+  .rb-off-tip{margin-top:12px;padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px dashed var(--border);font-size:13px;color:var(--muted-foreground)}
+  .rb-detail{margin:12px 0;padding:12px 14px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .rb-detail h4{margin:0 0 6px;font-size:13px;font-weight:600}
+  .rb-detail .r2{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;padding:2px 0;font-size:13px}
+  .rb-detail .r2 span:first-child{color:var(--muted-foreground)}
+  .rb-sub{margin:16px 0 8px;font-size:13px;font-weight:600;color:var(--gray-700)}
+  .rb-hint{margin-top:6px;font-size:12px;color:var(--muted-foreground)}
+  .rb-budget{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--muted-foreground)}
+  .rb-inv{margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
+  .rb-inv .inv-hd{display:flex;align-items:center;gap:10px}
+  .rb-inv .inv-hd .nm{flex:1;min-width:0}
+  .rb-inv .inv-hd .nm b{display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rb-inv .inv-hd .nm small{font-size:12px;color:var(--muted-foreground)}
+  .rb-inv .inv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+  .rb-inv .inv-grid .lb{display:block;margin-bottom:4px;font-size:12px;color:var(--muted-foreground)}
+  .rb-inv .inv-grid .lb .req{color:var(--destructive);margin-left:2px}
+  .rb-inv.up{border-color:var(--info-bd);background:var(--info-bg)}
+  .rb-inv.err{border-color:color-mix(in oklab,var(--destructive) 35%,var(--card));background:color-mix(in oklab,var(--destructive) 5%,var(--card))}
+  .rb-inv .ai-tag{display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:9px;font-size:11px;background:var(--ai-bg);color:var(--ai-text);border:1px solid var(--ai-bd)}
+  .rb-ob{margin-top:12px}
+  .rb-ob .rb-sw{display:flex;align-items:center;gap:10px}
+  .rb-ob .rb-sw .rb-lb{font-weight:500}
+  .rb-ob .rb-sw .rb-lb.on{color:var(--warning-text)}
+  .rb-ob .rb-sw .rb-tip{font-size:13px;color:var(--warning-text)}
+  .rb-ob-box{margin-top:10px;padding:14px;border-radius:var(--radius);background:var(--warning-bg);border:1px solid var(--warning-bd,var(--border))}
+  .rb-ob-box .st{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px}
+  .rb-ob-box .st .k{font-size:12px;color:var(--muted-foreground)}
+  .rb-ob-box .st .v{margin-top:2px;font:600 20px var(--font-num);color:var(--destructive)}
+  .rb-tabs-hd{display:flex;align-items:center;gap:8px}
+  @media (max-width:900px){.kv-grid{grid-template-columns:1fr}.rb-inv .inv-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你核对报销单：识别发票号码和金额、检查使用金额是否超过发票金额、提示超预算的报销项。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="scan-search" data-s="15"></i>识别已上传的发票并回填</button>
+    <button><i data-i="list-checks" data-s="15"></i>检查本单是否有超预算项</button>
+    <button><i data-i="file-spreadsheet" data-s="15"></i>下载报销明细</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+
+  /* ---------------- 枚举（取自 lib/constants/expense.ts：EXPENSE_REIMBURSEMENT_STATUS_MAP）---------------- */
+  var ST = { 0: ['dashed', '草稿'], 1: ['warning', '审批中'], 2: ['danger', '报销拒绝'], 3: ['success', '已报销'], 4: ['danger', '已撤销'] };
+  var EDITABLE = { 0: 1, 2: 1, 4: 1 }; /* 对应 ExpenseReimbursementDetail.isEditable：草稿 / 报销拒绝 / 已撤销 */
+  var CUR = { CNY: ['¥', '人民币 (CNY)'], USD: ['$', '美元 (USD)'], SGD: ['S$', '新加坡元 (SGD)'], JPY: ['¥', '日元 (JPY)'] };
+  var ME = '李娜';
+
+  /* ---------------- 列表示例数据：app 为申请金额，rb 为报销金额；ps/pe 计划发生日期，as/ae 实际发生日期 ---------------- */
+  var ROWS = [
+    { id: 66, no: 'BX-2026-0066', user: '赵敏', st: 1, appNo: 'FY-2026-0169', purpose: '中心稽查陪同差旅', ps: '2026-11-17', pe: '2026-11-19', as: '2026-11-17', ae: '2026-11-19', app: [['CNY', 5200]], rb: [['CNY', 5036.8]], created: '2026-11-24 15:40:12' },
+    { id: 65, no: 'BX-2026-0065', user: '王芳', st: 4, appNo: 'FY-2026-0172', purpose: '伦理会议差旅', ps: '2026-11-12', pe: '2026-11-13', as: '2026-11-12', ae: '2026-11-13', app: [['CNY', 1840]], rb: [['CNY', 1720]], created: '2026-11-10 08:52:21' },
+    { id: 64, no: 'BX-2026-0064', user: '刘洋', st: 0, appNo: 'FY-2026-0175', purpose: '受试者交通补贴（10 月）', ps: '2026-10-01', pe: '2026-10-31', as: '2026-10-01', ae: '2026-10-31', app: [['CNY', 900]], rb: [], created: '2026-11-05 11:08:40' },
+    { id: 63, no: 'BX-2026-0063', user: '李娜', st: 2, appNo: 'FY-2026-0185', purpose: '研究者会议场地与餐饮', ps: '2026-11-20', pe: '2026-11-21', as: '2026-11-20', ae: '2026-11-21', app: [['CNY', 46500]], rb: [['CNY', 48200]], created: '2026-11-24 14:20:08' },
+    { id: 62, no: 'BX-2026-0062', user: '张伟', st: 1, appNo: 'FY-2026-0181', purpose: '04 中心启动访视差旅', ps: '2026-11-10', pe: '2026-11-12', as: '2026-11-10', ae: '2026-11-12', app: [['CNY', 4120]], rb: [['CNY', 3986.4]], created: '2026-11-14 09:30:21' },
+    { id: 61, no: 'BX-2026-0061', user: '李娜', st: 3, appNo: 'FY-2026-0180', purpose: '国际研究者会议注册与差旅', ps: '2026-10-18', pe: '2026-10-22', as: '2026-10-18', ae: '2026-10-23', app: [['CNY', 9800], ['USD', 1200]], rb: [['CNY', 9420.5], ['USD', 1200]], created: '2026-11-02 10:12:33' }
+  ];
+
+  /* ---------------- 通用小工具 ---------------- */
+  function range(a, b) { return a ? a + ' 至 ' + b : '—'; }
+  function amtStack(list) {
+    if (!list.length) return '—';
+    return '<div class="amt-stack">' + list.map(function (a) { return '<span class="num">' + K.money(a[1], a[0]) + ' <small class="subtle">' + a[0] + '</small></span>'; }).join('') + '</div>';
+  }
+  function rowOf(id) { return ROWS.filter(function (x) { return x.id === id; })[0]; }
+
+  /* ---------------- 列表 ---------------- */
+  var L = null;
+  function historyDlg(r) {
+    var it = [{ t: r.user + ' 提交报销', d: r.created, tone: 'success', icon: 'send' }];
+    if (r.st === 1) it.push({ t: '等待项目经理 陈静 审批', d: '审批中', tone: 'warning', icon: 'clock-3' });
+    if (r.st === 2) it.push({ t: '项目经理 陈静 拒绝', d: '2026-11-25 09:12:08', tone: 'danger', icon: 'x', q: '发票使用金额与报销金额不一致，请核对后重新提交。' });
+    if (r.st === 3) it.push({ t: '项目经理 陈静 审批通过', d: '2026-11-03 10:05:41', tone: 'success', icon: 'check' });
+    if (r.st === 4) it.push({ t: r.user + ' 撤销审批', d: '2026-11-10 15:30:02', tone: 'warning', icon: 'rotate-ccw' });
+    K.dialog({ title: '审批历史', desc: r.no, icon: 'history', body: K.timeline(it), footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+  }
+  function rowActions(r) {
+    return [
+      { key: 'view', label: EDITABLE[r.st] ? '查看 / 编辑报销单' : '查看报销单', icon: 'eye', inline: true, iconOnly: true, run: function () { go('detail', r.id); } },
+      { key: 'hist', label: '审批历史', icon: 'history', hidden: r.st === 0, run: function () { historyDlg(r); } },
+      { key: 'withdraw', label: '撤销审批', icon: 'rotate-ccw', hidden: r.st !== 1, run: function () { K.confirm({ title: '撤销审批', desc: '确定撤销钉钉审批吗？撤销后报销单变为“已撤销”，可重新编辑后提交。', okText: '撤销审批', onOk: function () { L.update(r.id, { st: 4 }); } }); } },
+      { key: 'dl', label: '下载报销明细', icon: 'download', run: function () { window.toast({ type: 'success', title: '已开始下载', desc: '报销明细.xlsx' }); } },
+      { key: 'export', label: '导出附件', icon: 'file-archive', run: function () { window.toast({ type: 'success', title: '已开始导出', desc: '费用报销附件_' + r.no + '.zip' }); } }
+    ];
+  }
+  function viewList() {
+    host.innerHTML = K.header({ title: '费用报销', desc: '报销单只能从“费用申请”中已通过的个人申请发起；状态为草稿、报销拒绝、已撤销时可重新编辑后提交。' }) + '<div data-lst></div>';
+    var tabs = [{ key: 'all', label: '全部', count: ROWS.length }].concat(Object.keys(ST).map(function (k) {
+      return { key: k, label: ST[k][1], count: ROWS.filter(function (r) { return r.st === +k; }).length, match: function (r) { return r.st === +k; } };
+    }));
+    L = K.list(host.querySelector('[data-lst]'), {
+      title: '费用报销列表', tools: '<a class="btn" href="expense-application.html">' + I('receipt', 15) + '去费用申请发起报销</a>', key: 'id', rows: ROWS, select: true, tabs: tabs, searchPh: '搜索报销编号、报销人、费用目的', searchKeys: ['no', 'user', 'purpose', 'appNo'],
+      cols: [
+        { label: '报销编号', w: 150, num: true, render: function (r) { return esc(r.no); } },
+        { label: '报销人', render: function (r) { return K.avatar(r.user); } },
+        { label: '状态', render: function (r) { return K.status(ST, r.st); } },
+        { label: '费用目的', w: 220, render: function (r) { return '<div class="truncate" style="max-width:260px" title="' + esc(r.purpose) + '">' + esc(r.purpose) + '</div>'; } },
+        { label: '计划发生日期', w: 190, num: true, render: function (r) { return range(r.ps, r.pe); } },
+        { label: '实际发生日期', w: 190, num: true, render: function (r) { return range(r.as, r.ae); } },
+        { label: '申请金额', align: 'r', w: 150, render: function (r) { return amtStack(r.app); } },
+        { label: '报销金额', align: 'r', w: 150, render: function (r) { return amtStack(r.rb); } },
+        { label: '创建时间', w: 160, num: true, render: function (r) { return r.created; } }
+      ],
+      actions: rowActions,
+      bulk: [{ key: 'export', label: '导出附件', icon: 'download', run: function (sel) { window.toast({ type: 'success', title: '已开始导出', desc: '共 ' + sel.length + ' 张报销单的附件，打包为“费用报销附件_批量导出.zip”' }); } }],
+      onRow: function (r) { go('detail', r.id); }
+    });
+    K.R(host);
+  }
+
+  /* ---------------- 报销项：数据与计算 ---------------- */
+  var uidN = 0, RS = null;
+  var INFO = { 185: { appNo: 'FY-2026-0185', user: '李娜', purpose: '研究者会议场地与餐饮', ps: '2026-11-20', pe: '2026-11-21' } };
+  var BASE_185 = [
+    { title: '会议费-场地', budget: 30000, detail: [['会议日期', '2026-11-20'], ['参会人数', '40 人'], ['费用构成', '场地、设备']] },
+    { title: '会议费-餐饮', budget: 16500, detail: [['会议日期', '2026-11-20'], ['参会人数', '40 人'], ['费用构成', '餐饮']] }
+  ];
+  var META = { 66: { pm: '陈静' }, 65: { pm: '陈静' }, 64: { pm: '王磊' }, 63: { pm: '陈静' }, 62: { pm: '陈静', who: 'other', user: '张伟', dept: '临床运营部' }, 61: { pm: '陈静' } };
+  var ITEMS = {
+    66: [
+      { title: '差旅费-交通', budget: 3200, detail: [['出发地 / 目的地', '上海 → 南江市'], ['出行日期', '2026-11-17 至 2026-11-19']], date: '2026-11-17', inv: [{ name: '高铁票_沪宁.pdf', size: '96 KB', code: '26311000001', amt: 1280, used: 1280, ai: true }, { name: '机票行程单.pdf', size: '182 KB', code: '26311000087', amt: 1860, used: 1760 }], other: [{ n: '行程截图.png', m: '210 KB', k: 'png' }] },
+      { title: '差旅费-住宿', budget: 2000, detail: [['住宿天数', '2 晚'], ['每晚标准', '1,000.00']], date: '2026-11-18', inv: [{ name: '酒店发票_2晚.pdf', size: '128 KB', code: '26311000142', amt: 1996.8, used: 1996.8, ai: true }] }
+    ],
+    65: [{ title: '差旅费-交通', budget: 1840, detail: [['出发地 / 目的地', '上海 → 北京'], ['出行日期', '2026-11-12 至 2026-11-13']], date: '2026-11-12', inv: [{ name: '高铁票_沪京.pdf', size: '88 KB', code: '26311000233', amt: 1720, used: 1720, ai: true }] }],
+    64: [{ title: '受试者补贴-交通补贴', budget: 900, detail: [['关联中心', '03 南江市人民医院'], ['受试者例数', '12 例']] }],
+    62: [{ title: '差旅费-交通与住宿', budget: 4120, detail: [['出发地 / 目的地', '上海 → 西岭市'], ['出行日期', '2026-11-10 至 2026-11-12']], date: '2026-11-10', inv: [{ name: '机票行程单.pdf', size: '176 KB', code: '26311000401', amt: 2200.4, used: 2200.4, ai: true }, { name: '酒店发票.pdf', size: '120 KB', code: '26311000455', amt: 1786, used: 1786 }] }],
+    61: [
+      { title: '国际会议-差旅', budget: 9800, detail: [['会议名称', '国际临床研究者年会'], ['出行日期', '2026-10-18 至 2026-10-23']], date: '2026-10-18', inv: [{ name: '机票发票.pdf', size: '210 KB', code: '26311000510', amt: 5600.5, used: 5600.5, ai: true }, { name: '酒店发票.pdf', size: '168 KB', code: '26311000533', amt: 3820, used: 3820 }] },
+      { title: '国际会议-注册费', cur: 'USD', budget: 1200, detail: [['会议名称', '国际临床研究者年会']], date: '2026-10-18', inv: [{ name: 'Registration Receipt.pdf', size: '74 KB', code: 'INV-88231', amt: 1200, used: 1200 }] }
+    ]
+  };
+  ITEMS.new185 = BASE_185;
+  ITEMS[63] = [
+    Object.assign({}, BASE_185[0], { date: '2026-11-20', inv: [{ name: '场地费发票.pdf', size: '140 KB', code: '04411000321', amt: 30000, used: 30000, ai: true }] }),
+    Object.assign({}, BASE_185[1], { date: '2026-11-21', inv: [{ name: '餐饮发票_1.pdf', size: '102 KB', code: '04411000388', amt: 10200, used: 10200 }, { name: '餐饮发票_2.pdf', size: '97 KB', code: '04411000391', amt: 8000, used: 8000 }], ob: true, reason: '会议新增 6 名外部专家，餐饮人数超出申请时的预估。', plan: '从预算管理的“会议费”科目中调剂。' })
+  ];
+
+  function mkInv(o) { return { id: 'v' + (++uidN), name: o.name, size: o.size || '', code: o.code || '', amt: o.amt === undefined ? '' : o.amt, used: o.used === undefined ? '' : o.used, st: o.st || 'ok', pct: o.pct || 0, ai: !!o.ai }; }
+  function mkItem(o) {
+    return { id: ++uidN, title: o.title, cur: o.cur || 'CNY', budget: o.budget, detail: o.detail || [], gen: o.gen !== false, date: o.date || '', inv: (o.inv || []).map(mkInv), other: (o.other || []).map(function (x) { return Object.assign({}, x); }), ob: !!o.ob, reason: o.reason || '', plan: o.plan || '' };
+  }
+  function num(v) { return parseFloat(String(v == null ? '' : v).replace(/,/g, '')) || 0; }
+  function r2(n) { return Math.round(n * 100) / 100; }
+  /* 发票使用金额合计；上传中 / 失败的文件不计入 */
+  function usedSum(it) { return r2(it.inv.reduce(function (s, v) { return s + (v.st === 'ok' ? num(v.used) : 0); }, 0)); }
+  function isOver(it) { return usedSum(it) > it.budget; }
+  /* 报销金额 = 超预算开关打开 ? 发票使用金额合计 : min(发票使用金额合计, 预算)；不产生费用时为 0 */
+  function amountOf(it) { if (!it.gen) return 0; var u = usedSum(it); return it.ob ? u : Math.min(u, it.budget); }
+  function groupSum(items, pick) {
+    var t = {}, ord = [];
+    items.forEach(function (it) { if (!(it.cur in t)) { t[it.cur] = 0; ord.push(it.cur); } t[it.cur] = r2(t[it.cur] + pick(it)); });
+    return { t: t, ord: ord };
+  }
+  function sumHtml(g, big) {
+    if (!g.ord.length) return '—';
+    return g.ord.map(function (c) { return big ? '<div class="total-row"><span class="subtle">' + CUR[c][1] + '</span><span class="amount-lg">' + K.money(g.t[c], c) + '</span></div>' : '<div>' + K.money(g.t[c], c) + ' <small class="subtle">' + CUR[c][1] + '</small></div>'; }).join('');
+  }
+
+  /* ---------------- 报销项：发票行、超预算块、其他附件 ---------------- */
+  var fmt2 = function (v) { return v === '' || v == null ? '' : num(v).toFixed(2); };
+  function dz(attr, text, hint) {
+    return '<div class="dropzone" ' + attr + ' style="padding:12px;flex-direction:row;gap:10px;margin-bottom:8px"><span class="dz-ic" style="width:28px;height:28px">' + I('cloud-upload', 14) + '</span><span><b>' + text + '</b> <span class="hint">' + hint + '</span></span></div>';
+  }
+  function invRow(it, v, dis) {
+    var s = CUR[it.cur][0], del = dis ? '' : '<button type="button" class="btn ghost icon sm" data-inv-del aria-label="移除">' + I('x', 14) + '</button>';
+    var head = function (ic, sub) { return '<div class="inv-hd">' + ic + '<div class="nm"><b>' + esc(v.name) + '</b><small>' + sub + '</small></div>'; };
+    if (v.st === 'up') return '<div class="rb-inv up" data-inv="' + v.id + '">' + head(I('loader-circle', 18, 'spin'), esc(v.size) + ' · 上传中 ' + v.pct + '%') + del + '</div><div class="progress sm" style="margin-top:8px"><i style="width:' + v.pct + '%"></i></div></div>';
+    if (v.st === 'err') return '<div class="rb-inv err" data-inv="' + v.id + '">' + head('<span style="color:var(--destructive)">' + I('circle-alert', 18) + '</span>', '<span style="color:var(--destructive)">上传失败：网络中断</span>') + '<button type="button" class="btn ghost sm" data-inv-retry>' + I('refresh-cw', 13) + '重试</button>' + del + '</div></div>';
+    var bad = num(v.amt) > 0 && num(v.used) > num(v.amt);
+    var f = function (k, lb, val, money, inval) { return '<div><span class="lb">' + lb + (dis ? '' : '<span class="req">*</span>') + '</span><div class="input sm' + (inval ? ' invalid' : '') + '"><input' + (money ? ' class="num" inputmode="decimal" style="text-align:right"' : '') + ' data-inv-f="' + k + '" value="' + esc(money ? fmt2(val) : val) + '" placeholder="' + (money ? '0.00' : '请输入发票号码') + '"' + (dis ? ' readonly' : '') + '></div></div>'; };
+    return '<div class="rb-inv" data-inv="' + v.id + '">' + head(I('file-text', 18), esc(v.size)) + (v.ai ? '<span class="ai-tag">' + I('sparkles', 10) + 'AI 识别</span>' : '') + del + '</div><div class="inv-grid">' + f('code', '发票号码', v.code, false) + f('amt', '发票金额（' + s + '）', v.amt, true) + f('used', '使用金额（' + s + '）', v.used, true, bad) + '</div>' + (bad ? '<span class="err-msg">' + I('circle-alert', 13) + '使用金额不能超过发票金额</span>' : '') + '</div>';
+  }
+  function invList(it, dis) {
+    if (!it.inv.length) return dis ? '<div class="subtle" style="padding:6px 0">暂无发票附件</div>' : '';
+    return it.inv.map(function (v) { return invRow(it, v, dis); }).join('');
+  }
+  function othRows(it, dis) {
+    if (!it.other.length) return dis ? '<div class="subtle" style="padding:2px 0">暂无其他附件</div>' : '';
+    return it.other.map(function (x, k) { return '<div class="file-row" data-oth="' + k + '"><span class="file-ic ' + x.k + '">' + x.k.toUpperCase().slice(0, 3) + '</span><div class="fr-main"><span class="fr-name">' + esc(x.n) + '</span><span class="fr-meta num">' + esc(x.m) + '</span></div><button type="button" class="btn ghost icon sm" data-pv="' + esc(x.n) + '" aria-label="预览">' + I('eye', 14) + '</button>' + (dis ? '' : '<button type="button" class="btn ghost icon sm" data-oth-del aria-label="移除">' + I('x', 14) + '</button>') + '</div>'; }).join('');
+  }
+  /* 超预算块：仅当发票使用金额合计 > 预算时可打开；关闭时原因与调整方案清空（对应真实 ReimbursementItemCard） */
+  function obHtml(it, dis) {
+    var over = isOver(it), diff = r2(Math.abs(it.budget - usedSum(it)));
+    var sw = '<div class="rb-sw">' + (over ? '<span style="color:var(--warning-text)">' + I('triangle-alert', 16) + '</span>' : '') + '<button type="button" class="switch' + (it.ob ? ' on' : '') + '" data-sw="ob" aria-pressed="' + !!it.ob + '"' + (!over || dis ? ' disabled style="opacity:.5"' : '') + '></button><span class="rb-lb' + (over ? ' on' : '') + '">是否超预算</span>' + (over ? '<span class="rb-tip">（报销金额已超出预算，请确认）</span>' : '') + '</div>';
+    if (!it.ob) return '<div class="rb-ob" data-ob>' + sw + '</div>';
+    var rs = [{ field_name: 'reason', field_label: '超预算原因', field_type: 'textarea', rows: 3, field_required: dis ? 0 : 1, disabled: dis, value: it.reason, placeholder: '请详细说明超预算的原因...' }, { field_name: 'plan', field_label: '预算调整方案（如有）', field_type: 'textarea', rows: 3, disabled: dis, value: it.plan, placeholder: '请描述预算调整方案...' }];
+    return '<div class="rb-ob" data-ob>' + sw + '<div class="rb-ob-box"><div class="st"><div><div class="k">超预算金额</div><div class="v">' + K.money(diff, it.cur) + '</div></div><div><div class="k">超预算比例</div><div class="v">' + (it.budget > 0 ? (diff / it.budget * 100).toFixed(2) : '0.00') + '%</div></div></div>' + F.group(rs, { prefix: 'r' + it.id, cols: 1 }) + '</div></div>';
+  }
+
+  /* ---------------- 报销项：卡片外壳与联动 ---------------- */
+  function itemOf(id) { return RS.items.filter(function (x) { return x.id === +id; })[0]; }
+  function elOf(it) { return host.querySelector('[data-item="' + it.id + '"]'); }
+  function itemBody(it, dis) {
+    var s = CUR[it.cur][0], p = { prefix: 'r' + it.id };
+    var det = it.detail.length ? '<div class="rb-detail"><h4>费用详情</h4>' + it.detail.map(function (d) { return '<div class="r2"><span>' + esc(d[0]) + '：</span><span>' + esc(d[1] || '—') + '</span></div>'; }).join('') + '</div>' : '';
+    if (!it.gen) return det + '<div class="rb-off-tip">该报销项未产生费用：发生日期、金额与附件无需填写，计入报销总计的金额为 0。</div>';
+    var f1 = F.field({ field_name: 'date', field_label: '实际发生日期', field_type: 'date', field_required: dis ? 0 : 1, disabled: dis, value: it.date, placeholder: '年/月/日' }, p);
+    var f2 = F.field({ field_name: 'amount', field_label: '报销金额（' + s + '）', field_type: 'money', currency: it.cur, readonly: true, field_required: dis ? 0 : 1, value: fmt2(amountOf(it)) }, p);
+    return det + '<div class="form-grid" style="--cols:2">' + f1 + f2 + '</div><div class="rb-budget"><span></span><span>' + CUR[it.cur][1] + ' · 预算：' + K.money(it.budget, it.cur) + '</span></div><div class="rb-hint">报销金额 = min(发票使用金额累积, 预算金额)；打开“是否超预算”后按发票使用金额累积计算。</div>' +
+      '<div class="rb-sub">发票附件' + (dis ? '' : '<span style="color:var(--destructive);margin-left:2px">*</span>') + '</div>' + (dis ? '' : dz('data-inv-add', '点击或拖拽上传发票', '支持 PDF、图片，单个文件 ≤ 50 MB，上传后自动识别发票号码与金额')) + '<div data-inv-list>' + invList(it, dis) + '</div>' + obHtml(it, dis) +
+      '<div class="rb-sub">其他附件</div>' + (dis ? '' : dz('data-oth-add', '点击或拖拽上传', '可上传其他证明材料，PDF、图片，单个文件 ≤ 50 MB')) + '<div class="col" style="gap:6px" data-oth-list>' + othRows(it, dis) + '</div>';
+  }
+  function itemCard(it, i, dis) {
+    var sw = '<label class="rb-gen"><button type="button" class="switch' + (it.gen ? ' on' : '') + '" data-sw="gen" aria-pressed="' + !!it.gen + '"' + (dis ? ' disabled style="opacity:.5"' : '') + '></button>产生费用</label>';
+    return '<section class="card rb-item" data-item="' + it.id + '"><div class="card-bd"><div class="rb-hd"><span class="rb-no">' + (i + 1) + '</span><b>报销项 ' + (i + 1) + ' - ' + esc(it.title) + '</b>' + sw + '</div><div data-body>' + itemBody(it, dis) + '</div></div></section>';
+  }
+
+  /* 联动：发票变化 → 报销金额 / 超预算块 / 报销总计 */
+  function recalc() { var a = host.querySelector('[data-total]'); if (a) a.innerHTML = sumHtml(groupSum(RS.items, amountOf), true); }
+  function syncItem(it) {
+    var el = elOf(it); if (!el) return;
+    if (it.ob && !isOver(it)) { it.ob = false; it.reason = ''; it.plan = ''; }
+    var a = el.querySelector('[data-field="amount"] input'); if (a) a.value = fmt2(amountOf(it));
+    var o = el.querySelector('[data-ob]');
+    if (o) { o.insertAdjacentHTML('afterend', obHtml(it, RS.dis)); var n = o.nextElementSibling; o.remove(); K.R(n); }
+    recalc();
+  }
+  function renderBody(it) { var b = elOf(it).querySelector('[data-body]'); b.innerHTML = itemBody(it, RS.dis); K.R(b); recalc(); }
+  function renderInv(it) { var l = elOf(it).querySelector('[data-inv-list]'); l.innerHTML = invList(it, RS.dis); K.R(l); syncItem(it); }
+  function checkInv(it, v) {
+    var row = elOf(it).querySelector('[data-inv="' + v.id + '"]'); if (!row) return;
+    var bad = num(v.amt) > 0 && num(v.used) > num(v.amt), ins = row.querySelectorAll('.inv-grid .input'), er = row.querySelector(':scope > .err-msg');
+    if (ins[2]) ins[2].classList.toggle('invalid', bad);
+    if (bad && !er) { row.insertAdjacentHTML('beforeend', '<span class="err-msg">' + I('circle-alert', 13) + '使用金额不能超过发票金额</span>'); K.R(row); }
+    if (!bad && er) er.remove();
+  }
+
+  /* 发票上传模拟：进度 → AI 识别回填；第 4 个示例文件首次上传会失败，点“重试”后成功 */
+  var SAMPLES = [['滴滴出行电子发票.pdf', '84 KB', 168.5], ['高铁电子客票.pdf', '92 KB', 553], ['酒店住宿发票.pdf', '131 KB', 880], ['餐饮服务发票.png', '248 KB', 326, true]];
+  function repaintInv(it, v) {
+    var el = elOf(it), row = el && el.querySelector('[data-inv="' + v.id + '"]'); if (!row) return false;
+    row.insertAdjacentHTML('afterend', invRow(it, v, RS.dis)); var n = row.nextElementSibling; row.remove(); K.R(n); return true;
+  }
+  function runUp(it, v, s) {
+    var tm = setInterval(function () {
+      v.pct = Math.min(100, v.pct + 20 + Math.round(Math.random() * 15));
+      if (s[3] && !v.tried && v.pct >= 60) { clearInterval(tm); v.tried = true; v.st = 'err'; repaintInv(it, v); return; }
+      if (v.pct >= 100) { clearInterval(tm); v.st = 'ok'; v.ai = true; v.code = '2631100' + String(Math.floor(1000 + Math.random() * 9000)); v.amt = s[2]; v.used = s[2]; repaintInv(it, v); syncItem(it); return; }
+      if (!repaintInv(it, v)) clearInterval(tm);
+    }, 350);
+  }
+  function addInv(it) {
+    var s = SAMPLES[it.inv.length % SAMPLES.length], v = mkInv({ name: s[0], size: s[1], st: 'up', pct: 0 });
+    v.sample = s; it.inv.push(v); renderInv(it); runUp(it, v, s);
+  }
+  function retryInv(it, v) { v.st = 'up'; v.pct = 0; repaintInv(it, v); runUp(it, v, v.sample); }
+
+  /* ---------------- 报销单页：新建 / 详情 / 编辑（同一页，状态决定是否只读）---------------- */
+  var PMS = ['陈静', '王磊'], MEMBERS = ['张伟', '王芳', '刘洋', '赵敏', '王磊'], DEPTS = ['临床运营部', '医学部', '质量保证部', '财务部'];
+  function kv(k, v, st) { return '<div' + (st ? ' style="' + st + '"' : '') + '><div class="k">' + k + '</div><div class="v">' + (v === '' || v == null ? '—' : v) + '</div></div>'; }
+  function addMonths(s, n) { var d = new Date(s + 'T00:00:00'); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function initState(mode, id) {
+    var r = mode === 'new' ? null : rowOf(id), m = META[id] || {};
+    var info = r ? { appNo: r.appNo, user: r.user, purpose: r.purpose, ps: r.ps, pe: r.pe } : INFO[id];
+    var items = (r ? ITEMS[id] : ITEMS['new' + id]) || [];
+    RS = { mode: mode, id: id, row: r, info: info, dis: !!r && !EDITABLE[r.st], who: m.who || 'self', user: m.user || '', dept: m.dept || '', pm: m.pm || '', a0: r ? r.as : info.ps, a1: r ? r.ae : info.pe, items: items.map(function (o) { return mkItem(o); }) };
+  }
+  function noticeHtml() {
+    var r = RS.row;
+    if (!r) return '<div class="rb-notice">' + I('info', 15) + '本报销单关联费用申请 ' + esc(RS.info.appNo) + '。实际发生日期默认取计划发生日期；发票上传后自动识别号码与金额，报销金额 = min(发票使用金额累积, 预算)。</div>';
+    if (r.st === 2) return '<div class="rb-notice warn">' + I('circle-alert', 15) + '项目经理 陈静 已拒绝：发票使用金额与报销金额不一致，请核对后重新提交。</div>';
+    if (r.st === 4) return '<div class="rb-notice warn">' + I('rotate-ccw', 15) + '审批已撤销，可修改后重新提交。</div>';
+    if (r.st === 1) return '<div class="rb-notice">' + I('clock-3', 15) + '审批中，暂不可编辑。如需修改，请先在列表中“撤销审批”。</div>';
+    return '';
+  }
+  function basicCard() {
+    var d = RS.dis, p = RS.info, b = groupSum(RS.items, function (it) { return it.budget; }), o = { prefix: 'rb' };
+    var plan = F.field({ field_name: 'plan', field_label: '计划发生日期', field_type: 'daterange', disabled: true, value: [p.ps, p.pe] }, o);
+    var act = F.field({ field_name: 'actual', field_label: '实际发生日期', field_type: 'daterange', field_required: d ? 0 : 1, disabled: d, value: [RS.a0, RS.a1], hint: d ? '' : '结束日期不能超过计划结束日期后 2 个月（' + addMonths(p.pe, 2) + '）' }, o);
+    return K.section('基本信息', '<div class="kv-grid">' + kv('申请编号', esc(p.appNo)) + kv('申请人', esc(p.user)) + kv('预算总额', sumHtml(b, false)) + '</div><div class="form-grid" style="--cols:2;margin-top:16px">' + plan + act + '</div><div style="margin-top:16px">' + kv('费用目的', esc(p.purpose)) + '</div>', { tools: RS.row ? K.status(ST, RS.row.st) : '' });
+  }
+  function itemsBlock() {
+    if (!RS.items.length) return '<section class="card"><div class="card-bd subtle" style="text-align:center;padding:28px 0">暂无报销明细</div></section>';
+    return '<div class="stack" data-items>' + RS.items.map(function (it, i) { return itemCard(it, i, RS.dis); }).join('') + '</div>';
+  }
+  function totalCard() {
+    var g = groupSum(RS.items, amountOf);
+    return K.section('报销总计', '<div data-total>' + (g.ord.length ? sumHtml(g, true) : '<div class="total-row"><span class="subtle">人民币 (CNY)</span><span class="amount-lg">' + K.money(0, 'CNY') + '</span></div>') + '</div>');
+  }
+  function personInner() {
+    var d = RS.dis, req = d ? 0 : 1, o = { prefix: 'rb' };
+    var h = F.field({ field_name: 'who', field_label: '实际报销人', field_type: 'select', field_required: req, disabled: d, field_options: [{ label: '本人', value: 'self' }, { label: '他人待报', value: 'other' }], value: RS.who }, o);
+    if (RS.who === 'other') h += F.field({ field_name: 'user', field_label: '待报人员', field_type: 'user', field_required: req, disabled: d, field_options: MEMBERS, value: RS.user, placeholder: '请选择待报人员' }, o) + F.field({ field_name: 'dept', field_label: '部门', field_type: 'select', field_required: req, disabled: d, field_options: DEPTS, value: RS.dept, placeholder: '请选择部门' }, o);
+    return h;
+  }
+  function personCard() { return K.section('报销信息', '<div class="form-grid" style="--cols:2" data-person>' + personInner() + '</div>'); }
+  function fillPerson() { var b = host.querySelector('[data-person]'); if (b) { b.innerHTML = personInner(); K.R(b); } }
+  function approverCard() {
+    return K.section('审批信息', '<div class="form-grid" style="--cols:2">' + F.field({ field_name: 'pm', field_label: '审批人', field_type: 'user', field_required: RS.dis ? 0 : 1, disabled: RS.dis, field_options: PMS, value: RS.pm, placeholder: '请选择审批人', hint: RS.dis ? '' : '可选本项目的项目经理（PM）或副项目经理（APM）' }, { prefix: 'rb' }) + '</div>');
+  }
+
+  /* ---------------- 报销单页：校验与提交 ---------------- */
+  function fail(msg, el) { if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return msg; }
+  function refOth(it) { var l = elOf(it).querySelector('[data-oth-list]'); l.innerHTML = othRows(it, false); K.R(l); }
+  function check() {
+    if (F.validate(host)) return '请检查表单填写是否完整';
+    var max = addMonths(RS.info.pe, 2);
+    if (RS.a1 && RS.a1 > max) return fail('实际发生日期的结束日期不能超过计划结束日期后 2 个月（' + max + '）', host.querySelector('[data-field=actual]'));
+    if (!RS.items.length) return '暂无可报销的报销项';
+    if (RS.items.every(function (it) { return !it.gen; })) return fail('至少需要一个报销项产生费用', elOf(RS.items[0]));
+    for (var i = 0; i < RS.items.length; i++) {
+      var it = RS.items[i], el = elOf(it), n = '报销项 ' + (i + 1) + '：';
+      if (!it.gen) continue;
+      if (!it.inv.length) return fail(n + '请上传发票附件', el);
+      for (var j = 0; j < it.inv.length; j++) {
+        var v = it.inv[j], q = '发票“' + v.name + '”';
+        if (v.st !== 'ok') return fail(n + q + '尚未上传完成或上传失败，请重试或移除', el);
+        if (!v.code) return fail(n + '请填写' + q + '的发票号码', el);
+        if (num(v.amt) <= 0) return fail(n + '请填写' + q + '的有效发票金额', el);
+        if (num(v.used) <= 0) return fail(n + '请填写' + q + '的有效使用金额', el);
+        if (num(v.used) > num(v.amt)) return fail(n + q + '的使用金额不能超过发票金额', el);
+      }
+      if (amountOf(it) <= 0) return fail(n + '请输入有效的报销金额', el);
+    }
+    return '';
+  }
+  function commit(st) {
+    var b = groupSum(RS.items, function (it) { return it.budget; }), a = groupSum(RS.items, amountOf), r = RS.row;
+    var patch = { st: st, as: RS.a0, ae: RS.a1, created: '2026-11-27 10:24:36', app: b.ord.map(function (c) { return [c, b.t[c]]; }), rb: a.ord.map(function (c) { return [c, a.t[c]]; }) };
+    if (r) Object.assign(r, patch);
+    else { var nid = Math.max.apply(null, ROWS.map(function (x) { return x.id; })) + 1; r = Object.assign({ id: nid, no: 'BX-2026-00' + nid, user: RS.who === 'other' ? RS.user : ME, appNo: RS.info.appNo, purpose: RS.info.purpose, ps: RS.info.ps, pe: RS.info.pe }, patch); ROWS.unshift(r); RS.row = r; RS.id = nid; }
+    ITEMS[r.id] = RS.items; META[r.id] = { pm: RS.pm, who: RS.who, user: RS.user, dept: RS.dept };
+    return r;
+  }
+  function act(k, btn) {
+    if (k === 'submit') { var err = check(); if (err) { window.toast({ type: 'danger', title: err, desc: '已定位到未完成的位置' }); return; } }
+    K.busy(btn, 800).then(function () {
+      var r = commit(k === 'submit' ? 1 : 0);
+      window.toast({ type: 'success', title: k === 'submit' ? '已提交审批' : '已保存为草稿', desc: r.no + (k === 'submit' ? ' 已进入项目经理审批流程' : '') });
+      go('list');
+    });
+  }
+
+  /* ---------------- 报销单页：视图与事件 ---------------- */
+  function itOf(t) { var c = t.closest('[data-item]'); return c ? itemOf(c.getAttribute('data-item')) : null; }
+  function invOf(it, t) { var row = t.closest('[data-inv]'), vid = row ? row.getAttribute('data-inv') : ''; return it.inv.filter(function (v) { return v.id === vid; })[0]; }
+  var OTH = [['补充说明.pdf', '156 KB', 'pdf'], ['费用说明.docx', '38 KB', 'doc'], ['现场照片.png', '420 KB', 'png']];
+  function onBlur(e) {
+    var t = e.target;
+    if (t.matches && t.matches('[data-inv-f="amt"],[data-inv-f="used"]') && t.value.trim()) t.value = fmt2(t.value);
+  }
+  function viewForm(mode, id) {
+    initState(mode, id);
+    var r = RS.row, dis = RS.dis;
+    var tools = r && r.st !== 0 ? '<button type="button" class="btn" data-dl-detail>' + I('download', 15) + '下载报销明细</button>' : '';
+    var foot = dis ? '' : '<div class="foot-bar"><span class="subtle" style="font-size:12px">保存为草稿时不校验必填项；提交后进入项目经理审批</span><span class="sp"></span><button type="button" class="btn" data-back>取消</button><button type="button" class="btn" data-fact="save">保存</button><button type="button" class="btn primary" data-fact="submit">' + I('send', 15) + '提交</button></div>';
+    host.innerHTML = '<div class="view-hd"><button type="button" class="btn ghost icon" data-back aria-label="返回">' + I('arrow-left', 18) + '</button><h2>' + (mode === 'new' ? '费用报销' : '费用报销详情') + '</h2><span class="sp"></span>' + tools + '</div>' +
+      '<div class="stack">' + noticeHtml() + basicCard() + itemsBlock() + totalCard() + personCard() + approverCard() + '</div>' + foot;
+    K.R(host);
+    host.onclick = function (e) {
+      var t, it, v;
+      if (e.target.closest('[data-back]')) { if (RS.mode === 'new') window.location.href = 'expense-application.html'; else go('list'); return; }
+      if ((t = e.target.closest('[data-fact]'))) { act(t.getAttribute('data-fact'), t); return; }
+      if (e.target.closest('[data-dl-detail]')) { window.toast({ type: 'success', title: '已开始下载', desc: '报销明细.xlsx' }); return; }
+      if ((t = e.target.closest('[data-pv]'))) { window.toast({ type: 'info', title: '预览附件', desc: t.getAttribute('data-pv') }); return; }
+      if (!(it = itOf(e.target))) return;
+      if ((t = e.target.closest('[data-sw]'))) {
+        if (t.disabled) return;
+        if (t.getAttribute('data-sw') === 'gen') {
+          it.gen = !it.gen;
+          if (!it.gen) { it.date = ''; it.inv = []; it.other = []; it.ob = false; it.reason = ''; it.plan = ''; }
+          renderBody(it);
+        } else if (isOver(it)) {
+          it.ob = !it.ob;
+          if (!it.ob) { it.reason = ''; it.plan = ''; }
+          syncItem(it);
+        }
+      }
+      else if (e.target.closest('[data-inv-add]')) addInv(it);
+      else if (e.target.closest('[data-oth-add]')) { var o = OTH[it.other.length % OTH.length]; it.other.push({ n: o[0], m: o[1], k: o[2] }); refOth(it); }
+      else if ((t = e.target.closest('[data-oth-del]'))) { it.other.splice(+t.closest('[data-oth]').getAttribute('data-oth'), 1); refOth(it); }
+      else if (e.target.closest('[data-inv-del]')) { v = invOf(it, e.target); it.inv = it.inv.filter(function (x) { return x !== v; }); renderInv(it); }
+      else if (e.target.closest('[data-inv-retry]')) { v = invOf(it, e.target); if (v) retryInv(it, v); }
+    };
+    host.onchange = function (e) {
+      var t = e.target, v = e.detail && e.detail.value, sid = t.id || '', it;
+      if (sid === 'rb_who' && v) { RS.who = v; if (v === 'self') { RS.user = ''; RS.dept = ''; } fillPerson(); }
+      else if (sid === 'rb_user' && v) RS.user = v;
+      else if (sid === 'rb_dept' && v) RS.dept = v;
+      else if (sid === 'rb_pm' && v) RS.pm = v;
+      else if (t.classList && t.classList.contains('picker')) {
+        var ins = t.querySelectorAll('input'), fd = t.closest('.field'), name = fd ? fd.getAttribute('data-field') : '';
+        if (name === 'actual') { RS.a0 = ins[0].value; if (!ins[1].value || ins[1].value < RS.a0) ins[1].value = RS.a0; RS.a1 = ins[1].value; }
+        else if (name === 'date' && (it = itOf(t))) it.date = ins[0].value;
+      }
+    };
+    host.oninput = function (e) {
+      var t = e.target, m = (t.id || '').match(/^r(\d+)_(reason|plan)$/), it, v;
+      if (m && (it = itemOf(m[1]))) { if (m[2] === 'reason') it.reason = t.value; else it.plan = t.value; return; }
+      if (t.matches && t.matches('[data-inv-f]') && (it = itOf(t)) && (v = invOf(it, t))) {
+        var k = t.getAttribute('data-inv-f');
+        v[k] = t.value;
+        if (k !== 'code') { checkInv(it, v); syncItem(it); }
+      }
+    };
+  }
+
+
+  /* ---------------- 路由：#list / #detail-63 / #new-185（185 为费用申请 id，对应列表页“申请报销”入口）---------------- */
+  host.addEventListener('focusout', onBlur);
+  function show(view, id) {
+    host.onclick = host.onchange = host.oninput = null;
+    L = null; RS = null;
+    if (view === 'detail' && rowOf(id)) viewForm('detail', id);
+    else if (view === 'new' && INFO[id]) viewForm('new', id);
+    else viewList();
+    var sc = document.querySelector('.main-scroll'); if (sc) sc.scrollTop = 0;
+  }
+  function hashOf(view, id) {
+    if (view === 'detail' && rowOf(id)) return '#detail-' + id;
+    if (view === 'new' && INFO[id]) return '#new-' + id;
+    return '';
+  }
+  function go(view, id) {
+    show(view, id);
+    try { history.replaceState(null, '', location.pathname + location.search + hashOf(view, id)); } catch (e) { /* file:// 下忽略 */ }
+  }
+  function fromHash() {
+    var p = location.hash.replace('#', '').split('-');
+    if (p[0] === 'detail' || p[0] === 'new') show(p[0], +p[1]);
+    else show('list');
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

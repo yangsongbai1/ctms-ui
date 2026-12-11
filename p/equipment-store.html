@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 库存管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 项目 › 物资设备管理 › 库存管理：设备 / 物资 / 低值易耗品 / 重复使用物资 四类库存 */
+window.PAGE = { ctx: "project", top: "project", active: "eq_store", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["物资设备管理"], ["库存管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .es-low{display:inline-flex;align-items:center;gap:4px;margin-left:6px;height:18px;padding:0 6px;border-radius:4px;font-size:11px;background:var(--danger-bg);color:var(--danger-text);vertical-align:1px}
+  .es-low svg{width:11px;height:11px}
+  .es-qty{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+  .es-bar{width:56px;height:4px;border-radius:2px;background:var(--muted);overflow:hidden}
+  .es-bar i{display:block;height:100%;border-radius:2px;background:var(--primary)}
+  .es-bar.low i{background:var(--destructive)}
+  .es-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .es-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--border);background:var(--card);font-size:12px}
+  .es-chip b{font:600 12px var(--font-num);color:var(--primary-text)}
+  .es-cycle{display:flex;gap:8px;align-items:center}.es-cycle .input{width:90px}.es-cycle .select{width:110px}
+  .es-sns{display:flex;flex-direction:column;gap:4px;padding:4px 0}
+  .es-sns .input{width:100%;height:26px}
+  .es-new td.cell-edit{min-width:84px}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以找出低于预警阈值的库存、按中心汇总设备使用情况，或根据各中心入组进度预测下季度需要补充的耗材。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="triangle-alert" data-s="15"></i>哪些库存低于预警阈值</button>
+    <button><i data-i="trending-up" data-s="15"></i>预测下季度采血管用量</button>
+  </div>
+</template>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), TODAY = "2026-11-27";
+  var KIND = { eq: ["设备库存", "设备", "monitor-cog"], mt: ["物资库存", "物资", "package"], lv: ["低值易耗品库存", "低值易耗品", "test-tubes"], rp: ["重复使用物资库存", "重复使用物资", "recycle"] };
+  var UNITS = ["台", "个", "套", "箱", "包", "支", "盒", "瓶", "袋", "份", "本"];
+  var CU = { m: "月", q: "季度", y: "年" };
+  var DST = { 1: ["success", "在库"], 2: ["info", "使用中"], 3: ["", "已回收", "outline"], 4: ["", "已报废", "dashed"], 5: ["warning", "已借予", "outline"] };
+  var CAL = { 1: ["success", "合格"], 2: ["danger", "不合格"], 0: ["", "无记录", "dashed"] };
+  /* 库存：use 使用中；dist [中心序号, 数量] */
+  var INV = {
+    eq: [
+      { id: 1, name: "低温离心机", spec: "Eppendorf 5427R", unit: "台", total: 6, use: 4, cal: { n: 1, u: "y" }, th: 20, dist: [[0, 1], [3, 1], [4, 1], [1, 1]] },
+      { id: 2, name: "医用冷藏箱（2-8℃）", spec: "海尔 HYC-310", unit: "台", total: 8, use: 7, cal: { n: 6, u: "m" }, th: 20, dist: [[0, 2], [1, 2], [2, 1], [5, 2]] },
+      { id: 3, name: "温度记录仪", spec: "Elitech RC-5+", unit: "个", total: 30, use: 18, cal: { n: 1, u: "y" }, th: 15, dist: [[0, 4], [1, 4], [2, 3], [3, 3], [4, 2], [5, 2]] },
+      { id: 4, name: "十二导联心电图机", spec: "光电 ECG-2350", unit: "台", total: 3, use: 1, cal: { n: 1, u: "y" }, th: 30, dist: [[3, 1]] },
+      { id: 5, name: "电子血压计", spec: "欧姆龙 HBP-1320", unit: "台", total: 8, use: 8, cal: null, th: 10, dist: [[0, 2], [1, 2], [2, 2], [6, 2]] }
+    ],
+    mt: [
+      { id: 11, name: "研究方案", spec: "版本: V3.1 / 版本日期: 2025-12-17", unit: "份", total: 60, use: 46, th: 20, dist: [[0, 8], [1, 8], [2, 6], [3, 6], [4, 6], [5, 6], [6, 6]] },
+      { id: 12, name: "知情同意书", spec: "版本: V2.0 / 版本日期: 2025-10-08", unit: "份", total: 400, use: 362, th: 15, dist: [[0, 80], [1, 60], [2, 52], [3, 50], [4, 40], [5, 40], [6, 40]] },
+      { id: 13, name: "受试者日记卡", spec: "版本: V1.0 / 版本日期: 2025-08-12", unit: "本", total: 200, use: 96, th: 20, dist: [[0, 30], [1, 24], [4, 12], [3, 30]] }
+    ],
+    lv: [
+      { id: 21, name: "EDTA 采血管", spec: "BD 2ml 紫帽", unit: "盒", total: 120, use: 108, price: 86, th: 15, dist: [[0, 30], [1, 24], [2, 20], [3, 18], [4, 16]] },
+      { id: 22, name: "干冰", spec: "食品级 颗粒 10kg", unit: "箱", total: 24, use: 12, price: 260, th: 25, dist: [[0, 4], [1, 4], [2, 4]] },
+      { id: 23, name: "标本袋", spec: "生物安全 95kPa", unit: "包", total: 60, use: 22, price: 45, th: 20, dist: [[0, 8], [2, 8], [3, 6]] }
+    ],
+    rp: [
+      { id: 31, name: "冷链运输箱", spec: "12L EPS 保温箱", unit: "个", total: 40, use: 26, price: 120, th: 20, dist: [[0, 6], [1, 6], [2, 5], [3, 5], [4, 4]] },
+      { id: 32, name: "温控冰排", spec: "-20℃ 预冷 600ml", unit: "个", total: 80, use: 70, price: 18, th: 15, dist: [[0, 20], [1, 20], [2, 16], [3, 14]] }
+    ]
+  };
+  var tab = "eq";
+  var stock = function (r) { return r.total - r.use; };
+  var low = function (r) { return r.total && stock(r) / r.total * 100 <= r.th; };
+
+  /* 设备详情：每台设备 */
+  function units(r) {
+    var pre = r.spec.split(" ")[1] || "SN", out = [], k = 0;
+    r.dist.forEach(function (d) { for (var i = 0; i < d[1]; i++) out.push({ sn: pre + "-24-" + String(301 + k++).padStart(4, "0"), si: d[0], st: 2 }); });
+    while (out.length < r.total) out.push({ sn: pre + "-24-" + String(301 + k++).padStart(4, "0"), si: null, st: out.length === r.total - 1 && r.total > 4 ? 3 : 1 });
+    out.forEach(function (u, i) { u.dip = i % 3 !== 2; u.in = "2026-0" + (3 + (i % 6)) + "-1" + (i % 9); if (r.cal) { u.last = "2026-0" + (2 + (i % 7)) + "-0" + (1 + (i % 8)); u.cr = i === 2 ? 2 : i === out.length - 1 ? 0 : 1; if (u.cr === 0) u.last = ""; } });
+    return out;
+  }
+  function detail(r) {
+    var eq = tab === "eq";
+    if (eq) {
+      var us = units(r), addC = function (s) { if (!s || !r.cal) return "-"; var d = new Date(s + "T00:00:00"); d.setMonth(d.getMonth() + r.cal.n * (r.cal.u === "y" ? 12 : r.cal.u === "q" ? 3 : 1)); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+      K.dialog({ size: "lg", title: r.name + "（" + r.spec + "）- 设备列表", desc: "共 " + r.total + " " + r.unit + " · 在库 " + stock(r) + " · 使用中 " + r.use, icon: "monitor-cog", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+        body: '<div class="label" style="margin-bottom:8px">使用中设备分布</div><div class="es-chips">' + r.dist.map(function (d) { return '<span class="es-chip">' + I("hospital", 13) + C.SITES[d[0]].no + " " + esc(C.SITES[d[0]].name) + " <b>" + d[1] + " " + r.unit + "</b></span>"; }).join("") + "</div>" +
+          '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius);max-height:360px"><table class="tbl"><thead><tr><th>设备编号/SN</th><th>是否DIP管理</th><th>状态</th><th>所属中心</th><th>入库时间</th>' + (r.cal ? "<th>最近校准</th><th>下次校准</th><th>校准结果</th><th></th>" : "") + "</tr></thead><tbody>" +
+          us.map(function (u) { return '<tr><td class="num">' + u.sn + "</td><td>" + (u.dip ? "是" : "否") + "</td><td>" + K.status(DST, u.st) + "</td><td>" + (u.si == null ? '<span class="subtle">项目库房</span>' : C.SITES[u.si].no + " " + esc(C.SITES[u.si].name)) + '</td><td class="num">' + u.in + "</td>" +
+            (r.cal ? '<td class="num">' + (u.last || "-") + '</td><td class="num">' + addC(u.last) + "</td><td>" + K.status(CAL, u.cr) + '</td><td class="r"><a class="btn ghost sm" href="equipment-calibration.html?scope=project">' + I("history", 13) + "校准历史</a></td>" : "") + "</tr>"; }).join("") + "</tbody></table></div>" });
+    } else {
+      K.dialog({ size: "lg", title: r.name + " - 中心分布", desc: esc(r.spec) + " · 共 " + r.total + " " + r.unit, icon: KIND[tab][2], footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+        body: '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>中心</th><th class="r">已出库数量</th><th>最近出库日期</th><th>接收状态</th></tr></thead><tbody>' +
+          r.dist.map(function (d, i) { return "<tr><td>" + C.SITES[d[0]].no + " " + esc(C.SITES[d[0]].name) + '</td><td class="r num">' + d[1] + " " + r.unit + '</td><td class="num">2026-11-' + String(20 - i * 2).padStart(2, "0") + "</td><td>" + (i === 1 ? K.status({ 1: ["warning", "部分接收"] }, 1) : K.status({ 1: ["success", "已接收"] }, 1)) + "</td></tr>"; }).join("") + "</tbody></table></div>" });
+    }
+  }
+  function edit(r) {
+    var eq = tab === "eq";
+    var api = K.dialog({ title: "编辑" + KIND[tab][1], desc: esc(r.name) + " · " + esc(r.spec), icon: "pencil", okText: "保存",
+      body: F.group([{ field_name: "th", field_label: "预警阈值（%）", field_type: "number", field_required: 1, value: r.th, hint: "当库存占比低于此阈值时会发预警（0-100）" }], { cols: 1, prefix: "ed" }) +
+        (eq ? '<div style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "cal", field_label: "该设备需要定期校准", field_type: "radio", field_required: 1, value: r.cal ? "1" : "0", field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }] }], { cols: 1, prefix: "ed" }) + "</div>" +
+          '<div class="field" data-cyc style="margin-top:var(--form-gap-y)"' + (r.cal ? "" : " hidden") + '><label class="label" for="ed_cn">校准周期<span class="req" aria-hidden="true">*</span></label><div class="es-cycle"><div class="input"><input id="ed_cn" class="num" inputmode="numeric" value="' + (r.cal ? r.cal.n : 1) + '"></div><div class="select" id="ed_cu" data-select data-opts="' + esc(JSON.stringify([{ label: "年", value: "y" }, { label: "季度", value: "q" }, { label: "月", value: "m" }])) + '"><span class="val">' + CU[r.cal ? r.cal.u : "y"] + "</span>" + I("chevron-down", 15, "chev") + '</div><span class="subtle">/次</span></div></div>' : ""),
+      onOk: function () {
+        var th = +document.getElementById("ed_th").value; if (!(th >= 0 && th <= 100)) { window.toast({ type: "danger", title: "预警阈值需在 0-100 之间" }); return true; }
+        r.th = th;
+        if (eq) { var on = document.querySelector('input[name="ed_cal"]:checked').value === "1"; if (on) { var n = +document.getElementById("ed_cn").value; if (!(n >= 1)) { window.toast({ type: "danger", title: "校准周期需 ≥ 1" }); return true; } r.cal = { n: n, u: { "年": "y", "季度": "q", "月": "m" }[document.querySelector("#ed_cu .val").textContent] }; } else r.cal = null; }
+        render(); window.toast({ type: "success", title: "保存成功", desc: r.name + (low(r) ? " · 当前已低于预警阈值" : "") });
+      } });
+    api.el.addEventListener("change", function (e) { if (e.target.name === "ed_cal") api.el.querySelector("[data-cyc]").hidden = e.target.value !== "1"; });
+  }
+  function addStock() {
+    var kind = tab;
+    function grid(k) {
+      var priced = k === "lv" || k === "rp", eq = k === "eq";
+      var head = [[eq ? "名称" : "名称", 1], [eq ? "规格型号" : "物资信息", 1], ["数量", 1], ["单位", 1]].concat(priced ? [["单价", 1], ["总价", 0], ["商品链接", 0]] : []).concat(eq ? [["编号/序列号", 1]] : []).concat([["备注", 1]]);
+      return '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl bordered es-new"><thead><tr>' + head.map(function (h) { return "<th>" + h[0] + (h[1] ? '<span style="color:var(--destructive);margin-left:2px">*</span>' : "") + "</th>"; }).join("") + '<th style="width:40px"></th></tr></thead><tbody>' + row(k) + "</tbody></table></div>" +
+        '<button type="button" class="btn ghost sm" data-nadd style="margin-top:8px">' + I("plus", 13) + "添加一行</button>";
+    }
+    function row(k) {
+      var priced = k === "lv" || k === "rp", eq = k === "eq";
+      return '<tr><td class="cell-edit"><div class="input sm cell"><input data-n placeholder="名称"></div></td><td class="cell-edit"><div class="input sm cell"><input data-s placeholder="' + (eq ? "规格型号" : "版本 / 规格") + '"></div></td><td class="cell-edit" style="width:80px"><div class="input sm cell"><input class="num" data-q inputmode="numeric" placeholder="≥1"></div></td>' +
+        '<td class="cell-edit" style="width:90px"><div class="select sm cell" data-select data-u data-opts="' + esc(JSON.stringify(UNITS.map(function (u) { return { label: u, value: u }; }))) + '"><span class="val placeholder">单位</span>' + I("chevron-down", 14, "chev") + "</div></td>" +
+        (priced ? '<td class="cell-edit" style="width:90px"><div class="input sm cell"><input class="num" data-p placeholder="0.00"></div></td><td class="r num" data-t>—</td><td class="cell-edit"><div class="input sm cell"><input placeholder="https://"></div></td>' : "") +
+        (eq ? '<td data-sns style="min-width:170px"><span class="subtle" style="font-size:12px">输入数量后逐台填写</span></td>' : "") +
+        '<td class="cell-edit"><div class="input sm cell"><input data-r placeholder="无填写NA"></div></td><td class="c"><button type="button" class="btn ghost icon sm" data-ndel aria-label="删除行">' + I("trash-2", 13) + "</button></td></tr>";
+    }
+    var api = K.dialog({ size: "lg", title: "新增库存", desc: "选择类型后填写入库明细", icon: "package-plus", okText: "确认入库", validate: false,
+      body: '<div class="field"><span class="label">类型<span class="req" aria-hidden="true">*</span></span><div class="choice-row" role="radiogroup">' + Object.keys(KIND).map(function (k) { return '<label class="check radio"><input type="radio" name="ns_k" value="' + k + '"' + (k === kind ? " checked" : "") + '><span class="box"></span>' + KIND[k][1] + "</label>"; }).join("") + '</div></div><div data-grid style="margin-top:var(--form-gap-y)">' + grid(kind) + "</div>",
+      onOk: function () {
+        var bad = false, add = [];
+        api.el.querySelectorAll(".es-new tbody tr").forEach(function (tr) {
+          var need = [tr.querySelector("[data-n]"), tr.querySelector("[data-s]"), tr.querySelector("[data-q]"), tr.querySelector("[data-r]")].concat([].slice.call(tr.querySelectorAll("[data-sn]"))).concat(tr.querySelector("[data-p]") ? [tr.querySelector("[data-p]")] : []);
+          need.forEach(function (i) { var e = !i.value.trim(); i.parentNode.classList.toggle("invalid", e); bad = bad || e; });
+          var u = tr.querySelector("[data-u]"), ue = u.querySelector(".val").classList.contains("placeholder"); u.classList.toggle("invalid", ue); bad = bad || ue;
+          if (!bad) add.push({ id: Date.now() + add.length, name: tr.querySelector("[data-n]").value.trim(), spec: tr.querySelector("[data-s]").value.trim(), unit: u.querySelector(".val").textContent, total: +tr.querySelector("[data-q]").value, use: 0, th: 20, dist: [], cal: kind === "eq" ? { n: 1, u: "y" } : undefined, price: tr.querySelector("[data-p]") ? +tr.querySelector("[data-p]").value : undefined });
+        });
+        if (bad) { window.toast({ type: "danger", title: "请完善入库明细", desc: kind === "eq" ? "设备需逐台填写编号/序列号" : "" }); return true; }
+        add.forEach(function (x) { var same = INV[kind].filter(function (r) { return r.name === x.name && r.spec === x.spec; })[0]; if (same) same.total += x.total; else INV[kind].unshift(x); });
+        tab = kind; render(); window.toast({ type: "success", title: "入库成功", desc: KIND[kind][1] + " " + add.length + " 项" });
+      } });
+    api.el.addEventListener("change", function (e) { if (e.target.name === "ns_k") { kind = e.target.value; var g = api.el.querySelector("[data-grid]"); g.innerHTML = grid(kind); K.R(g); } });
+    api.el.addEventListener("click", function (e) {
+      if (e.target.closest("[data-nadd]")) { var tb = api.el.querySelector(".es-new tbody"); tb.insertAdjacentHTML("beforeend", row(kind)); K.R(tb); }
+      else if (e.target.closest("[data-ndel]")) { var trs = api.el.querySelectorAll(".es-new tbody tr"); if (trs.length > 1) e.target.closest("tr").remove(); }
+    });
+    api.el.addEventListener("input", function (e) {
+      var tr = e.target.closest("tr"); if (!tr || !tr.closest(".es-new")) return;
+      if (e.target.matches("[data-q],[data-p]")) { var q = +tr.querySelector("[data-q]").value || 0, p = tr.querySelector("[data-p]"), t = tr.querySelector("[data-t]"); if (p && t) t.textContent = q && +p.value ? K.money(q * +p.value) : "—"; }
+      if (e.target.matches("[data-q]")) { var box = tr.querySelector("[data-sns]"); if (!box) return; var n = Math.min(+e.target.value || 0, 12), old = [].map.call(box.querySelectorAll("[data-sn]"), function (s) { return s.value; }); box.innerHTML = n ? '<div class="es-sns">' + Array.from({ length: n }, function (_, i) { return '<div class="input sm"><input class="num" data-sn placeholder="第 ' + (i + 1) + ' 台" value="' + esc(old[i] || "") + '"></div>'; }).join("") + "</div>" : '<span class="subtle" style="font-size:12px">输入数量后逐台填写</span>'; }
+    });
+  }
+
+  function render() {
+    var rows = INV[tab], eq = tab === "eq";
+    var allRows = [].concat(INV.eq, INV.mt, INV.lv, INV.rp);
+    host.innerHTML = K.header({ title: "库存管理", desc: "项目库房的设备与物资库存；在库数量 = 总数量 − 使用中（已出库到中心）", actions: '<button type="button" class="btn primary" data-add>' + I("plus", 15) + "新增库存</button>" }) + '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    var api = K.list(host.querySelector("[data-lst]"), {
+      title: KIND[tab][0], key: "id", rows: rows, searchPh: "搜索名称、规格型号", searchKeys: ["name", "spec"], colsBtn: false,
+      notice: [allRows.filter(low).length && { tone: "danger", icon: "triangle-alert", text: "库存不足 <b>" + allRows.filter(low).length + "</b> 项，低于预警阈值" }],
+      tabs: Object.keys(KIND).map(function (k) { return { key: k, label: KIND[k][0], count: INV[k].length }; }),
+      cols: [
+        { label: "名称", render: function (r) { return '<span style="font-weight:500">' + esc(r.name) + "</span>" + (low(r) ? '<span class="es-low">' + I("triangle-alert", 11) + "库存不足</span>" : ""); } },
+        { label: eq ? "规格型号" : "物资信息", muted: true, render: function (r) { return esc(r.spec); } },
+        { label: "单位", render: function (r) { return r.unit; } },
+        { label: "总数量", align: "r", render: function (r) { return r.total; } },
+        { label: "在库数量", align: "r", render: function (r) { var p = r.total ? Math.round(stock(r) / r.total * 100) : 0; return '<span class="es-qty"><span class="es-bar' + (low(r) ? " low" : "") + '"><i style="width:' + p + '%"></i></span><span' + (low(r) ? ' style="color:var(--danger-text);font-weight:600"' : "") + ">" + stock(r) + "</span></span>"; } },
+        { label: "使用中", align: "r", render: function (r) { return r.use; } }
+      ].concat(eq ? [
+        { label: "需要校准", render: function (r) { return r.cal ? '<span class="badge brand sq">是</span>' : '<span class="badge sq">否</span>'; } },
+        { label: "校准周期", render: function (r) { return r.cal ? r.cal.n + " " + CU[r.cal.u] + "/次" : '<span class="subtle">-</span>'; } }
+      ] : [
+        { label: "中心分布", render: function (r) { return r.dist.length ? '<a href="#" data-dist="' + r.id + '">' + r.dist.length + "个中心</a>" : '<span class="subtle">-</span>'; } }
+      ]).concat([{ label: "预警阈值", align: "r", render: function (r) { return r.th + "%"; } }]),
+      actions: function (r) { return [
+        { key: "view", label: "查看详情", icon: "eye", inline: true, iconOnly: true, run: function () { detail(r); } },
+        { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { edit(r); } },
+        { key: "del", label: "删除", icon: "trash-2", danger: true, run: function () { if (r.use) { window.toast({ type: "warning", title: "无法删除", desc: "该" + KIND[tab][1] + "仍有 " + r.use + " " + r.unit + " 在中心使用中" }); return; } K.confirm({ title: "删除" + KIND[tab][1], danger: true, desc: "确定要删除" + KIND[tab][1] + "「" + esc(r.name) + "」吗？", onOk: function () { INV[tab].splice(INV[tab].indexOf(r), 1); api.remove(r.id); window.toast({ type: "success", title: "删除成功" }); } }); } }
+      ]; },
+      emptyIcon: KIND[tab][2], emptyTitle: "暂无" + KIND[tab][0], emptyDesc: "点击「新增库存」录入，或在设备物资申请中完成项目申请入库。"
+    });
+    host.querySelectorAll("[data-tab]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tab") === tab); b.addEventListener("click", function () { tab = b.getAttribute("data-tab"); render(); }); });
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) {
+    var t;
+    if (e.target.closest("[data-add]")) addStock();
+    else if ((t = e.target.closest("[data-dist]"))) { e.preventDefault(); e.stopPropagation(); detail(INV[tab].filter(function (r) { return r.id === +t.getAttribute("data-dist"); })[0]); }
+  });
+  render();
+});
+</script>
+</body>
+</html>

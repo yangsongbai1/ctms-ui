@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 风险发生记录</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "risk_rec", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["风险管理"], ["风险发生记录"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/risk.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .ro-sub{display:block;margin-top:2px;font-size:12px;color:var(--subtle-foreground)}
+  .ro-owner div{white-space:nowrap;line-height:1.5}
+  .ro-reg{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+  .ro-filter{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以汇总风险发生情况：按关联风险统计发生次数、找出逾期未完成的应急措施，并起草告知申办方的邮件。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>列出进行中且超过 14 天的应急措施</button>
+    <button><i data-i="mail" data-s="15"></i>为 OCC-2026-002 起草告知申办方邮件</button>
+    <button><i data-i="chart-column" data-s="15"></i>按风险分类统计本季度发生次数</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, R = window.RISK, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var regFilter = null;   /* 从风险登记表「发生次数」进入时（#reg-1）只看该风险 */
+
+  /* ---------------- 行操作（RiskEmergencyForm / SubmitApproval / WithdrawApproval / XDeleteDialog）---------------- */
+  function refresh(o) { render(o && o.id); }
+  function submit(o) {
+    var s = R.submitInfo(o, "occ");
+    R.submitDlg({ title: s.title, wf: s.wf, desc: o.num, onOk: function () { o.ap = s.ap; refresh(o); } });
+  }
+  function rowActions(o) {
+    var sub = R.canSubmit(o.ap), ned = R.needEditAppr(o.ap), ing = R.approving(o.ap);
+    return [
+      { key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { R.occDialog({ mode: "view", occ: o }); } },
+      { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, hidden: !sub, run: function () { R.occDialog({ mode: "edit", occ: o, onSave: refresh }); } },
+      { key: "eapp", label: "发起编辑审批", icon: "file-pen-line", inline: true, iconOnly: true, hidden: !ned, run: function () { submit(o); } },
+      { key: "submit", label: o.key === 1 ? "发起关键问题审批" : "发起非关键问题审批", icon: "send", inline: true, iconOnly: true, hidden: !sub, run: function () { submit(o); } },
+      { key: "withdraw", label: "撤销审批", icon: "undo-2", inline: true, iconOnly: true, hidden: !ing, run: function () { R.withdrawDlg(o.num, function () { o.ap = o.ap === 6 ? 9 : 4; refresh(o); }); } },
+      { key: "aph", label: "审批历史", icon: "history", run: function () { R.apHistoryDlg(o.num, R.logsOf(o, "occ")); } },
+      { key: "del", label: "删除", icon: "trash-2", danger: true, sep: true, run: function () {
+        K.confirm({ title: "删除风险发生记录", danger: true, desc: "确定删除 <b>" + esc(o.num) + "</b> 吗？删除后不可恢复。",
+          onOk: function () { R.OCCS.splice(R.OCCS.indexOf(o), 1); window.toast({ type: "success", title: "删除成功", desc: o.num }); render(); } });
+      } }
+    ];
+  }
+  /* 批量送审（智能判断）：全部为可送审且非关键问题 → 非关键问题审批；全部可送审且为关键问题 → 关键问题审批；全部为需编辑审批 → 编辑审批 */
+  function batchType(rows) {
+    if (!rows.length) return null;
+    if (rows.every(function (o) { return R.canSubmit(o.ap) && o.key !== 1; })) return { title: "非关键问题审批", wf: "occ", ap: 1 };
+    if (rows.every(function (o) { return R.canSubmit(o.ap) && o.key === 1; })) return { title: "关键问题审批", wf: "key", ap: 1 };
+    if (rows.every(function (o) { return R.needEditAppr(o.ap); })) return { title: "编辑审批", wf: "edit", ap: 6 };
+    return null;
+  }
+
+  /* ---------------- 列表 ---------------- */
+  function render(hl) {
+    var all = R.OCCS, rows = regFilter ? all.filter(function (o) { return o.reg === regFilter; }) : all.slice();
+    rows.forEach(function (o) { o.ntf = o.notify ? 1 : 0; });
+    var month = all.filter(function (o) { return o.date >= "2026-11-01"; }).length, pend = all.filter(function (o) { return o.done === 1; }).length;
+    var rate = all.length ? Math.round((all.length - pend) / all.length * 100) : 0, g = regFilter && R.regOf(regFilter);
+    host.innerHTML = K.header({ title: "风险发生记录", desc: "风险达到应急触发点后，登记实际应急措施、责任人和执行情况。关键问题走「关键问题审批」，其余走「非关键问题审批」。",
+      actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" }) + "<div data-lst></div>";
+    K.list(host.querySelector("[data-lst]"), {
+      title: "风险发生记录", key: "id", rows: rows, select: true, searchPh: "搜索发生编号、措施、责任人", searchKeys: ["num", "measures", "owner"],
+      stats: [
+        { label: "总发生次数", icon: "triangle-alert", value: all.length, unit: "次", foot: "全部风险发生登记" },
+        { label: "本月发生", icon: "calendar-days", value: '<span style="color:var(--danger-text)">' + month + "</span>", unit: "次", foot: "2026 年 11 月" },
+        { label: "待完成措施", icon: "clock-3", value: '<span style="color:var(--warning-text)">' + pend + "</span>", unit: "项", foot: "应急措施进行中" },
+        { label: "措施完成率", icon: "circle-check", value: rate, unit: "%", bar: rate }
+      ],
+      above: g ? '<div class="ro-filter">' + I("filter", 14) + '当前只显示关联风险的发生记录<span class="fchip">关联风险 <b>' + esc(g.num) + '</b><span class="x" role="button" aria-label="清除筛选" data-clear-reg>' + I("x", 12) + "</span></span></div>" : "",
+      filters: [
+        { name: "done", label: "完成状态", w: 120, options: [{ label: "进行中", value: 1 }, { label: "已完成", value: 0 }] },
+        { name: "key", label: "关键问题", w: 120, options: [{ label: "是", value: 1 }, { label: "否", value: 0 }] },
+        { name: "ntf", label: "告知申办方", w: 130, options: [{ label: "已告知", value: 1 }, { label: "未告知", value: 0 }] }
+      ],
+      cols: [
+        { label: "发生编号", w: 116, render: function (o) { return '<span class="rk-num">' + esc(o.num) + "</span>"; } },
+        { label: "关联风险", w: 120, render: function (o) { var r = R.regOf(o.reg); return r ? '<div class="ro-reg"><a href="risk-register.html#view-' + r.id + '" data-stop class="rk-num" title="查看风险登记">' + esc(r.num) + "</a>" + R.rateBadge(R.rateOf(r)) + "</div>" : "—"; } },
+        { label: "风险描述", w: 260, wrap: true, render: function (o) { var r = R.regOf(o.reg); return '<div class="rk-desc" title="' + esc(r ? r.desc : "") + '">' + esc(r ? r.desc : "—") + "</div>"; } },
+        { label: "关键问题", align: "c", render: function (o) { return o.key === 1 ? '<span class="badge sq danger">Y</span>' : '<span class="badge sq">N</span>'; } },
+        { label: "发生日期", render: function (o) { return '<span class="num">' + o.date + "</span>"; } },
+        { label: "措施责任人", render: function (o) { return '<div class="ro-owner">' + o.owner.split("\n").map(function (x) { return "<div>" + esc(x) + "</div>"; }).join("") + "</div>"; } },
+        { label: "审批状态", w: 120, render: function (o) { return K.status(R.AP, o.ap); } },
+        { label: "完成状态", w: 110, render: function (o) { return o.done === 1 ? '<span class="badge warning"><span class="d"></span>进行中</span>' : '<span class="badge success"><span class="d"></span>已完成</span><span class="ro-sub num">' + (o.doneTime || "—") + "</span>"; } },
+        { label: "告知申办方", w: 110, render: function (o) { return o.notify ? '<span class="badge info sq">已告知</span><span class="ro-sub num">' + o.notify + "</span>" : '<span class="subtle">未告知</span>'; } }
+      ],
+      actions: rowActions,
+      onRow: function (o) { R.occDialog({ mode: "view", occ: o }); },
+      bulk: [{ key: "batch", label: "批量送审", icon: "send", run: function (sel) {
+        var t = batchType(sel);
+        if (!t) { window.toast({ type: "warning", title: "无法批量送审", desc: "请只选择同一类记录：可送审的非关键问题、可送审的关键问题，或需要编辑审批的记录" }); return; }
+        R.submitDlg({ title: t.title, wf: t.wf, count: sel.length, desc: sel.length + " 条风险发生记录", onOk: function () { sel.forEach(function (o) { o.ap = t.ap; }); render(); } });
+      } }],
+      bulkExtra: function (sel) { var t = batchType(sel); return t ? "将发起「" + t.title + "」" : '<span style="color:var(--danger-text)">所选记录类型或审批状态不一致，无法批量送审</span>'; },
+      emptyIcon: "shield-check", emptyTitle: "暂无风险发生记录", emptyDesc: g ? "该风险尚未登记过发生记录。" : "风险达到应急触发点时，点击「新增」登记。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    host.onclick = function (e) {
+      if (e.target.closest("[data-new]")) R.occDialog({ mode: "new", regId: regFilter, onSave: refresh });
+      else if (e.target.closest("[data-clear-reg]")) { regFilter = null; try { history.replaceState(null, "", location.pathname + location.search); } catch (er) { /* file:// */ } render(); }
+    };
+    K.R(host);
+  }
+  function fromHash() { var m = location.hash.match(/^#reg-(\d+)$/); regFilter = m && R.regOf(+m[1]) ? +m[1] : null; render(); }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>

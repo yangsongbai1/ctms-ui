@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 设计稿总览</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>window.PAGE = { shell: false };</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .wrap{max-width:1200px;margin:0 auto;padding:40px 32px 120px}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:36px}
+  .hero h1{font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.02em}
+  .hero p{margin-top:10px;max-width:760px;font-size:15px;line-height:24px;color:var(--muted-foreground)}
+  .picks{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+  .pages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+  .pg-card{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);overflow:hidden;color:inherit;text-decoration:none;transition:border-color var(--dur-2),box-shadow var(--dur-2),transform var(--dur-2) var(--ease-out)}
+  .pg-card:hover{border-color:var(--border-strong);box-shadow:var(--shadow-md);transform:translateY(-2px);text-decoration:none}
+  .pg-thumb{height:150px;background:var(--sub-surface);border-bottom:1px solid var(--divider);position:relative;overflow:hidden;padding:14px}
+  .pg-body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px}
+  .pg-body .n{font:600 11px var(--font-num);color:var(--subtle-foreground);letter-spacing:.04em}
+  .pg-body b{font-weight:600;font-size:14px}
+  .pg-body p{font-size:12px;line-height:18px;color:var(--muted-foreground)}
+  .pg-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+  /* tiny wireframes */
+  .wf{position:absolute;inset:14px;border:1px solid var(--border);border-radius:6px;background:var(--card);overflow:hidden}
+  .wf .h{height:12px;border-bottom:1px solid var(--divider);display:flex;align-items:center;gap:4px;padding:0 6px}
+  .wf .h i{height:3px;border-radius:2px;background:var(--gray-200);display:block}
+  .wf .h i.on{background:var(--primary)}
+  .wf .s{position:absolute;left:0;top:12px;bottom:0;width:44px;border-right:1px solid var(--divider);padding:6px 4px;display:flex;flex-direction:column;gap:4px}
+  .wf .s i{height:4px;border-radius:2px;background:var(--gray-150);display:block}
+  .wf .s i.on{background:var(--teal-200)}
+  .wf .m{position:absolute;left:52px;right:8px;top:20px;bottom:6px;display:flex;flex-direction:column;gap:5px}
+  .wf .m i{display:block;border-radius:2px;background:var(--gray-150)}
+  .wf .ai{position:absolute;right:0;top:12px;bottom:0;width:56px;border-left:1px solid var(--ai-bd);background:var(--ai-bg)}
+  .sec{margin-top:56px}
+  .sec h2{font-size:20px;font-weight:600;letter-spacing:-.01em}
+  .sec .lead{margin-top:6px;color:var(--muted-foreground);max-width:760px}
+  .route{font-family:var(--font-mono);font-size:11.5px;color:var(--gray-700)}
+  .map-tbl td{vertical-align:top}
+  .map-tbl .routes{display:flex;flex-wrap:wrap;gap:4px 10px}
+  .cnt{font:600 12px var(--font-num)}
+  .nv-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+  .nv-ctx{margin-top:22px}
+  .nv-ctx h3{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:0 0 10px}
+  .nv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+  .nv-top{border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);padding:12px 14px}
+  .nv-top b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin-bottom:6px}
+  .nv-top b .badge{margin-left:auto}
+  .nv-g{font-size:11px;color:var(--subtle-foreground);margin:8px 0 2px;letter-spacing:.02em}
+  .nv-l{display:flex;align-items:center;gap:8px;padding:4px 6px;margin:0 -6px;border-radius:6px;color:var(--foreground);font-size:13px;text-decoration:none}
+  .nv-l:hover{background:var(--accent);text-decoration:none}
+  .nv-l .ic{color:var(--gray-500);flex-shrink:0}
+  .nv-l .f{margin-left:auto;font:11px var(--font-mono);color:var(--subtle-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+  .nv-l .shared{color:var(--primary-text)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none">
+<div class="wrap">
+  <div class="top">
+    <a class="brand" href="index.html"><span class="brand-mark" style="width:30px;height:30px;border-radius:8px"><i data-i="activity" data-s="17"></i></span><span class="brand-name" style="font-size:16px">CTMS Design</span></a>
+    <div class="row gap-2"><span class="badge success sq">第一批已确认</span><span class="badge success sq">第二批已确认</span><span class="badge brand sq">第三批 · 全部菜单 · 待确认</span><span class="subtle num" style="font-size:12px">2026-11-29</span></div>
+  </div>
+
+  <header class="hero">
+    <h1>CTMS 全局 UI 设计稿</h1>
+    <p>基于对现有前端约 100 个页面、40+ 个业务组件的分析重新设计。第一批确定了设计系统和整体调性；第二批补全详情、审批、甘特、文件、配置、AI 对话、状态页 7 类模板；第三批把左侧栏的每一个菜单都做成了可交互页面（含后台可配置字段的页面），同类菜单共用一个页面、用参数切换视角。</p>
+    <div class="picks">
+      <span class="badge outline">清爽专业 · 国际化</span><span class="badge outline">保留品牌青绿 #008A6B</span><span class="badge outline">顶栏 + 左侧栏</span><span class="badge outline">AI 右侧停靠 420px</span><span class="badge outline">紧凑 32 + 密度切换</span><span class="badge outline">中文字体栈</span><span class="badge outline">生成类动效</span><span class="badge outline">仅桌面端</span>
+    </div>
+  </header>
+
+  <div class="doc-note" style="margin-top:20px"><i data-i="info" data-s="14"></i><span>所有页面都可以交互：<b>⌘K</b> 打开命令面板，<b>⌘J</b> 打开 AI 面板（可拖拽左边缘调宽，右上角切换覆盖 / 推挤），<b>⌘B</b> 收起侧栏为图标栏。底部黑色控制条可以切换舒适 / 标准 / 紧凑三档密度，所有页面同步。</span></div>
+
+  <h2 class="sec" style="margin-top:32px;font-size:15px;font-weight:600">第一批 · 设计系统与核心页面</h2>
+  <div class="pages" id="pages" style="margin-top:12px"></div>
+  <h2 style="margin-top:32px;font-size:15px;font-weight:600">第二批 · 补全模板</h2>
+  <div class="pages" id="pages2" style="margin-top:12px"></div>
+
+  <section class="sec" id="all-pages">
+    <h2>第三批 · 全部菜单页面</h2>
+    <p class="lead">按左侧栏菜单逐项列出，点击即可打开对应页面。相同内容只做一次：例如项目 / 中心两个层级的「问题列表」「监查报告」「设备校准」共用一个页面，通过 <span class="route">?scope=</span> 或 <span class="route">?v=</span> 参数切换视角，标记为 <span class="badge brand sq">共用</span>。</p>
+    <div class="nv-sum" id="nv-sum"></div>
+    <div id="nv"></div>
+  </section>
+
+  <section class="sec">
+    <h2>路由 → 模板对照</h2>
+    <p class="lead">每个现有页面都归入一个模板，同类页面共用同一套布局和组件。在任意设计稿中点击侧栏里还没有单独出稿的菜单，会提示它沿用哪个模板。</p>
+    <div class="card flush" style="margin-top:14px"><div class="tbl-wrap" style="border-top:0">
+      <table class="tbl map-tbl">
+        <thead><tr><th style="width:180px">模板</th><th style="width:150px">设计稿</th><th class="r" style="width:56px">页面</th><th>对应路由（app/(g)/…）</th></tr></thead>
+        <tbody id="map"></tbody>
+      </table>
+    </div></div>
+  </section>
+
+  <section class="sec">
+    <h2>落地路线（建议）</h2>
+    <p class="lead">先改底座，再按模板迁移，避免逐页堆叠例外样式。</p>
+    <div class="steps" style="margin-top:18px">
+      <div class="step cur"><span class="s-dot">1</span><span class="s-t">Token 与字体</span><span class="s-d">替换 globals.css 变量、字体栈、lang；删除未生效的 tailwind.config.ts</span></div>
+      <div class="step"><span class="s-dot">2</span><span class="s-t">基础组件</span><span class="s-d">ui/button、input、table、dialog、tabs、badge；统一 Toast</span></div>
+      <div class="step"><span class="s-dot">3</span><span class="s-t">外壳</span><span class="s-d">client-layout 顶栏、XSidebarNav、面包屑、项目切换、AI 停靠面板</span></div>
+      <div class="step"><span class="s-dot">4</span><span class="s-t">X* 业务组件</span><span class="s-d">XTable、XForm、XDrawer、XPageHeader、XCustomCard</span></div>
+      <div class="step"><span class="s-dot">5</span><span class="s-t">按模板迁移页面</span><span class="s-d">列表 → 表单 → 详情 → 工作台</span></div>
+    </div>
+  </section>
+</div>
+</div>
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  function wf(kind) {
+    var h = '<div class="h"><i class="on" style="width:14px"></i><i style="width:10px"></i><i style="width:10px"></i><i style="width:10px"></i></div>';
+    var s = '<div class="s"><i class="on"></i><i></i><i></i><i style="width:60%;margin-top:4px"></i><i></i><i></i></div>';
+    var m = {
+      list: '<i style="height:5px;width:30%"></i><div style="display:flex;gap:4px"><i style="flex:1;height:18px"></i><i style="flex:1;height:18px"></i><i style="flex:1;height:18px"></i><i style="flex:1;height:18px"></i></div><i style="height:6px"></i><i style="height:4px"></i><i style="height:4px"></i><i style="height:4px"></i><i style="height:4px"></i>',
+      dash: '<i style="height:5px;width:50%"></i><i style="height:10px;background:var(--ai-bg)"></i><div style="display:flex;gap:4px"><i style="flex:1;height:16px"></i><i style="flex:1;height:16px"></i><i style="flex:1;height:16px"></i><i style="flex:1;height:16px"></i></div><div style="display:flex;gap:4px;flex:1"><i style="flex:2"></i><i style="flex:1"></i></div>',
+      form: '<i style="height:5px;width:30%"></i><i style="height:10px;background:var(--ai-bg)"></i><div style="display:flex;gap:6px"><i style="width:30%;height:30px;background:none"></i><div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:4px"><i style="height:7px"></i><i style="height:7px"></i><i style="height:7px"></i><i style="height:7px"></i></div></div><i style="height:1px"></i>',
+      editor: '<div style="display:flex;gap:4px;flex:1"><i style="width:28px"></i><div style="flex:1;background:var(--card);border:1px solid var(--divider);border-radius:2px;padding:4px;display:flex;flex-direction:column;gap:3px"><i style="height:3px;width:60%;margin:0 auto"></i><i style="height:3px"></i><i style="height:3px;background:var(--ai-bd)"></i><i style="height:3px;background:var(--ai-bd)"></i></div></div>',
+      detail: '<i style="height:5px;width:45%"></i><i style="height:16px"></i><div style="display:flex;gap:4px;flex:1"><div style="flex:2;display:flex;flex-direction:column;gap:3px"><i style="height:6px;width:60%"></i><i style="height:4px"></i><i style="height:4px"></i><i style="height:4px"></i></div><div style="flex:1;display:flex;flex-direction:column;gap:3px"><i style="height:20px"></i><i style="height:14px"></i></div></div>',
+      approval: '<i style="height:5px;width:30%"></i><div style="display:flex;gap:4px;flex:1"><div style="flex:1;display:flex;flex-direction:column;gap:3px"><i style="height:8px;background:var(--teal-100)"></i><i style="height:8px"></i><i style="height:8px"></i><i style="height:8px"></i></div><div style="flex:2;display:flex;flex-direction:column;gap:3px"><i style="height:6px;width:50%"></i><i style="height:22px"></i><i style="height:6px;background:var(--ai-bg)"></i></div></div>',
+      gantt: '<i style="height:5px;width:30%"></i><div style="position:relative;flex:1;display:flex;flex-direction:column;gap:5px;padding-top:4px"><i style="height:5px;width:40%;margin-left:5%;background:var(--chart-1)"></i><i style="height:5px;width:30%;margin-left:25%;background:var(--teal-200)"></i><i style="height:5px;width:35%;margin-left:40%;background:var(--danger-bd)"></i><i style="height:5px;width:45%;margin-left:30%;background:var(--teal-200)"></i><i style="position:absolute;left:55%;top:0;bottom:0;width:1px;background:var(--destructive)"></i></div>',
+      files: '<i style="height:5px;width:30%"></i><div style="display:flex;gap:4px;flex:1"><div style="width:30%;display:flex;flex-direction:column;gap:3px"><i style="height:4px"></i><i style="height:4px;margin-left:6px;background:var(--teal-200)"></i><i style="height:4px;margin-left:6px"></i><i style="height:4px"></i></div><div style="flex:1;display:flex;flex-direction:column;gap:3px"><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px;background:repeating-linear-gradient(135deg,var(--gray-100) 0 3px,var(--card) 3px 6px)"></i><i style="height:6px"></i></div></div>',
+      settings: '<i style="height:5px;width:40%"></i><div style="display:flex;gap:4px;flex:1"><div style="flex:2;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:4px"><i style="height:8px;width:50%"></i><i style="height:5px;width:1px"></i><i style="height:8px;width:50%;background:var(--teal-100)"></i><i style="height:5px;width:1px"></i><div style="display:flex;gap:4px;width:80%"><i style="height:8px;flex:1"></i><i style="height:8px;flex:1"></i></div></div><div style="flex:1;display:flex;flex-direction:column;gap:3px"><i style="height:5px"></i><i style="height:8px"></i><i style="height:8px"></i></div></div>',
+      grid: '<i style="height:5px;width:30%"></i><i style="height:22px"></i><div style="display:grid;grid-template-columns:2fr repeat(7,1fr);gap:2px"><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px;background:var(--teal-100)"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px"></i><i style="height:6px;background:var(--teal-100)"></i><i style="height:6px"></i><i style="height:6px"></i></div>'
+    }[kind];
+    return '<div class="wf">' + h + s + '<div class="m"' + (kind === "editor" ? ' style="right:64px"' : "") + ">" + m + "</div>" + (kind === "editor" ? '<div class="ai"></div>' : "") + "</div>";
+  }
+  function sys(kind) {
+    if (kind === "found") return '<div class="swatches" style="grid-template-columns:repeat(11,1fr);height:44px;border-radius:6px">' + ["#ECFBF5","#D6F7EA","#AFEED8","#7FDDBF","#39BE9A","#009E7C","#008A6B","#00765B","#005F49","#004938","#003125"].map(function (c) { return '<div style="background:' + c + '"></div>'; }).join("") + '</div><div style="margin-top:12px;font:600 28px/1 var(--font-num);letter-spacing:-.02em">Aa 中文 123</div><div class="row" style="margin-top:12px;gap:6px"><span class="badge success"><span class="d"></span>进行中</span><span class="badge warning"><span class="d"></span>待审批</span><span class="badge danger"><span class="d"></span>已驳回</span></div>';
+    if (kind === "comp") return '<div class="row wrap" style="gap:6px"><button class="btn primary sm">主按钮</button><button class="btn sm">次按钮</button><button class="btn ai sm">' + I("sparkles", 12) + 'AI</button></div><div class="input sm" style="margin-top:10px;max-width:220px">' + I("search", 13) + '<input placeholder="搜索"></div><div class="row" style="margin-top:10px;gap:8px"><span class="check"><span class="box on">' + I("check", 11) + '</span></span><button class="switch on"></button><div class="seg" style="height:24px"><button class="on" style="padding:0 8px">列表</button><button style="padding:0 8px">树</button></div></div>';
+    if (kind === "login") return '<div style="position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr"><div style="padding:22px 18px;display:flex;flex-direction:column;gap:6px"><i style="height:6px;width:50%;background:var(--gray-300);border-radius:2px;display:block"></i><i style="height:12px;border:1px solid var(--border);border-radius:3px;display:block;margin-top:8px"></i><i style="height:12px;border:1px solid var(--border);border-radius:3px;display:block"></i><i style="height:12px;background:var(--primary);border-radius:3px;display:block;margin-top:6px"></i></div><div style="background:#0B2A24;margin:6px;border-radius:8px;position:relative"><div style="position:absolute;left:14%;top:22%;width:60%;height:24px;border-radius:4px;background:#fff"></div><div style="position:absolute;right:10%;top:52%;width:50%;height:22px;border-radius:4px;background:#fff"></div></div></div>';
+    if (kind === "chat") return '<div style="position:absolute;inset:14px;border:1px solid var(--border);border-radius:6px;background:var(--card);display:grid;grid-template-columns:52px 1fr;overflow:hidden"><div style="border-right:1px solid var(--divider);padding:6px 4px;display:flex;flex-direction:column;gap:4px"><i style="height:8px;border-radius:2px;background:var(--primary);display:block"></i><i style="height:4px;border-radius:2px;background:var(--teal-100);display:block;margin-top:4px"></i><i style="height:4px;border-radius:2px;background:var(--gray-150);display:block"></i><i style="height:4px;border-radius:2px;background:var(--gray-150);display:block"></i></div><div style="padding:8px 12px;display:flex;flex-direction:column;gap:5px"><i style="height:8px;width:50%;align-self:flex-end;border-radius:4px;background:var(--gray-150);display:block"></i><i style="height:4px;width:80%;border-radius:2px;background:var(--gray-200);display:block"></i><i style="height:14px;border-radius:3px;border:1px solid var(--border);display:block"></i><i style="height:12px;border-radius:3px;border:1px solid var(--warning-bd);background:var(--warning-bg);display:block"></i><i style="height:10px;margin-top:auto;border-radius:4px;border:1px solid var(--ai-bd);display:block"></i></div></div>';
+    if (kind === "states") return '<div style="display:flex;align-items:center;justify-content:center;gap:14px;height:100%"><div style="text-align:center"><div style="font:700 34px/1 var(--font-num);letter-spacing:-.04em;color:var(--gray-300)">404</div><div class="subtle" style="font-size:11px;margin-top:4px">页面不存在</div></div><span class="dlg-icon warning" style="width:40px;height:40px;border-radius:12px">' + I("lock", 18) + '</span><span class="dlg-icon" style="width:40px;height:40px;border-radius:12px;background:var(--muted);color:var(--muted-foreground)">' + I("wifi-off", 18) + '</span><span class="dlg-icon danger" style="width:40px;height:40px;border-radius:12px">' + I("cloud-off", 18) + "</span></div>";
+    if (kind === "gen") return '<div class="gen" data-state="running" style="max-width:260px"><div class="gen-hd" style="padding:8px 10px"><span class="g-ic" style="width:26px;height:26px">' + I("file-pen-line", 14) + '</span><div class="g-main"><div class="g-t" style="font-size:12px">监查访视报告</div><div class="g-s"><span class="shimmer-text">正在撰写…</span></div></div></div><div style="padding:0 10px 10px"><div class="progress ai sm"><i style="width:62%"></i></div></div></div>';
+  }
+  var pages = [
+    ["01", "01-foundations.html", "设计基础", "色彩、字体、间距、圆角、阴影、密度、动效、国际化规则与落地映射。", "found", ["Token", "规范"]],
+    ["02", "02-components.html", "组件", "按钮、输入、选择器、表格、标签、弹窗、抽屉、Toast、空状态，含现状对比。", "comp", ["X* 组件"]],
+    ["03", "03-login.html", "登录", "替换 AI Chatbot 模板：品牌、钉钉 / SSO、中英文切换、错误抖动。", "login", ["(auth)"]],
+    ["04", "04-project-list.html", "我的项目", "最近进入、状态快速筛选、筛选浮层与标签、表格；切换“目录树”按 申办方 → 项目 → 中心 展开。", "list", ["列表页", "外壳"]],
+    ["05", "05-project-overview.html", "项目概览", "项目切换器、分组侧栏、AI 本周要点、KPI、入组趋势、里程碑、中心表现。", "dash", ["仪表盘", "图表"]],
+    ["06", "06-expense-list.html", "费用申请", "标签页、批量操作条、详情抽屉 + AI 预审 + 审批流、导出 Excel 任务中心。", "list", ["列表页", "审批"]],
+    ["07", "07-form.html", "中心基本信息", "分组表单、AI 从文件提取填写、目录与错误定位、粘性保存栏、⌘S。", "form", ["表单页", "AI 填写"]],
+    ["08", "08-report-editor.html", "监查报告编辑器", "目录、AI 逐段写入正文、批注、导出 Word / PDF / eTMF，AI 面板推挤模式。", "editor", ["工作台", "生成"]],
+    ["09", "09-timesheet.html", "工时填报", "周视图网格、键盘录入、自动保存、每日合计、AI 按日程预填。", "grid", ["工作台"]],
+    ["10", "10-generation.html", "生成与导出动效", "统一状态机：排队 → 思考 → 写入 → 组装 → 完成 / 失败，含可播放演示。", "gen", ["动效", "规范"]]
+  ];
+  var pages2 = [
+    ["11", "11-detail.html", "合同详情", "详情页模板：金额分段条、付款计划、变更对比（新旧值）、附件、符合 Part 11 的审计追踪。", "detail", ["详情页"]],
+    ["12", "12-approval.html", "工时审批", "审批中心模板：队列 + 详情双栏、AI 预审、J/K/A/R 键盘处理、批量通过 + 电子签名。", "approval", ["审批", "签名"]],
+    ["13", "13-gantt.html", "甘特图", "进度计划（任务条、里程碑、依赖、今天线）与人员投入热力图，周 / 月 / 季缩放。", "gantt", ["时间线"]],
+    ["14", "14-files.html", "文件管理", "eTMF 目录树、缺失文件占位、预览面板、拖拽上传与 AI 自动归类确认。", "files", ["树形", "eTMF"]],
+    ["15", "15-settings.html", "审批与权限配置", "审批流设计器（节点、条件分支）、角色权限矩阵、时限与提醒、浮动保存栏。", "settings", ["配置页"]],
+    ["16", "16-ai-chat.html", "AI 对话", "会话历史、工具调用、引用来源、数据表格、写入前人工确认、流式回答、斜杠命令。", "chat", ["AI"]],
+    ["17", "17-states.html", "状态页", "无权限、无中心、账号未绑定、404、局部加载失败、会话过期、离线。", "states", ["状态"]]
+  ];
+  function cards(list) { return list.map(function (p) {
+    var isSys = ["found", "comp", "login", "gen", "chat", "states"].indexOf(p[4]) > -1;
+    return '<a class="pg-card" href="' + p[1] + '"><div class="pg-thumb">' + (isSys ? sys(p[4]) : wf(p[4])) + '</div><div class="pg-body"><span class="n">' + p[0] + "</span><b>" + p[2] + "</b><p>" + p[3] + '</p><div class="pg-tags">' + p[5].map(function (t) { return '<span class="badge sq">' + t + "</span>"; }).join("") + "</div></div></a>";
+  }).join(""); }
+  document.getElementById("pages").innerHTML = cards(pages);
+  document.getElementById("pages2").innerHTML = cards(pages2);
+  window.renderIcons(document.getElementById("pages")); window.renderIcons(document.getElementById("pages2"));
+
+  var map = [
+    ["登录与状态页", "done", "03 · 17", ["login", "register", "account-not-bound", "no-permission", "project/center/[studyId]/no-site"]],
+    ["应用外壳", "done", "04–09", ["layout.tsx", "_components/client-layout", "XSidebarNav", "UserMenu", "UnreadMessages", "chat-panel"]],
+    ["列表页", "done", "04 · 06", ["project/list", "personnel/personnel_list", "personnel/role_list", "sponsor/list", "sponsor/contact_person", "supplier/list", "supplier/contact_person_list", "center/enterprise_library", "center/contact_person", "contract/…/application_expenses", "contract/…/expense_reimbursement", "contract/…/advance_payment_management", "contract/…/contract_management", "contract/…/budget_management", "risk/…/risk_management", "risk/…/risk_record", "risk/…/risk_approval", "equipment/…/equipment_apply", "equipment/…/equipment_align", "equipment/…/equipment_store", "equipment/…/equipment_remove", "equipment/…/equipment_recycle", "center/…/issue_list", "center/…/pd_list", "dateil/…/issue_list", "dateil/…/pd_list", "center/…/center_contact_person", "center/…/sponsor_contact_person", "center/…/vendor_contact_person", "permission_management/…/personnel", "permission_management/…/roles", "permission_management/…/pd_code", "message/history", "configuration/audit_trail", "project/audit_trail/[studyId]"]],
+    ["仪表盘 / 概览", "done", "05", ["project/project_trace/[studyId]/view", "project/center/[studyId]/center_trace_view", "project/tracking"]],
+    ["表单页", "done", "07", ["center/…/basic_info", "center/…/personnel_assignment", "center/…/center_initiation", "dateil/…/setup_config", "risk/…/risk_management_add/[riskId]", "risk/…/risk_approval_add/[riskid]", "contract/…/add_contract", "permission_management/…/sponsor_budget_settings", "permission_management/…/expense_item_config", "permission_management/…/monitor_report_deadline_config"]],
+    ["报告编辑器", "done", "08", ["report/[id]/report_editor", "report/[id]/letter/[type]", "report/[id]/issue_list", "report/[id]/pd_list", "center/…/center_monitoring_report", "center/…/center_monitoring_plan", "center/…/center_communication_report", "center/…/center_document_report", "dateil/…/report_writing/*"]],
+    ["工时工作台", "done", "09", ["timesheet/fill", "timesheet/fill/[year]/[week]", "working_hour_management/…/fill_in"]],
+    ["详情页", "done2", "11", ["contract_management_detail/[contractId]", "permission_management/…/approval/[id]", "configuration/milestone/[type]/detail/[id]", "document/…/site_submission/[siteStudyId]", "equipment/…/equipment_remove/process"]],
+    ["审批中心", "done2", "12", ["timesheet/approval", "working_hour_management/…/approval", "permission_management/…/approval", "BatchApproval", "UnifiedApproval", "SignatureDialog"]],
+    ["甘特 / 时间线", "done2", "13", ["working_hour_management/…/gantt_chart", "configuration/milestone/[type]"]],
+    ["文件 / 树形管理", "done2", "14", ["project/file_memory/[studyId]", "document/…/site_submission", "center/…/review_filing/*", "center/…/sample_management/biospecimen_management", "permission_management/…/etmf_archive_config", "permission_management/…/report_template_config", "center/…/center_equipment_*"]],
+    ["配置页", "done2", "15", ["configuration/phase", "configuration/audit_design", "configuration/report_writing_rule_config/*", "permission_management/…/report_writing_rule_config/*", "permission_management/…/field_description_config/*", "account/linked-accounts"]],
+    ["AI 对话页", "done2", "16", ["chat/[id]", "lib/ai/tools/*（工具卡片）"]]
+  ];
+  /* 第三批：直接从 shell.js 的菜单配置生成，保证与侧栏一致 */
+  (function () {
+    var NAV = window.CTMS.NAV, esc = window.CTMS.esc, leaves = [], byFile = {};
+    ["outer", "project"].forEach(function (ctx) { NAV[ctx].forEach(function (t) { t.side.forEach(function (g) { g.items.forEach(function (it) {
+      (it.children || [it]).forEach(function (c) { var l = { ctx: ctx, top: t.label, grp: g.title || "", label: it.children ? it.label + " · " + c.label : it.label, icon: it.icon || "file-text", href: c.href, file: (c.href || "").split(/[?#]/)[0] }; leaves.push(l); (byFile[l.file] = byFile[l.file] || []).push(l); });
+    }); }); }); });
+    var pFiles = Object.keys(byFile).filter(function (f) { return f.indexOf("p/") === 0; }), shared = Object.keys(byFile).filter(function (f) { return byFile[f].length > 1; });
+    document.getElementById("nv-sum").innerHTML = [["菜单项", leaves.length, "list-tree", "侧栏全部叶子菜单"], ["页面文件", Object.keys(byFile).length, "files", "其中第三批新增 " + pFiles.length + " 个"], ["共用页面", shared.length, "split", "以参数切换项目 / 中心等视角"], ["未出稿", 0, "circle-check", "每个菜单都可点击进入"]].map(function (x) { return '<div class="card kpi"><span class="k-lbl">' + I(x[2], 14) + x[0] + '</span><span class="k-val">' + x[1] + '</span><span class="k-foot">' + x[3] + "</span></div>"; }).join("");
+    var CTX = { outer: ["项目外 · 全局菜单", "globe"], project: ["项目内 · XG102-301", "folder-kanban"] };
+    document.getElementById("nv").innerHTML = ["outer", "project"].map(function (ctx) {
+      var tops = []; leaves.filter(function (l) { return l.ctx === ctx; }).forEach(function (l) { var t = tops.filter(function (x) { return x.n === l.top; })[0]; if (!t) tops.push(t = { n: l.top, ls: [] }); t.ls.push(l); });
+      return '<div class="nv-ctx"><h3>' + I(CTX[ctx][1], 16) + CTX[ctx][0] + ' <span class="subtle num" style="font-weight:400;font-size:12px">' + leaves.filter(function (l) { return l.ctx === ctx; }).length + " 项</span></h3><div class=\"nv-grid\">" + tops.map(function (t) {
+        var g0 = null;
+        return '<div class="nv-top"><b>' + esc(t.n) + '<span class="badge sq num">' + t.ls.length + "</span></b>" + t.ls.map(function (l) {
+          var head = l.grp && l.grp !== g0 ? '<div class="nv-g">' + esc(l.grp) + "</div>" : ""; g0 = l.grp;
+          var sh = byFile[l.file].length > 1, q = (l.href.match(/\?.*$/) || [""])[0];
+          return head + '<a class="nv-l" href="' + l.href + '">' + I(l.icon, 14) + esc(l.label) + '<span class="f' + (sh ? " shared" : "") + '" title="' + esc(l.href) + '">' + (sh ? "共用 " + esc(q || l.file.replace("p/", "")) : esc(l.file.replace("p/", "").replace(".html", ""))) + "</span></a>";
+        }).join("") + "</div>";
+      }).join("") + "</div></div>";
+    }).join("");
+    window.renderIcons(document.getElementById("all-pages"));
+  })();
+
+  document.getElementById("map").innerHTML = map.map(function (r) {
+    return "<tr><td><b style=\"font-weight:500\">" + r[0] + '</b></td><td>' + (r[1] === "done" ? '<span class="badge success"><span class="d"></span>第一批 · ' + r[2] + "</span>" : '<span class="badge brand"><span class="d"></span>第二批 · ' + r[2] + "</span>") + '</td><td class="r cnt">' + r[3].length + '</td><td style="padding-top:10px;padding-bottom:10px"><div class="routes">' + r[3].map(function (x) { return '<span class="route">' + x + "</span>"; }).join("") + "</div></td></tr>";
+  }).join("");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 中心递交管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "submission", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["文档管理"], ["中心递交管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .sm-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:var(--section-gap)}
+  .sm-bar .sp{flex:1}
+  .sm-files{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .sm-file{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,72px) 100px minmax(0,1.2fr) auto;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+  .sm-file:hover{border-color:var(--border-strong)}
+  .sm-file .nm{display:flex;align-items:center;gap:10px;min-width:0}
+  .sm-file .nm b{font-weight:600;display:block}.sm-file .nm small{font-size:12px;color:var(--subtle-foreground)}
+  .sm-cnt{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .sm-cnt b{font:600 16px var(--font-num)}.sm-cnt small{font-size:11px;color:var(--muted-foreground)}
+  .sm-cnt.ok b{color:var(--success-text)}.sm-cnt.wait b{color:var(--warning-text)}.sm-cnt.no b{color:var(--danger-text)}
+  .sm-prog{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted-foreground)}
+  .sm-prog .row{justify-content:space-between}
+  .sm-pill{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 10px;border-radius:12px;font-size:12px;font-weight:500;white-space:nowrap}
+  .sm-pill.none{background:var(--warning-bg);color:var(--warning-text)}.sm-pill.part{background:var(--muted);color:var(--gray-700)}.sm-pill.all{background:var(--success);color:#fff}
+  .sm-sites{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+  .sm-site{padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);display:flex;flex-direction:column;gap:12px}
+  .sm-site .hd{display:flex;align-items:center;gap:8px}
+  .sm-site .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .sm-st{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500}
+  .sm-st.s0{background:var(--danger-bg);color:var(--danger-text)}.sm-st.s1{background:var(--warning-bg);color:var(--warning-text)}.sm-st.s2{background:var(--success-bg);color:var(--success-text)}
+  .sm-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .sm-boxes>div{padding:10px 12px;border-radius:var(--radius);border:1px solid var(--divider);background:var(--sub-surface)}
+  .sm-boxes .k{font-size:12px;color:var(--muted-foreground)}.sm-boxes .v{font:600 18px var(--font-num);margin-top:2px}
+  .sm-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .sm-pick .col{border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;height:300px}
+  .sm-pick .hd{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--divider);background:var(--sub-surface);font-size:12px;font-weight:600}
+  .sm-pick .ls{flex:1;overflow:auto;padding:4px}
+  .sm-pick label{display:flex;align-items:center;gap:8px;padding:6px;border-radius:6px;cursor:pointer;font-size:13px}
+  .sm-pick label:hover{background:var(--muted)}
+  .sm-pick small{font-size:11px;color:var(--subtle-foreground)}
+  .sm-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:var(--form-gap-y)}
+  .sm-choice label{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer}
+  .sm-choice label:has(input:checked){border-color:var(--primary);background:var(--primary-soft)}
+  .sm-choice b{display:block;font-weight:600}.sm-choice small{display:block;font-size:12px;color:var(--muted-foreground);margin-top:2px}
+  @media (max-width:1200px){.sm-file{grid-template-columns:1fr repeat(4,60px);}.sm-file .sm-prog,.sm-file .acts,.sm-file .pill-w{grid-column:1/-1}.sm-sites{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以识别伦理或机构的受理回执截图，自动填写递交时间、受理方式和受理结果；也可以列出还没有递交新版方案的中心。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="scan-text" data-s="15"></i>从受理回执识别递交信息</button>
+    <button><i data-i="list-checks" data-s="15"></i>哪些中心还没递交方案 V2.0</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), S = C.SITES, angle = "file", kw = "", flt = "";
+  var FILES = [{ id: 1, name: "研究方案 V2.0", tag: "方案" }, { id: 2, name: "知情同意书 V2.0", tag: "知情" }, { id: 3, name: "研究者手册 2025 版", tag: "IB" }, { id: 4, name: "方案修订说明 V2.0", tag: "方案" }, { id: 5, name: "受试者招募广告 V1.0", tag: "招募" }, { id: 6, name: "研究病历 V1.1", tag: "病历" }, { id: 7, name: "临床试验保险凭证 2026", tag: "保险" }];
+  var AT = { 1: "快审", 2: "备案", 3: "会审" }, AR = { 1: "批准", 2: "备案" }, STL = { 0: "不递交", 1: "未递交", 2: "已递交" };
+  /* 递交记录：每个文件 × 中心一条；status 0 不递交 / 1 未递交 / 2 已递交 */
+  var RECS = [], rid = 0;
+  FILES.forEach(function (f, fi) {
+    S.forEach(function (s, si) {
+      if (fi === 6 && si > 5) return;
+      var k = (fi * 3 + si * 5) % 10, st = fi < 3 ? (si < 6 ? 2 : si === 6 ? (fi === 0 ? 2 : 1) : 0) : fi === 3 ? (si < 3 ? 2 : 1) : fi === 4 ? (k < 3 ? 2 : k < 8 ? 1 : 0) : fi === 5 ? 1 : (si < 2 ? 2 : 1);
+      if (fi === 4 && si === 1) st = 0;
+      var r = { id: ++rid, fid: f.id, si: si, st: st };
+      if (st === 2) { r.user = ["李娜", "王芳", "张伟"][si % 3]; r.sd = "2026-" + String(1 + fi).padStart(2, "0") + "-" + String(10 + si).padStart(2, "0"); r.ad = "2026-" + String(1 + fi).padStart(2, "0") + "-" + String(15 + si).padStart(2, "0"); r.at = (si % 3) + 1; r.ar = r.at === 2 ? 2 : 1; r.files = [{ n: "受理回执-" + S[si].no + ".png", m: "220 KB" }]; }
+      if (st === 0) r.reason = fi === 4 ? "该中心不招募院外受试者，无需递交招募广告" : "该中心已退出项目";
+      RECS.push(r);
+    });
+  });
+  var fOf = function (id) { return FILES.filter(function (f) { return f.id === +id; })[0]; };
+  function stat(list) { var o = { total: list.length, ok: 0, wait: 0, no: 0 }; list.forEach(function (r) { if (r.st === 2) o.ok++; else if (r.st === 1) o.wait++; else o.no++; }); o.pct = o.ok + o.wait ? Math.round(o.ok / (o.ok + o.wait) * 100) : 100; return o; }
+  /* 递交状态：未递交 = 已递交为 0；全部递交 = 需递交的中心都已递交（不递交的中心不计入）；其它为部分递交 */
+  function pill(o) { return o.ok === 0 ? '<span class="sm-pill none">未递交</span>' : o.wait === 0 ? '<span class="sm-pill all">全部递交</span>' : '<span class="sm-pill part">部分递交</span>'; }
+  var fst = function (o) { return o.ok === 0 ? "0" : o.wait === 0 ? "2" : "1"; };
+  var cnt = function (v, l, c) { return '<span class="sm-cnt ' + (c || "") + '"><b>' + v + "</b><small>" + l + "</small></span>"; };
+  var prog = function (o) { return '<div class="sm-prog"><span class="row"><span>递交进度</span><b class="num" style="color:var(--foreground)">' + o.pct + '%</b></span><div class="progress sm"><i style="width:' + o.pct + '%"></i></div></div>'; };
+  var stb = function (s) { return '<span class="sm-st s' + s + '">' + STL[s] + "</span>"; };
+
+  /* ---------------- 编辑递交信息 ---------------- */
+  function editDlg(r, done) {
+    var st = { s: r.st === 1 ? "" : String(r.st), files: (r.files || []).slice() };
+    function body() {
+      var b = '<div class="label">请选择递交状态</div><div class="sm-choice"><label><span class="check radio"><input type="radio" name="ed_s" value="2"' + (st.s === "2" ? " checked" : "") + '><span class="box"></span></span><span><b>已递交</b><small>文件已递交到该中心，需要录入递交信息</small></span></label><label><span class="check radio"><input type="radio" name="ed_s" value="0"' + (st.s === "0" ? " checked" : "") + '><span class="box"></span></span><span><b>不递交</b><small>该文件不递交到此中心，需要说明原因</small></span></label></div>';
+      if (st.s === "0") b += F.group([{ field_name: "reason", field_label: "不递交原因", field_type: "textarea", field_required: 1, rows: 3, value: r.reason || "" }], { cols: 1, prefix: "ed" });
+      if (st.s === "2") b += F.group([
+        { field_name: "sd", field_label: "递交中心时间", field_type: "date", field_required: 1, value: r.sd || "" }, { field_name: "ad", field_label: "中心受理时间", field_type: "date", value: r.ad || "" },
+        { field_name: "at", field_label: "受理方式", field_type: "select", value: r.at ? String(r.at) : "", field_options: Object.keys(AT).map(function (k) { return { label: AT[k], value: k }; }), placeholder: "请选择" },
+        { field_name: "ar", field_label: "受理结果", field_type: "select", value: r.ar ? String(r.ar) : "", field_options: Object.keys(AR).map(function (k) { return { label: AR[k], value: k }; }), placeholder: "请选择" }
+      ], { cols: 2, prefix: "ed" }) + '<div class="field full" style="margin-top:var(--form-gap-y)"><span class="label">附件（批件或备案截图）<span class="req">*</span></span><div data-up>' + F.control({ field_type: "file", files: st.files, accept: "最多 5 个" }, "ed_files") + "</div></div>";
+      return b;
+    }
+    var api = K.dialog({ title: "编辑递交信息 - " + S[r.si].name, desc: fOf(r.fid).name, icon: "send", size: "lg", body: body(), okText: "保存",
+      onOk: function () {
+        if (!st.s) { window.toast({ type: "danger", title: "请选择递交状态" }); return true; }
+        if (st.s === "2" && !st.files.length) { window.toast({ type: "danger", title: "请上传批件或备案截图" }); return true; }
+        var g = function (n) { var el = document.getElementById("ed_" + n); return el ? (el.matches("[data-select]") ? (el.querySelector(".val.placeholder") ? "" : el.querySelector(".val").textContent) : el.value.trim()) : ""; };
+        r.st = +st.s;
+        if (r.st === 0) { r.reason = g("reason"); delete r.sd; delete r.files; }
+        else { r.sd = g("sd"); r.ad = g("ad"); r.at = +Object.keys(AT).filter(function (k) { return AT[k] === g("at"); })[0] || ""; r.ar = +Object.keys(AR).filter(function (k) { return AR[k] === g("ar"); })[0] || ""; r.files = st.files; r.user = r.user || "李娜"; delete r.reason; }
+        window.toast({ type: "success", title: "保存成功", desc: S[r.si].name + " · " + STL[r.st] }); done();
+      } });
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener("change", function (e) { if (e.target.name === "ed_s") { st.s = e.target.value; redraw(); } });
+    api.el.addEventListener("click", function (e) { var u = e.target.closest("[data-up]"); if (!u) return; var rm = e.target.closest('button[aria-label="移除"]'); if (rm) st.files.splice(Array.prototype.indexOf.call(u.querySelectorAll(".file-row"), rm.closest(".file-row")), 1); else if (e.target.closest(".dropzone")) { if (st.files.length >= 5) { window.toast({ type: "warning", title: "最多上传 5 个附件" }); return; } st.files.push({ n: "伦理批件截图-" + (st.files.length + 1) + ".png", m: "260 KB" }); } else return; u.innerHTML = F.control({ field_type: "file", files: st.files, accept: "最多 5 个" }, "ed_files"); K.R(u); });
+  }
+  function recRow(r, withFile) {
+    return "<tr>" + (withFile ? '<td><b style="font-weight:500">' + esc(fOf(r.fid).name) + "</b></td>" : "") + "<td>" + stb(r.st) + "</td>" + (withFile ? "" : '<td><span class="num subtle">' + S[r.si].no + "</span> " + esc(S[r.si].name) + "</td>") +
+      "<td>" + (r.st === 0 ? '<span style="color:var(--danger-text)">原因: ' + esc(r.reason || "") + "</span>" : r.user ? K.avatar(r.user) : '<span class="subtle">-</span>') + '</td><td class="num">' + (r.sd || "-") + '</td><td class="num">' + (r.ad || "-") + "</td><td>" + (AT[r.at] || "-") + "</td><td>" + (AR[r.ar] || "-") + "</td><td>" + (r.files && r.files.length ? '<span class="badge sq">' + I("paperclip", 11) + r.files.length + "</span>" : "-") + '</td><td class="r"><button type="button" class="btn ghost icon sm" data-edrec="' + r.id + '" title="编辑" aria-label="编辑">' + I("pencil", 14) + "</button></td></tr>";
+  }
+  function detailDlg(f) {
+    function body() { var list = RECS.filter(function (r) { return r.fid === f.id; }), o = stat(list); return '<div class="sm-boxes"><div><div class="k">已递交中心数</div><div class="v" style="color:var(--success-text)">' + o.ok + '</div></div><div><div class="k">未递交中心数</div><div class="v" style="color:var(--warning-text)">' + o.wait + '</div></div><div><div class="k">不递交中心数</div><div class="v" style="color:var(--danger-text)">' + o.no + '</div></div><div><div class="k">总中心数</div><div class="v">' + o.total + '</div></div></div><div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>递交状态</th><th>中心名称</th><th>递交人/原因</th><th>递交时间</th><th>受理时间</th><th>受理方式</th><th>受理结果</th><th>附件</th><th class="r">操作</th></tr></thead><tbody>' + list.map(function (r) { return recRow(r, false); }).join("") + "</tbody></table></div>"; }
+    var api = K.dialog({ title: "递交详情 - " + f.name, desc: "查看和管理文件的中心递交情况", icon: "file-text", size: "lg", body: body(), footer: '<button type="button" class="btn primary" data-x>关闭</button>' });
+    api.el.style.width = "min(1080px, calc(100vw - 32px))";
+    api.el.addEventListener("click", function (e) { var t = e.target.closest("[data-edrec]"); if (t) editDlg(RECS.filter(function (r) { return r.id === +t.getAttribute("data-edrec"); })[0], function () { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); render(); }); });
+  }
+  /* ---------------- 新增递交任务（文件 × 中心）---------------- */
+  function taskDlg() {
+    var sf = {}, ss = {}, qf = "", qs = "";
+    function body() {
+      var fl = FILES.filter(function (f) { return !qf || (f.name + f.tag).indexOf(qf) > -1; }), sl = S.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !qs || (x.s.name + "CN-0" + x.s.no).indexOf(qs) > -1; });
+      return '<div class="sm-pick"><div class="col"><div class="hd">选择文件<button type="button" class="btn link sm" data-allf>全选</button></div><div style="padding:6px 8px;border-bottom:1px solid var(--divider)"><div class="input sm">' + I("search", 13) + '<input data-qf placeholder="搜索文件名或类型..." value="' + esc(qf) + '"></div></div><div class="ls">' + (fl.length ? fl.map(function (f) { return '<label><span class="check"><input type="checkbox" data-pf="' + f.id + '"' + (sf[f.id] ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></span>" + I("file-text", 15) + "<span>" + esc(f.name) + "<br><small>" + esc(f.tag || "文件") + "</small></span></label>"; }).join("") : '<div class="subtle" style="padding:16px;text-align:center;font-size:12px">暂无文件</div>') + "</div></div>" +
+        '<div class="col"><div class="hd">选择递交中心<button type="button" class="btn link sm" data-alls>全选</button></div><div style="padding:6px 8px;border-bottom:1px solid var(--divider)"><div class="input sm">' + I("search", 13) + '<input data-qs placeholder="搜索中心名称或编号..." value="' + esc(qs) + '"></div></div><div class="ls">' + (sl.length ? sl.map(function (x) { return '<label><span class="check"><input type="checkbox" data-ps="' + x.i + '"' + (ss[x.i] ? " checked" : "") + '><span class="box">' + I("check", 12) + '</span></span><span class="num subtle">CN-0' + x.s.no + "</span>" + esc(x.s.name) + "</label>"; }).join("") : '<div class="subtle" style="padding:16px;text-align:center;font-size:12px">暂无中心</div>') + "</div></div></div>" +
+        '<div style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "remark", field_label: "备注", field_type: "textarea", rows: 2, placeholder: "请输入备注" }], { cols: 1, prefix: "tk" }) + '</div><div class="hint" style="margin-top:6px" data-tk-sum></div>';
+    }
+    var api = K.dialog({ title: "新增递交任务", desc: "为每个「文件 × 中心」生成一条待递交记录", icon: "send", size: "lg", body: body(), okText: "确定", validate: false,
+      onOk: function () { var fs = Object.keys(sf).filter(function (k) { return sf[k]; }), sn = Object.keys(ss).filter(function (k) { return ss[k]; }), add = 0; fs.forEach(function (f) { sn.forEach(function (s) { if (!RECS.some(function (r) { return r.fid === +f && r.si === +s; })) { RECS.push({ id: ++rid, fid: +f, si: +s, st: 1 }); add++; } }); }); render(); window.toast({ type: "success", title: "已创建递交任务", desc: "新增 " + add + " 条待递交记录" + (fs.length * sn.length - add ? "，已存在的 " + (fs.length * sn.length - add) + " 条已跳过" : "") }); } });
+    var ok = api.el.querySelector("[data-ok]");
+    function sync() { var a = Object.keys(sf).filter(function (k) { return sf[k]; }).length, b = Object.keys(ss).filter(function (k) { return ss[k]; }).length; ok.disabled = !(a && b); api.el.querySelector("[data-tk-sum]").textContent = a && b ? "将生成 " + a + " × " + b + " = " + a * b + " 条递交记录" : "至少选择一个文件和一个中心"; }
+    function redraw(focus) { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); sync(); if (focus) { var i = bd.querySelector("[" + focus + "]"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    sync();
+    api.el.addEventListener("change", function (e) { var t = e.target; if (t.hasAttribute("data-pf")) sf[t.getAttribute("data-pf")] = t.checked; else if (t.hasAttribute("data-ps")) ss[t.getAttribute("data-ps")] = t.checked; else return; sync(); });
+    api.el.addEventListener("input", function (e) { if (e.target.hasAttribute("data-qf")) { qf = e.target.value.trim(); redraw("data-qf"); } else if (e.target.hasAttribute("data-qs")) { qs = e.target.value.trim(); redraw("data-qs"); } });
+    api.el.addEventListener("click", function (e) { if (e.target.closest("[data-allf]")) { var all = FILES.every(function (f) { return sf[f.id]; }); FILES.forEach(function (f) { sf[f.id] = !all; }); redraw(); } else if (e.target.closest("[data-alls]")) { var all2 = S.every(function (s, i) { return ss[i]; }); S.forEach(function (s, i) { ss[i] = !all2; }); redraw(); } });
+  }
+
+  /* ---------------- 视图 ---------------- */
+  function listView() {
+    var bar = '<div class="sm-bar"><div class="seg" role="tablist"><button type="button" class="' + (angle === "file" ? "on" : "") + '" data-ang="file">' + I("file-text", 14) + '文件角度</button><button type="button" class="' + (angle === "site" ? "on" : "") + '" data-ang="site">' + I("building-2", 14) + "中心角度</button></div>" +
+      '<div class="input search" style="width:260px">' + I("search", 15) + '<input data-kw placeholder="' + (angle === "file" ? "搜索文件名、类型..." : "搜索中心名称...") + '" value="' + esc(kw) + '"></div>' +
+      (angle === "file" ? F.control({ field_type: "select", value: flt, field_options: [{ label: "全部状态", value: "" }, { label: "未递交", value: "0" }, { label: "部分递交", value: "1" }, { label: "全部递交", value: "2" }], placeholder: "全部状态" }, "sm_flt").replace('class="select"', 'class="select" style="width:130px"') : "") +
+      '<span class="sp"></span>' + (angle === "file" ? '<button type="button" class="btn primary" data-task>' + I("plus", 15) + "新增递交任务</button>" : "") + "</div>";
+    var body;
+    if (angle === "file") {
+      var fl = FILES.filter(function (f) { if (kw && (f.name + f.tag).indexOf(kw) < 0) return false; if (flt === "") return true; return fst(stat(RECS.filter(function (r) { return r.fid === f.id; }))) === flt; });
+      body = fl.length ? '<div class="sm-files">' + fl.map(function (f) { var o = stat(RECS.filter(function (r) { return r.fid === f.id; })); return '<div class="sm-file"><div class="nm"><span class="file-ic pdf">' + esc(f.tag.slice(0, 2)) + '</span><span style="min-width:0"><b class="truncate">' + esc(f.name) + "</b><small>" + esc(f.tag) + "</small></span></div>" + cnt(o.total, "总中心") + cnt(o.ok, "已递交", "ok") + cnt(o.wait, "待递交", "wait") + cnt(o.no, "不递交", "no") + '<span class="pill-w">' + pill(o) + "</span>" + prog(o) + '<span class="acts"><button type="button" class="btn sm" data-fdet="' + f.id + '">' + I("eye", 14) + "查看详情</button></span></div>"; }).join("") + "</div>" : '<div class="card" style="margin-top:12px"><div class="empty"><span class="e-art">' + I("file-text", 24) + "</span><h4>暂无递交文件</h4><p>调整搜索条件，或点击「新增递交任务」。</p></div></div>";
+    } else {
+      var sl = S.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return !kw || x.s.name.indexOf(kw) > -1; });
+      body = sl.length ? '<div class="sm-sites">' + sl.map(function (x) { var o = stat(RECS.filter(function (r) { return r.si === x.i; })); return '<div class="sm-site"><div class="hd">' + I("building-2", 16) + '<b style="font-weight:600" class="truncate">' + esc(x.s.name) + '</b><span class="badge sq outline num" style="margin-left:auto">' + x.s.no + '</span></div><div class="g">' + cnt(o.ok, "已递交", "ok") + cnt(o.wait, "待递交", "wait") + cnt(o.no, "不递交", "no") + cnt(o.total, "总文件") + "</div>" + prog(o) + '<button type="button" class="btn" data-sdet="' + x.i + '">' + I("eye", 14) + "查看详情</button></div>"; }).join("") + "</div>" : '<div class="card" style="margin-top:12px"><div class="empty"><span class="e-art">' + I("building-2", 24) + "</span><h4>暂无中心数据</h4></div></div>";
+    }
+    host.innerHTML = K.header({ title: "中心递交管理", desc: "跟踪项目文件（方案、知情同意书、研究者手册等）向各中心伦理 / 机构的递交与受理情况。" }) + bar + body;
+    K.R(host);
+    var k = host.querySelector("[data-kw]"); if (kw && k) { k.focus(); k.setSelectionRange(kw.length, kw.length); }
+  }
+  var siteSt = "", siteKw = "";
+  function siteView(i) {
+    var s = S[i], all = RECS.filter(function (r) { return r.si === i; }), o = stat(all), list = all.filter(function (r) { return (siteSt === "" || String(r.st) === siteSt) && (!siteKw || fOf(r.fid).name.indexOf(siteKw) > -1); });
+    host.innerHTML = K.header({ title: s.name, back: "#", backText: "中心递交管理", desc: '<span class="badge sq outline num">' + s.no + "</span> PI " + esc(s.pi) }) +
+      '<div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--section-gap)">' + [["总文件数", o.total, ""], ["已递交", o.ok, "success"], ["待递交", o.wait, "warning"], ["不递交", o.no, "danger"]].map(function (x) { return '<div class="card kpi"><span class="k-lbl">' + (x[2] ? '<span class="status ' + x[2] + '"></span>' : I("file-text", 14)) + x[0] + '</span><span class="k-val">' + x[1] + "</span></div>"; }).join("") + "</div>" +
+      '<div class="card flush" style="margin-top:var(--section-gap)"><div class="toolbar"><div class="input search">' + I("search", 15) + '<input data-skw placeholder="搜索文件名..." value="' + esc(siteKw) + '"></div>' + F.control({ field_type: "select", value: siteSt, field_options: [{ label: "全部", value: "" }, { label: "未递交", value: "1" }, { label: "已递交", value: "2" }, { label: "不递交", value: "0" }], placeholder: "递交状态" }, "sm_sst").replace('class="select"', 'class="select" style="width:130px"') + '</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>文件名称</th><th>递交状态</th><th>递交人/原因</th><th>递交时间</th><th>受理时间</th><th>受理方式</th><th>受理结果</th><th>附件</th><th class="r">操作</th></tr></thead><tbody>' +
+      (list.length ? list.map(function (r) { return recRow(r, true); }).join("") : '<tr><td colspan="9" style="height:auto"><div class="empty"><h4>没有匹配的文件</h4></div></td></tr>') + "</tbody></table></div></div>";
+    K.R(host);
+    var k = host.querySelector("[data-skw]"); if (siteKw && k) { k.focus(); k.setSelectionRange(siteKw.length, siteKw.length); }
+  }
+  var cur = null;
+  function render() { if (cur != null) siteView(cur); else listView(); }
+  function go(i) { cur = i; siteSt = ""; siteKw = ""; render(); var sc = document.querySelector(".main-scroll"); if (sc) sc.scrollTop = 0; try { history.replaceState(null, "", location.pathname + (i != null ? "#site-" + i : "")); } catch (er) { /* file:// */ } }
+  host.addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-ang]"))) { angle = t.getAttribute("data-ang"); kw = ""; render(); }
+    else if (e.target.closest("[data-task]")) taskDlg();
+    else if ((t = e.target.closest("[data-fdet]"))) detailDlg(fOf(t.getAttribute("data-fdet")));
+    else if ((t = e.target.closest("[data-sdet]"))) go(+t.getAttribute("data-sdet"));
+    else if ((t = e.target.closest('.ph a[href="#"]'))) { e.preventDefault(); go(null); }
+    else if ((t = e.target.closest("[data-edrec]")) && cur != null) editDlg(RECS.filter(function (r) { return r.id === +t.getAttribute("data-edrec"); })[0], render);
+  });
+  host.addEventListener("input", function (e) { if (e.target.hasAttribute("data-kw")) { kw = e.target.value.trim(); render(); } else if (e.target.hasAttribute("data-skw")) { siteKw = e.target.value.trim(); render(); } });
+  host.addEventListener("change", function (e) { if (e.target.id === "sm_flt" && e.detail) { flt = e.detail.value; render(); } else if (e.target.id === "sm_sst" && e.detail) { siteSt = e.detail.value; render(); } });
+  var m = location.hash.match(/^#site-(\d)$/); if (m) cur = +m[1];
+  render();
+});
+</script>
+</body>
+</html>

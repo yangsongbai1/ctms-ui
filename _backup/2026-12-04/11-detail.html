@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 合同详情</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "contract", crumbs: [["XG102-301", "05-project-overview.html"], ["费用管理"], ["合同管理"], ["HT-2026-014"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .d-hero{display:flex;align-items:flex-start;gap:14px}
+  .d-hero .ic-box{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--info-bg);color:var(--info-text);flex-shrink:0}
+  .d-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--section-gap);align-items:start}
+  .d-side{display:flex;flex-direction:column;gap:var(--section-gap);position:sticky;top:20px}
+  .money-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+  .money-tiles>div{padding:14px var(--card-pad);border-right:1px solid var(--divider)}
+  .money-tiles>div:last-child{border-right:0}
+  .money-tiles .m-l{font-size:12px;color:var(--muted-foreground);display:flex;align-items:center;gap:6px}
+  .money-tiles .m-v{margin-top:4px;font:600 18px/26px var(--font-num)}
+  .money-tiles .m-s{font-size:12px;color:var(--subtle-foreground)}
+  .legend-sw{width:8px;height:8px;border-radius:2px;display:inline-block}
+  .pay-row td{height:48px}
+  .pay-row .acts{opacity:1}
+  .diff{font-size:13px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  .diff-row{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--divider)}
+  .diff-row:last-child{border-bottom:0}
+  .diff-row>div{padding:8px 12px}
+  .diff-row .k{background:var(--sub-surface);color:var(--muted-foreground);border-right:1px solid var(--divider)}
+  .diff-row .old{background:var(--danger-bg);color:var(--danger-text);text-decoration:line-through;text-decoration-color:rgba(146,58,55,.45);border-right:1px solid var(--divider)}
+  .diff-row .new{background:var(--success-bg);color:var(--success-text)}
+  .diff-hd{display:grid;grid-template-columns:120px minmax(0,1fr) minmax(0,1fr);font-size:12px;color:var(--muted-foreground);background:var(--table-head);border-bottom:1px solid var(--border)}
+  .diff-hd>div{padding:6px 12px}
+  .audit-i{display:grid;grid-template-columns:132px 24px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--divider)}
+  .audit-i:last-child{border-bottom:0}
+  .audit-i .time{font:500 12px var(--font-num);color:var(--subtle-foreground);padding-top:3px}
+  .audit-i .what{font-size:13px}
+  .audit-i .what b{font-weight:500}
+  .audit-i .why{margin-top:4px;font-size:12px;color:var(--muted-foreground)}
+  .audit-i .chg{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:3px 8px;border-radius:6px;background:var(--sub-surface);border:1px solid var(--divider);font:500 12px var(--font-num)}
+  .audit-i .chg s{color:var(--danger-text)}
+  .audit-i .chg ins{color:var(--success-text);text-decoration:none}
+  .party{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--divider)}
+  .party:last-child{border-bottom:0}
+  .party .avatar{border-radius:8px}
+  .tab-panel{animation:pageIn var(--dur-3) var(--ease-out)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+
+  <div class="ph">
+    <div class="ph-main">
+      <div class="d-hero">
+        <span class="ic-box"><i data-i="handshake" data-s="20"></i></span>
+        <div class="col" style="gap:4px;min-width:0">
+          <h1 class="ph-title">01 中心临床试验服务合同<span class="badge success"><span class="d"></span>执行中</span></h1>
+          <div class="meta-line"><span class="num">HT-2026-014</span><span class="sep"></span><span>华东医科大学附属第一医院</span><span class="sep"></span><span>三方合同（申办方 / 中心 / CRO）</span><span class="sep"></span><span class="num">有效期 2026-01-15 至 2027-12-31</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="ph-actions">
+      <button class="btn ghost icon" title="上一份" aria-label="上一份合同"><i data-i="chevron-up" data-s="16"></i></button>
+      <button class="btn ghost icon" title="下一份" aria-label="下一份合同"><i data-i="chevron-down" data-s="16"></i></button>
+      <button class="btn"><i data-i="git-compare" data-s="15"></i>发起变更</button>
+      <button class="btn primary"><i data-i="banknote" data-s="15"></i>登记付款</button>
+      <button class="btn icon" id="more" aria-label="更多操作" aria-haspopup="true"><i data-i="ellipsis" data-s="16"></i></button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="money-tiles">
+      <div><div class="m-l">合同总额</div><div class="m-v">¥ 1,280,000.00</div><div class="m-s">含补充协议 +¥ 80,000</div></div>
+      <div><div class="m-l"><span class="legend-sw" style="background:var(--chart-1)"></span>已付款</div><div class="m-v">¥ 512,000.00</div><div class="m-s">40.0% · 3 笔</div></div>
+      <div><div class="m-l"><span class="legend-sw" style="background:var(--teal-300)"></span>已到期待付</div><div class="m-v">¥ 192,000.00</div><div class="m-s" style="color:var(--warning-text)">1 笔逾期 6 天</div></div>
+      <div><div class="m-l"><span class="legend-sw" style="background:var(--gray-200)"></span>未到期</div><div class="m-v">¥ 576,000.00</div><div class="m-s">按入组里程碑触发</div></div>
+    </div>
+    <div style="padding:0 var(--card-pad) 14px"><div class="seg-bar" role="img" aria-label="已付款 40%，已到期待付 15%，未到期 45%"><i style="flex:40;background:var(--chart-1)"></i><i style="flex:15;background:var(--teal-300)"></i><i style="flex:45;background:var(--gray-200)"></i></div></div>
+  </div>
+
+  <div class="d-grid">
+    <div class="card flush">
+      <div style="padding:0 var(--card-pad)">
+        <div class="tabs" role="tablist" id="tabs" style="border-bottom:0">
+          <button class="on" data-tab="pay" role="tab" aria-selected="true">付款计划 <span class="tag-count">6</span></button>
+          <button data-tab="info" role="tab">合同信息</button>
+          <button data-tab="change" role="tab">变更记录 <span class="tag-count">2</span></button>
+          <button data-tab="files" role="tab">附件 <span class="tag-count">5</span></button>
+          <button data-tab="audit" role="tab">审计追踪</button>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--divider)" id="panel"></div>
+    </div>
+
+    <aside class="d-side">
+      <div class="card">
+        <div class="card-hd"><h3>签约方</h3></div>
+        <div class="card-bd" style="padding-top:2px;padding-bottom:2px">
+          <div class="party"><span class="avatar t1">星</span><div class="grow"><b style="font-weight:500;display:block">星河生物医药</b><span class="subtle" style="font-size:12px">申办方 · 签署人 何远</span></div><span class="badge success sq">已签</span></div>
+          <div class="party"><span class="avatar t2">华</span><div class="grow"><b style="font-weight:500;display:block">华东医大一附院</b><span class="subtle" style="font-size:12px">研究中心 · 机构办 孙丽</span></div><span class="badge success sq">已签</span></div>
+          <div class="party"><span class="avatar t5">D</span><div class="grow"><b style="font-weight:500;display:block">DIP 临床研究</b><span class="subtle" style="font-size:12px">CRO · 签署人 李娜</span></div><span class="badge success sq">已签</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>关键信息</h3></div>
+        <div class="card-bd">
+          <dl class="dl" style="--cols:1;gap:12px">
+            <div class="di"><dt>负责人</dt><dd class="row" style="gap:6px"><span class="avatar sm t1">李</span>李娜 · PM</dd></div>
+            <div class="di"><dt>付款方式</dt><dd>按里程碑 · 银行转账</dd></div>
+            <div class="di"><dt>开票信息</dt><dd>增值税专票 · 6%</dd></div>
+            <div class="di"><dt>下次付款</dt><dd class="num">2026-12-15 · ¥ 128,000.00</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="alert ai"><i data-i="sparkles" data-s="16"></i><span>付款节奏与入组进度一致。按当前速度，“入组 30 例”里程碑预计 <b class="num">12-08</b> 触发。</span></div>
+    </aside>
+  </div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>这份合同有 <b>1 笔逾期付款</b>（第 3 期，逾期 6 天）。需要我起草一封催款函吗？</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="mail" data-s="15"></i>起草第 3 期付款提醒函</button>
+    <button><i data-i="git-compare" data-s="15"></i>对比补充协议与原合同的差异</button>
+    <button><i data-i="chart-column" data-s="15"></i>预测剩余付款时间表</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  var panels = {
+    pay: function () {
+      var rows = [
+        ["1", "合同签署预付款", "签署后 15 个工作日", "2026-02-05", 128000, "ok", "已付款", "2026-02-03"],
+        ["2", "首例受试者入组", "FPI 后 30 天", "2026-04-17", 128000, "ok", "已付款", "2026-04-15"],
+        ["3", "入组 10 例", "达成后 30 天", "2026-11-21", 192000, "late", "逾期 6 天", ""],
+        ["4", "入组 20 例", "达成后 30 天", "2026-07-30", 256000, "ok", "已付款", "2026-07-28"],
+        ["5", "入组 30 例", "达成后 30 天", "预计 2027-01-07", 256000, "wait", "未到期", ""],
+        ["6", "中心关闭 + 数据清理", "COV 后 60 天", "预计 2027-10", 320000, "wait", "未到期", ""]
+      ];
+      var ST = { ok: '<span class="badge success"><span class="d"></span>已付款</span>', late: '<span class="badge danger"><span class="d"></span>逾期 6 天</span>', wait: '<span class="badge"><span class="d"></span>未到期</span>' };
+      return '<div class="tbl-wrap" style="border-top:0"><table class="tbl"><thead><tr><th style="width:36px">期</th><th>付款节点</th><th>触发条件</th><th>应付日期</th><th class="r">金额</th><th>状态</th><th>实付日期</th><th class="r" style="width:112px">操作</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr class="pay-row"><td class="num subtle">' + r[0] + '</td><td><b style="font-weight:500">' + r[1] + '</b></td><td class="subtle">' + r[2] + '</td><td class="num">' + r[3] + '</td><td class="r num">¥ ' + r[4].toLocaleString("en-US", { minimumFractionDigits: 2 }) + "</td><td>" + ST[r[5]] + '</td><td class="num subtle">' + (r[7] || "—") + '</td><td class="r"><div class="acts">' +
+            (r[5] === "late" ? '<button class="btn soft sm" data-pay>登记付款</button>' : r[5] === "ok" ? '<button class="btn ghost icon sm" aria-label="查看凭证">' + I("receipt-text", 14) + "</button>" : '<button class="btn ghost icon sm" aria-label="编辑">' + I("square-pen", 14) + "</button>") + "</div></td></tr>";
+        }).join("") + '</tbody></table></div><div class="card-ft"><span class="subtle" style="font-size:12px">金额单位 CNY，含 6% 增值税</span><span class="grow"></span><button class="btn soft sm">' + I("plus", 13) + "添加付款节点</button></div>";
+    },
+    info: function () {
+      return '<div class="card-bd" style="display:flex;flex-direction:column;gap:20px">' +
+        '<div><div class="label" style="margin-bottom:10px">基本信息</div><dl class="dl" style="--cols:3"><div class="di"><dt>合同编号</dt><dd class="num">HT-2026-014</dd></div><div class="di"><dt>合同类型</dt><dd>临床试验服务合同</dd></div><div class="di"><dt>签署日期</dt><dd class="num">2026-01-15</dd></div><div class="di"><dt>生效日期</dt><dd class="num">2026-01-15</dd></div><div class="di"><dt>终止日期</dt><dd class="num">2027-12-31</dd></div><div class="di"><dt>自动续期</dt><dd>否</dd></div></dl></div>' +
+        '<hr class="divider"><div><div class="label" style="margin-bottom:10px">费用构成</div><dl class="dl" style="--cols:3"><div class="di"><dt>研究者费</dt><dd class="num">¥ 720,000.00</dd></div><div class="di"><dt>机构管理费</dt><dd class="num">¥ 216,000.00</dd></div><div class="di"><dt>检查检验费</dt><dd class="num">¥ 264,000.00</dd></div><div class="di"><dt>受试者补贴</dt><dd class="num">¥ 80,000.00</dd></div><div class="di"><dt>单例费用</dt><dd class="num">¥ 32,000.00 / 例</dd></div><div class="di"><dt>计划例数</dt><dd class="num">40 例</dd></div></dl></div>' +
+        '<hr class="divider"><div><div class="label" style="margin-bottom:10px">备注</div><p class="muted" style="line-height:1.7">机构要求每季度提交一次进展报告；SAE 相关检查费用由申办方另行承担，不计入本合同总额。</p></div></div>';
+    },
+    change: function () {
+      return '<div class="card-bd" style="display:flex;flex-direction:column;gap:18px">' +
+        '<div><div class="row between" style="margin-bottom:10px"><div><b style="font-weight:600">补充协议 1 · 增加样本检测项目</b><div class="subtle num" style="font-size:12px;margin-top:2px">BC-2026-014-01 · 2026-08-12 生效 · 李娜 发起</div></div><span class="badge success"><span class="d"></span>已生效</span></div>' +
+        '<div class="diff"><div class="diff-hd"><div>字段</div><div>变更前</div><div>变更后</div></div>' +
+        '<div class="diff-row"><div class="k">合同总额</div><div class="old num">¥ 1,200,000.00</div><div class="new num">¥ 1,280,000.00</div></div>' +
+        '<div class="diff-row"><div class="k">检查检验费</div><div class="old num">¥ 184,000.00</div><div class="new num">¥ 264,000.00</div></div>' +
+        '<div class="diff-row"><div class="k">检测项目</div><div class="old">血常规、生化、凝血</div><div class="new">血常规、生化、凝血、ctDNA</div></div></div></div>' +
+        '<hr class="divider"><div><div class="row between" style="margin-bottom:10px"><div><b style="font-weight:600">变更申请 2 · 延长合同有效期</b><div class="subtle num" style="font-size:12px;margin-top:2px">2026-11-20 · 李娜 发起</div></div><span class="badge warning"><span class="d"></span>待申办方确认</span></div>' +
+        '<div class="diff"><div class="diff-hd"><div>字段</div><div>变更前</div><div>变更后</div></div><div class="diff-row"><div class="k">终止日期</div><div class="old num">2027-12-31</div><div class="new num">2028-06-30</div></div></div></div></div>';
+    },
+    files: function () {
+      var f = [["pdf", "PDF", "临床试验服务合同_三方签署版.pdf", "3.2 MB · 李娜 · 2026-01-15", "已签署"], ["pdf", "PDF", "补充协议1_增加ctDNA检测.pdf", "1.1 MB · 李娜 · 2026-08-12", "已签署"], ["doc", "DOC", "变更申请2_延长有效期_草稿.docx", "86 KB · 李娜 · 2026-11-20", "草稿"], ["xls", "XLS", "费用明细测算表_V3.xlsx", "42 KB · 王芳 · 2026-01-08", ""], ["pdf", "PDF", "机构合同审查意见.pdf", "420 KB · 孙丽 · 2026-01-10", ""]];
+      return '<div class="card-bd col" style="gap:6px">' + f.map(function (x) {
+        return '<div class="file-row"><span class="file-ic ' + x[0] + '">' + x[1] + '</span><div class="fr-main"><span class="fr-name">' + x[2] + '</span><span class="fr-meta num">' + x[3] + "</span></div>" + (x[4] ? '<span class="badge ' + (x[4] === "草稿" ? "dashed" : "success") + ' sq">' + x[4] + "</span>" : "") + '<button class="btn ghost icon sm" aria-label="预览">' + I("eye", 14) + '</button><button class="btn ghost icon sm" aria-label="下载">' + I("download", 14) + "</button></div>";
+      }).join("") + '<div class="dropzone" style="margin-top:6px;padding:14px;flex-direction:row;gap:10px"><span class="dz-ic" style="width:30px;height:30px">' + I("cloud-upload", 15) + '</span><span><b>拖拽文件到这里</b> 或点击上传</span></div></div>';
+    },
+    audit: function () {
+      var a = [
+        ["2026-11-27 09:12", "pencil", "", "<b>李娜</b> 修改了 第 3 期 应付日期", "原因：中心财务流程延迟，经申办方邮件确认", ["2026-11-15", "2026-11-21"]],
+        ["2026-11-20 16:40", "git-compare", "", "<b>李娜</b> 发起 变更申请 2", "延长合同有效期至 2028-06-30", null],
+        ["2026-08-12 10:05", "circle-check", "success", "<b>王芳</b> 审批通过 补充协议 1", "电子签名 · 签名含义：批准", null],
+        ["2026-07-28 14:22", "banknote", "", "<b>赵敏</b> 登记付款 第 4 期", "凭证号 PZ-2026-0728-03", ["未付款", "¥ 256,000.00"]],
+        ["2026-01-15 11:30", "file-check", "success", "<b>李娜</b> 上传 三方签署版合同", "合同状态 草稿 → 执行中", null]
+      ];
+      return '<div class="card-bd" style="padding-top:6px;padding-bottom:6px"><div class="row between" style="padding:6px 0 8px"><span class="subtle" style="font-size:12px">所有修改不可删除，符合 21 CFR Part 11 审计要求</span><button class="btn sm">' + I("download", 13) + "导出审计报告</button></div>" + a.map(function (x) {
+        return '<div class="audit-i"><span class="time">' + x[0] + '</span><span class="tl-dot ' + x[2] + '">' + I(x[1], 12) + '</span><div><div class="what">' + x[3] + '</div><div class="why">' + x[4] + "</div>" + (x[5] ? '<span class="chg"><s>' + x[5][0] + "</s>" + I("arrow-right", 12) + "<ins>" + x[5][1] + "</ins></span>" : "") + "</div></div>";
+      }).join("") + "</div>";
+    }
+  };
+  var panel = document.getElementById("panel");
+  function show(k) {
+    panel.innerHTML = '<div class="tab-panel">' + panels[k]() + "</div>";
+    window.renderIcons(panel);
+    document.querySelectorAll("#tabs button").forEach(function (b) { var on = b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  }
+  document.querySelectorAll("#tabs button").forEach(function (b) { b.onclick = function () { show(b.dataset.tab); }; });
+  show("pay");
+  panel.addEventListener("click", function (e) {
+    if (e.target.closest("[data-pay]")) window.toast({ type: "info", title: "登记付款", desc: "将打开付款登记表单（金额、凭证号、上传回单）" });
+  });
+  document.getElementById("more").onclick = function (e) {
+    window.pop(e.currentTarget, '<button class="menu-i">' + I("pencil", 15) + '编辑合同信息</button><button class="menu-i">' + I("copy", 15) + '复制为新合同</button><button class="menu-i">' + I("printer", 15) + '打印</button><button class="menu-i">' + I("archive", 15) + '归档到 eTMF</button><div class="menu-sep"></div><button class="menu-i danger">' + I("ban", 15) + "终止合同</button>", { width: 200, align: "right" });
+  };
+});
+</script>
+</body>
+</html>

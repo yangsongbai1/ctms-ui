@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS PD 编码</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "permission", active: "pd_code", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["PD 编码"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .pc-code{font:500 12px var(--font-mono);color:var(--gray-800);background:var(--muted);padding:2px 6px;border-radius:4px;white-space:nowrap}
+  .pc-drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px;border:1.5px dashed var(--border-strong);border-radius:var(--radius-lg);background:var(--sub-surface);cursor:pointer;text-align:center;transition:border-color var(--dur-2),background var(--dur-2)}
+  .pc-drop:hover{border-color:var(--primary);background:var(--primary-soft)}
+  .pc-drop .ic-w{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--card);border:1px solid var(--border);color:var(--primary-text)}
+  .pc-file{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);margin-top:8px}
+  .pc-file .pill{margin-left:auto}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>PD 编码是 PD 列表中「方案偏离类型代码」的选项；严重程度为「重要」的编码会让新增 PD 自动标记为疑似重要 PD。我可以按方案的偏离定义为你生成一份编码清单。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="wand-sparkles" data-s="15"></i>根据方案 V2.0 生成 PD 编码清单</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var SEV = { major: ["danger", "重要"], minor: ["", "轻微"] }, ST = { 1: ["success", "启用"], 0: ["", "禁用"] };
+  var ROWS = [
+    { id: 1, code: "IE-01", parent: "入排标准", sub: "受试者不符合入选标准仍入组", desc: "入组时未满足方案入选标准中任一条", due: "获知后 24 小时内", sev: "major", st: 1 },
+    { id: 2, code: "IE-02", parent: "入排标准", sub: "受试者符合排除标准仍入组", desc: "", due: "获知后 24 小时内", sev: "major", st: 1 },
+    { id: 3, code: "IC-01", parent: "知情同意", sub: "未签署知情同意书即开展研究程序", desc: "任何研究相关程序早于 ICF 签署日期", due: "获知后 24 小时内", sev: "major", st: 1 },
+    { id: 4, code: "IC-02", parent: "知情同意", sub: "使用已失效版本的知情同意书", desc: "", due: "获知后 5 个工作日", sev: "minor", st: 1 },
+    { id: 5, code: "VW-01", parent: "访视窗", sub: "访视超出方案规定的时间窗", desc: "超窗 ≤3 天为轻微，>3 天需评估", due: "下次监查前", sev: "minor", st: 1 },
+    { id: 6, code: "IP-01", parent: "试验用药品", sub: "给药剂量错误", desc: "实际给药剂量与方案规定偏差 >10%", due: "获知后 24 小时内", sev: "major", st: 1 },
+    { id: 7, code: "IP-02", parent: "试验用药品", sub: "药品储存温度偏离", desc: "", due: "获知后 3 个工作日", sev: "minor", st: 1 },
+    { id: 8, code: "SF-01", parent: "安全性报告", sub: "SAE 未在 24 小时内上报", desc: "", due: "获知后 24 小时内", sev: "major", st: 1 },
+    { id: 9, code: "LB-01", parent: "实验室检查", sub: "漏做方案规定的实验室检查", desc: "", due: "下次监查前", sev: "minor", st: 1 },
+    { id: 10, code: "OT-99", parent: "其他", sub: "其他方案偏离", desc: "以上分类均不适用时使用", due: "", sev: "minor", st: 0 }
+  ];
+  function dlg(r, L) {
+    var v = r || { st: 1 };
+    K.dialog({ title: r ? "编辑PD编码" : "新增PD编码", desc: r ? esc(r.code) : "新增后可在 PD 列表的「方案偏离类型代码」中选择（仅启用的编码可选）", icon: "hash", size: "lg", okText: "提交",
+      body: F.group([
+        { field_name: "code", field_label: "方案偏离类型代码", field_type: "text", field_required: 1, value: v.code || "", placeholder: "请输入方案偏离类型代码" },
+        { field_name: "parent", field_label: "方案偏离母类型", field_type: "text", field_required: 1, value: v.parent || "", placeholder: "请输入方案偏离母类型" },
+        { field_name: "sub", field_label: "方案偏离子类型", field_type: "textarea", rows: 2, field_required: 1, value: v.sub || "", placeholder: "请输入方案偏离子类型" },
+        { field_name: "desc", field_label: "PD描述", field_type: "textarea", rows: 2, value: v.desc || "", placeholder: "请输入PD描述" },
+        { field_name: "due", field_label: "报告时限", field_type: "text", value: v.due || "", placeholder: "请输入报告时限，如：获知后 24 小时内" },
+        { field_name: "sev", field_label: "严重程度", field_type: "select", field_required: 1, value: v.sev || "", field_options: [{ label: "重要", value: "major" }, { label: "轻微", value: "minor" }], placeholder: "请选择严重程度" },
+        { field_name: "st", field_label: "状态", field_type: "select", field_required: 1, value: String(v.st), field_options: [{ label: "启用", value: "1" }, { label: "禁用", value: "0" }] }
+      ], { cols: 2, prefix: "pc" }),
+      onOk: function () {
+        var g = function (n) { var el = document.getElementById("pc_" + n); return el.matches("[data-select]") ? el.querySelector(".val").textContent : el.value.trim(); };
+        var code = g("code"); if (ROWS.some(function (x) { return x.code === code && x !== r; })) { window.toast({ type: "danger", title: "方案偏离类型代码已存在" }); return true; }
+        var rec = { code: code, parent: g("parent"), sub: g("sub"), desc: g("desc"), due: g("due"), sev: g("sev") === "重要" ? "major" : "minor", st: g("st") === "启用" ? 1 : 0 };
+        if (r) L.update(r.id, rec); else L.add(Object.assign({ id: Math.max.apply(null, ROWS.map(function (x) { return x.id; })) + 1 }, rec));
+        window.toast({ type: "success", title: r ? "保存成功" : "新增成功", desc: code });
+      } });
+  }
+  /* 导入PD编码：.xls / .xlsx，≤5MB */
+  function importDlg(L) {
+    var file = null;
+    var api = K.dialog({ title: "导入PD编码", icon: "upload", okText: "导入", validate: false,
+      body: '<div data-imp></div><div class="subtle" style="font-size:12px;margin-top:10px">点击下载：<a href="#" data-tplx>查看导入示例</a></div><div class="subtle" style="font-size:12px;margin-top:4px">注：不符合导入模板的数据可能失败</div>',
+      onOk: function () { var n = 4; for (var i = 0; i < n; i++) L.add({ id: Math.max.apply(null, L.rows.map(function (x) { return x.id; })) + 1, code: "EC-0" + (i + 1), parent: "有效性评估", sub: ["影像评估超出时间窗", "肿瘤评估方法与基线不一致", "漏做靶病灶测量", "评估由非授权人员完成"][i], desc: "", due: "下次监查前", sev: i === 1 ? "major" : "minor", st: 1 }); window.toast({ type: "success", title: "导入成功", desc: "新增 4 条 PD 编码" }); } });
+    var ok = api.el.querySelector("[data-ok]");
+    function draw() {
+      var b = api.el.querySelector("[data-imp]");
+      b.innerHTML = '<div class="pc-drop" data-pick role="button" tabindex="0"><span class="ic-w">' + I("cloud-upload", 20) + "</span><b>点击或拖拽文件到此处上传</b><span class=\"subtle\" style=\"font-size:12px\">支持扩展名：.xls、.xlsx (max. 5MB)</span></div>" +
+        (file ? '<div class="row between" style="margin-top:12px;font-size:12px"><span>文件列表 (1)</span><button type="button" class="btn ghost sm" data-clr>清空全部</button></div><div class="pc-file"><span class="file-ic xls">XLS</span><div class="fr-main"><span class="fr-name">' + file.n + '</span><span class="fr-meta num">' + file.m + '</span></div><span class="badge success pill"><span class="d"></span>已完成</span><button type="button" class="btn ghost icon sm" data-clr aria-label="移除">' + I("x", 14) + "</button></div>" : "");
+      ok.disabled = !file; K.R(b);
+    }
+    draw();
+    api.el.addEventListener("click", function (e) {
+      if (e.target.closest("[data-pick]")) { file = { n: "PD编码_XG102-301_有效性评估.xlsx", m: "18.6 KB" }; draw(); }
+      else if (e.target.closest("[data-clr]")) { file = null; draw(); }
+      else if (e.target.closest("[data-tplx]")) { e.preventDefault(); window.toast({ type: "success", title: "已开始下载", desc: "PD编码导入模板.xlsx" }); }
+    });
+  }
+  host.innerHTML = K.header({ title: "PD 编码", desc: "维护方案偏离类型代码，供 PD 列表新增方案偏离时选择；严重程度为「重要」的编码会将 PD 自动标记为疑似重要 PD。", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" }) + "<div data-lst></div>";
+  var L = K.list(host.querySelector("[data-lst]"), {
+    title: "方案偏离编码管理", key: "id", rows: ROWS, select: true, searchPh: "搜索代码、母类型、子类型", searchKeys: ["code", "parent", "sub"],
+    filters: [{ name: "sev", label: "严重程度", w: 120, options: [{ label: "重要", value: "major" }, { label: "轻微", value: "minor" }] }, { name: "st", label: "状态", w: 100, options: [{ label: "启用", value: 1 }, { label: "禁用", value: 0 }] }],
+    tools: '<button type="button" class="btn" data-imp-open>' + I("upload", 15) + '导入</button>',
+    cols: [
+      { label: "方案偏离类型代码", render: function (r) { return '<span class="pc-code">' + esc(r.code) + "</span>"; } },
+      { label: "方案偏离母类型", render: function (r) { return esc(r.parent); } },
+      { label: "方案偏离子类型", w: 220, wrap: true, render: function (r) { return esc(r.sub); } },
+      { label: "PD描述", w: 220, wrap: true, render: function (r) { return r.desc ? '<span class="subtle">' + esc(r.desc) + "</span>" : '<span class="subtle">-</span>'; } },
+      { label: "报告时限", render: function (r) { return r.due ? esc(r.due) : '<span class="subtle">-</span>'; } },
+      { label: "严重程度", render: function (r) { return K.status(SEV, r.sev); } },
+      { label: "状态", render: function (r) { return K.status(ST, r.st); } }
+    ],
+    actions: function (r) { return [
+      { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { dlg(r, L); } },
+      { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？<br><span class=\"subtle\">" + esc(r.code + " " + r.sub) + "</span>", onOk: function () { L.remove(r.id); window.toast({ type: "success", title: "删除成功", desc: r.code }); } }); } }
+    ]; },
+    bulk: [{ key: "del", label: "批量删除", icon: "trash-2", run: function (sel) { K.confirm({ title: "批量删除", danger: true, okText: "删除", desc: "确认删除已选中的 " + sel.length + " 条PD编码吗？", onOk: function () { sel.forEach(function (r) { L.remove(r.id); }); setTimeout(function () { L.clearSel(); }, 300); window.toast({ type: "success", title: "删除成功", desc: sel.length + " 条" }); } }); } }],
+    onRow: function (r) { dlg(r, L); }
+  });
+  host.addEventListener("click", function (e) { if (e.target.closest("[data-new]")) dlg(null, L); else if (e.target.closest("[data-imp-open]")) importDlg(L); });
+  K.R(host);
+});
+</script>
+</body>
+</html>

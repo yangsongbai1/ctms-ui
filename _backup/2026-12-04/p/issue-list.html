@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 问题列表</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?scope=project 项目问题 › 问题列表（全部中心，只读 + 导出）· ?scope=center 中心问题 › 问题列表（当前中心，新增 / 编辑 / 删除 / 由问题新增 PD）*/
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_issue", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["中心问题"], ["问题列表"]] }
+  : { ctx: "project", top: "project", active: "issue_list", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["项目问题"], ["问题列表"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .is-tabs{display:flex;align-items:center;gap:12px;margin-top:var(--section-gap)}
+  .is-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;line-height:1.5;max-width:260px}
+  .is-yn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 5px;border-radius:5px;font-size:12px;background:var(--muted);color:var(--gray-600)}
+  .is-yn.y{background:var(--warning-bg);color:var(--warning-text)}
+  .is-yn.yy{background:var(--danger-bg);color:var(--danger-text)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以从监查报告的问题跟踪章节提取问题、按分类统计未解决问题，或判断哪些问题可能构成方案偏离（PD）。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>列出超过计划解决日期仍未解决的问题</button>
+    <button><i data-i="file-warning" data-s="15"></i>哪些问题可能需要登记为 PD</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), CENTER = window.SCOPE === "center", IS_OPEN = 0, blind = 0, TODAY = "2026-11-27";
+  var IST = { 0: ["", "未解决"], 1: ["success", "已解决"], 2: ["danger", "取消"], 3: ["warning", "暂缓"] };
+  var CATS = ["知情同意 > 签署不规范", "知情同意 > 版本错误", "入排标准 > 不符合入选标准", "访视 > 超窗", "访视 > 漏做检查", "安全性 > AE 漏报", "安全性 > SAE 上报延迟", "源数据 > 与 EDC 不一致", "试验用药品 > 温度偏离", "试验用药品 > 清点不符"];
+  var S = C.SITES;
+  var q = function (id, si, node, subj, desc, it, dt, owner, plan, st, cat, corr, sugg, pd, mpd, pub, remark, who, role, ct, b, ctime) { return { id: id, code: "ISS-" + String(id).padStart(3, "0"), si: si, node: node, subj: subj, desc: desc, it: it, dt: dt, owner: owner, plan: plan, st: st, cat: cat, corr: corr, sugg: sugg, pd: pd, mpd: mpd, pub: pub, remark: remark, who: who, role: role, ct: ct, blind: b || 0, ctime: ctime || "" }; };
+  var ROWS = [
+    q(12, 0, "C3D1", "S01003", "受试者 C3D1 访视超出方案规定时间窗 2 天", "2026-11-03", "2026-11-10", "沈佳（研究护士）", "2026-11-20", 0, "访视 > 超窗", "", "与受试者确认后续访视日期并提前一周电话提醒", 1, 0, 1, "", "李娜", "CRA", "2026-11-10 16:20:31"),
+    q(11, 0, "筛选期", "S01008", "知情同意书签署日期晚于首次研究程序（血常规采样）1 天", "2026-11-05", "2026-11-10", "王建国（PI）", "2026-11-17", 1, "知情同意 > 签署不规范", "重新培训研究护士知情流程，补充说明记录", "研究者签署说明并报伦理", 1, 1, 1, "已登记 PD-S01-004", "李娜", "CRA", "2026-11-10 16:41:02", 0, "2026-11-16"),
+    q(10, 0, "C2D1", "S01005", "实验室检查报告缺少研究者签字", "2026-10-20", "2026-11-10", "王建国（PI）", "2026-11-24", 0, "源数据 > 与 EDC 不一致", "", "下次访视前完成签字", 0, 0, 0, "", "李娜", "CRA", "2026-11-10 17:02:44"),
+    q(9, 0, "药房", "—", "11 月药房温度记录缺失 3 天（11-14 至 11-16）", "2026-11-14", "2026-11-18", "方敏（药师）", "2026-11-25", 3, "试验用药品 > 温度偏离", "", "调取温控系统导出记录补录", 0, 0, 1, "等待设备厂家提供数据", "李娜", "CRA", "2026-11-18 10:30:12", 1, "2026-11-20"),
+    q(8, 1, "C1D8", "S02002", "AE（Ⅱ级恶心）未在 EDC 中记录", "2026-10-28", "2026-11-12", "高宁（Sub-I）", "2026-11-19", 1, "安全性 > AE 漏报", "已补录 AE 并完成质疑", "加强 AE 问询记录", 0, 0, 1, "", "王芳", "CRA", "2026-11-12 14:05:50", 0, "2026-11-15"),
+    q(7, 1, "C2D1", "S02004", "受试者服药日记卡遗失", "2026-11-01", "2026-11-12", "高宁（Sub-I）", "2026-11-26", 0, "试验用药品 > 清点不符", "", "根据药物回收数量与受试者访谈补充记录", 0, 0, 0, "", "王芳", "CRA", "2026-11-12 14:20:11"),
+    q(6, 2, "筛选期", "S03001", "受试者入组时 ECOG 评分为 2，不符合入选标准（0–1）", "2026-09-15", "2026-10-20", "刘洋（PI）", "2026-10-30", 1, "入排标准 > 不符合入选标准", "受试者已退出研究并上报伦理", "研究者入组前双人核对入排", 1, 1, 1, "", "张伟", "CRA", "2026-10-20 11:11:41", 0, "2026-10-28"),
+    q(5, 2, "C4D1", "S03002", "漏做 C4D1 心电图检查", "2026-11-08", "2026-11-21", "刘洋（PI）", "2026-12-05", 0, "访视 > 漏做检查", "", "下次访视补做并记录原因", 1, 0, 0, "", "张伟", "CRA", "2026-11-21 15:48:27"),
+    q(4, 3, "C1D1", "S04001", "SAE 获知后 31 小时上报申办方", "2026-10-09", "2026-10-12", "黄志强（PI）", "2026-10-20", 2, "安全性 > SAE 上报延迟", "", "", 1, 1, 1, "与 OCC-2026-002 重复，取消", "周敏", "CRA", "2026-10-12 09:30:00", 0, "2026-10-13")
+  ];
+  var nid = function () { return Math.max.apply(null, ROWS.map(function (r) { return r.id; })) + 1; };
+  var yn = function (v, cls) { return v ? '<span class="is-yn ' + (cls || "y") + '">是</span>' : '<span class="is-yn">否</span>'; };
+  var dd = function (v) { return v ? '<span class="num">' + v + "</span>" : '<span class="subtle">-</span>'; };
+  var clamp = function (v) { return v ? '<div class="is-clamp" title="' + esc(v) + '">' + esc(v) + "</div>" : '<span class="subtle">-</span>'; };
+  var STD = { 1: "已解决时间", 2: "取消时间", 3: "暂缓时间" };
+
+  function dlg(r) {
+    var v = r || { si: C.siteIndex(), st: 0, pub: 0, blind: blind }, st = { st: v.st };
+    function body() {
+      return F.group([
+        { field_name: "site", field_label: "问题中心", field_type: "select", field_required: 1, value: S[v.si].no + " " + S[v.si].name, field_options: [{ label: S[v.si].no + " " + S[v.si].name, value: S[v.si].no + " " + S[v.si].name }], disabled: true },
+        { field_name: "node", field_label: "节点", field_type: "text", field_required: 1, value: v.node || "", placeholder: "如：C3D1、筛选期、药房" },
+        { field_name: "subj", field_label: "受试者ID", field_type: "text", field_required: 1, value: v.subj || "", placeholder: "如：S01003；不涉及受试者填 —" },
+        { field_name: "it", field_label: "问题出现时间", field_type: "date", field_required: 1, value: v.it || "" },
+        { field_name: "dt", field_label: "发现日期", field_type: "date", field_required: 1, value: v.dt || "" },
+        { field_name: "st", field_label: "状态", field_type: "select", value: String(st.st), field_options: Object.keys(IST).map(function (k) { return { label: IST[k][1], value: k }; }) }
+      ].concat(st.st ? [{ field_name: "ctime", field_label: STD[st.st], field_type: "date", value: v.ctime || "" }] : []).concat([
+        { field_name: "cat", field_label: "问题分类", field_type: "select", field_required: 1, value: v.cat || "", field_options: CATS.map(function (c) { return { label: c, value: c }; }) },
+        { field_name: "pub", field_label: "是否发布", field_type: "radio", field_required: 1, value: String(v.pub || 0), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], hint: "发布后会出现在监查报告的问题跟踪章节" },
+        { field_name: "owner", field_label: "责任人", field_type: "text", field_required: 1, value: v.owner || "" },
+        { field_name: "plan", field_label: "计划解决日期", field_type: "date", field_required: 1, value: v.plan || "" },
+        { field_name: "desc", field_label: "问题描述", field_type: "textarea", field_required: 1, rows: 3, value: v.desc || "" },
+        { field_name: "sugg", field_label: "计划采取的措施", field_type: "textarea", field_required: 1, rows: 2, value: v.sugg || "" },
+        { field_name: "corr", field_label: "实际整改措施", field_type: "textarea", rows: 2, value: v.corr || "" },
+        { field_name: "remark", field_label: "备注", field_type: "textarea", rows: 2, value: v.remark || "" }
+      ]), { cols: 2, prefix: "iq" });
+    }
+    function grab() { var o = {}; ["node", "subj", "it", "dt", "ctime", "owner", "plan", "desc", "sugg", "corr", "remark"].forEach(function (k) { var el = document.getElementById("iq_" + k); if (el) o[k] = el.value.trim(); }); var c = document.querySelector("#iq_cat .val"); if (c && !c.classList.contains("placeholder")) o.cat = c.textContent; var p = document.querySelector('input[name="iq_pub"]:checked'); if (p) o.pub = +p.value; return o; }
+    var api = K.dialog({ title: r ? "编辑问题" : "新增问题", desc: r ? r.code : (IS_OPEN ? "" : (blind ? "盲态" : "非盲态") + " · ") + S[v.si].no + " " + S[v.si].name, icon: "circle-alert", size: "lg", body: body(), okText: "提交",
+      onOk: function () {
+        var rec = grab(); rec.st = st.st; if (!st.st) rec.ctime = "";
+        if (r) Object.assign(r, rec); else { r = Object.assign({ id: nid(), si: v.si, pd: 0, mpd: 0, who: "李娜", role: "CRA", ct: "2026-11-27 10:24:36", blind: blind }, rec); r.code = "ISS-" + String(r.id).padStart(3, "0"); ROWS.unshift(r); }
+        render(r.id); window.toast({ type: "success", title: "保存成功", desc: r.code + " · " + IST[r.st][1] });
+      } });
+    api.el.addEventListener("change", function (e) { if (e.target.id === "iq_st" && e.detail) { var keep = grab(); Object.assign(v, keep); st.st = +e.detail.value; var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); } });
+  }
+  function render(hl) {
+    var si = C.siteIndex(), rows = ROWS.filter(function (r) { return (!CENTER || r.si === si) && (IS_OPEN || r.blind === blind); });
+    var open = rows.filter(function (r) { return r.st === 0; }), overdue = open.filter(function (r) { return r.plan && r.plan < TODAY; });
+    host.innerHTML = K.header({ title: "问题列表", desc: CENTER ? '<span class="badge sq info num">' + S[si].no + "</span> " + esc(S[si].name) + " · 监查中发现的问题；问题没有审批流程，状态由记录人手动维护。" : "XG102-301 全部中心的问题汇总（只读）。新增与处理请在「中心问题 › 问题列表」中进行。" }) +
+      (IS_OPEN ? "" : '<div class="is-tabs"><div class="seg" role="tablist" aria-label="盲态">' + ["非盲态", "盲态"].map(function (t, i) { return '<button type="button" class="' + (i === blind ? "on" : "") + '" data-blind="' + i + '">' + I(i ? "eye-off" : "eye", 13) + t + "</button>"; }).join("") + '</div><span class="subtle" style="font-size:12px">非开放性项目：盲态与非盲态问题分开记录</span></div>') + "<div data-lst></div>";
+    var cols = [
+      { label: "问题编号", render: function (r) { return '<span class="num" style="font-weight:500">' + r.code + "</span>"; } }
+    ].concat(CENTER ? [] : [{ label: "问题中心", w: 150, render: function (r) { return '<span class="num subtle">' + S[r.si].no + "</span> " + esc(S[r.si].name); } }]).concat([
+      { label: "节点", render: function (r) { return esc(r.node); } }, { label: "受试者ID", render: function (r) { return '<span class="num">' + esc(r.subj) + "</span>"; } },
+      { label: "问题描述", w: 260, wrap: true, render: function (r) { return clamp(r.desc); } },
+      { label: "问题出现时间", render: function (r) { return dd(r.it); } }, { label: "发现日期", render: function (r) { return dd(r.dt); } },
+      { label: "责任人", render: function (r) { return esc(r.owner); } },
+      { label: "计划解决日期", render: function (r) { return dd(r.plan) + (r.st === 0 && r.plan < TODAY ? ' <span class="badge sq danger">逾期</span>' : ""); } },
+      { label: "状态", render: function (r) { return K.status(IST, r.st) + (r.ctime ? '<span class="subtle num" style="display:block;font-size:12px;margin-top:2px">' + r.ctime + "</span>" : ""); } },
+      { label: "问题分类", w: 170, render: function (r) { return esc(r.cat); } },
+      { label: "实际整改措施", w: 200, wrap: true, render: function (r) { return clamp(r.corr); } }, { label: "计划采取的措施", w: 200, wrap: true, render: function (r) { return clamp(r.sugg); } },
+      { label: "是否为PD", align: "c", render: function (r) { return yn(r.pd); } }, { label: "是否为重要PD", align: "c", render: function (r) { return yn(r.mpd, "yy"); } }, { label: "是否发布", align: "c", render: function (r) { return yn(r.pub, "y"); } },
+      { label: "备注", w: 160, wrap: true, render: function (r) { return clamp(r.remark); } }, { label: "记录人", render: function (r) { return K.avatar(r.who); } }, { label: "角色", render: function (r) { return esc(r.role); } },
+      { label: "录入时间", render: function (r) { return dd(r.ct); } }
+    ]);
+    K.list(host.querySelector("[data-lst]"), {
+      title: "问题列表", key: "id", rows: rows, searchPh: "搜索编号、受试者、描述、责任人", searchKeys: ["code", "subj", "desc", "owner", "node"],
+      stats: [{ label: "问题总数", icon: "circle-alert", value: rows.length }, { label: "未解决", tone: "warning", value: open.length }, { label: "已逾期", tone: "danger", value: '<span style="color:var(--danger-text)">' + overdue.length + "</span>", foot: "未解决且超过计划解决日期" }, { label: "涉及 PD", icon: "file-warning", value: rows.filter(function (r) { return r.pd; }).length, foot: "其中重要 PD " + rows.filter(function (r) { return r.mpd; }).length }],
+      filters: [{ name: "st", label: "状态", w: 110, options: Object.keys(IST).map(function (k) { return { label: IST[k][1], value: +k }; }) }, { name: "cat", label: "问题分类", w: 170, options: CATS.map(function (c) { return { label: c, value: c }; }) }],
+      tools: '<button type="button" class="btn" data-export>' + I("download", 15) + "导出</button>" + (CENTER ? '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" : ""),
+      cols: cols,
+      actions: CENTER ? function (r) { return [
+        { key: "pd", label: "新增PD", icon: "plus", inline: true, iconOnly: true, run: function () { location.href = "pd-list.html?scope=center#from-" + r.id; } },
+        { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { dlg(r); } },
+        { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "删除问题", danger: true, okText: "删除", desc: "确定要删除这个问题吗？此操作无法撤销。<br><span class=\"subtle\">" + r.code + " · " + esc(r.desc) + "</span>", onOk: function () { ROWS.splice(ROWS.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功", desc: r.code }); } }); } }
+      ]; } : null,
+      onRow: CENTER ? function (r) { dlg(r); } : null,
+      emptyIcon: "circle-check", emptyTitle: "暂无问题", emptyDesc: CENTER ? "点击「新增」登记监查中发现的问题。" : "各中心登记的问题会汇总在这里。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) {
+    var t;
+    if (e.target.closest("[data-new]")) dlg(null);
+    else if (e.target.closest("[data-export]")) window.toast({ type: "success", title: "已开始导出", desc: "问题列表.xlsx" });
+    else if ((t = e.target.closest("[data-blind]"))) { blind = +t.getAttribute("data-blind"); render(); }
+  });
+  if (CENTER) document.addEventListener("site:change", function () { render(); });
+  render();
+});
+</script>
+</body>
+</html>

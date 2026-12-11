@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 监查计划</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?scope=project 报告撰写 › 监查计划（全部中心，含「所属中心」）· ?scope=center 中心 › 报告撰写 › 监查计划（当前中心）*/
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_plan", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["报告撰写"], ["监查计划"]] }
+  : { ctx: "project", top: "project", active: "plan", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["报告撰写"], ["监查计划"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/reports.js"></script>
+<script src="../assets/shell.js" defer></script>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>监查计划可由立项配置中的监查规则自动生成，也可以手动新增。我可以检查未来 4 周各 CRA 的监查排期是否冲突。</p></div></div>
+  <div class="ai-suggest"><button><i data-i="calendar-days" data-s="15"></i>未来 4 周各 CRA 的监查排期</button></div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, R = window.REP, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), CENTER = window.SCOPE === "center", IS_OPEN = 0, blind = 0, S = C.SITES;
+  var p = function (id, si, type, ps, pe, ps2, pe2, cra, b, reason, anom, comments) { return { id: id, si: si, type: type, ps: ps, pe: pe, dur: R.dur(ps, pe), ps2: ps2 || "", pe2: pe2 || "", dur2: ps2 ? R.dur(ps2, pe2) : "", cra: cra, blind: b || 0, reason: reason || "", anom: anom || "", comments: comments || "" }; };
+  var ROWS = [
+    p(1, 0, 4, "2026-12-08", "2026-12-09", "", "", "李娜", 0, "按监查规则自动生成：入组数 ≥ 1 后每 42 天"),
+    p(2, 0, 4, "2026-10-27", "2026-10-28", "2026-11-10", "2026-11-11", "李娜", 0, "", "受试者访视集中在 11 月第二周，推迟两周以覆盖更多源数据核查", "已与 PI 确认"),
+    p(3, 0, 4, "2026-11-17", "2026-11-17", "", "", "周敏", 1, "非盲态药品核查"),
+    p(4, 1, 5, "2026-12-14", "2026-12-15", "", "", "王芳", 0, "末例出组后关闭访视"),
+    p(5, 1, 4, "2026-11-23", "2026-11-24", "2026-11-23", "2026-11-25", "王芳", 0, "", "", "延长一天处理积压质疑"),
+    p(6, 2, 4, "2026-12-01", "2026-12-02", "", "", "张伟", 0, ""),
+    p(7, 2, 3, "2026-11-30", "2026-11-30", "", "", "张伟", 0, "SAE 现场核查（计划外）"),
+    p(8, 3, 2, "2026-12-10", "2026-12-11", "", "", "李娜", 0, "合同签署后安排启动访视"),
+    p(9, 4, 1, "2026-12-03", "2026-12-03", "", "", "王芳", 0, "中心筛选访视"),
+    p(10, 6, 1, "2027-01-12", "2027-01-12", "", "", "张伟", 0, "")
+  ];
+  var nid = function () { return Math.max.apply(null, ROWS.map(function (r) { return r.id; })) + 1; };
+  var sOf = function (si) { return S[si].no + " " + S[si].name; };
+  function dlg(r) {
+    var isE = !!r, v = r || { si: CENTER ? C.siteIndex() : "", blind: blind }, st = { si: v.si, ps: v.ps, pe: v.pe, ps2: v.ps2, pe2: v.pe2 };
+    function anomaly() { if (!isE || !st.ps2) return false; return R.days(st.ps2, st.ps) > 7 || R.days(st.pe, st.pe2 || st.ps2) > 7; }
+    function body() {
+      var cras = st.si === "" ? [] : R.cra(st.si).filter(function (c) { return IS_OPEN || c.blind === (v.blind ? 1 : 0) || true; });
+      var f = [];
+      if (!CENTER && !isE) f.push({ field_name: "si", field_label: "所属中心", field_type: "select", field_required: 1, value: st.si === "" ? "" : String(st.si), field_options: S.map(function (s, i) { return { label: sOf(i), value: String(i) }; }) });
+      if (!IS_OPEN) f.push({ field_name: "blind", field_label: "盲态属性", field_type: "radio", field_required: 1, value: String(v.blind ? 1 : 0), disabled: true, field_options: [{ label: "盲态", value: "1" }, { label: "非盲态", value: "0" }], hint: "取当前页签，不可修改" });
+      if (!isE) f.push({ field_name: "type", field_label: "监查类型", field_type: "select", field_required: 1, value: "", field_options: Object.keys(R.MT).map(function (k) { return { label: R.MT[k], value: k }; }) });
+      f.push({ field_name: "cra", field_label: "监查员", field_type: "select", field_required: 1, value: v.cra || (cras[0] ? cras[0].value : ""), field_options: cras, disabled: st.si === "", placeholder: st.si === "" ? "请先选择所属中心" : "请选择监查员", hint: st.si === "" ? "" : "选项为该中心的 CRA；当前用户在列表中时默认选中" });
+      f.push({ field_name: "plan", field_label: "计划监查时期", field_type: "daterange", field_required: 1, value: st.ps ? [st.ps, st.pe] : "", disabled: isE, hint: isE ? "计划监查时期创建后不可修改，请填写调整后日期" : "自动计算计划监查时长 = 天数 × 8 小时" });
+      if (isE) f.push({ field_name: "adj", field_label: "调整后计划监查日期", field_type: "daterange", field_required: 1, value: st.ps2 ? [st.ps2, st.pe2] : [st.ps, st.pe] });
+      return F.group(f, { cols: 2, prefix: "mp" }) +
+        (anomaly() ? '<div class="rp-anom" style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "anom", field_label: "监查时间异常说明", field_type: "textarea", rows: 2, value: v.anom, placeholder: "调整后的日期比原计划提前或推迟超过 7 天，请说明原因" }], { cols: 1, prefix: "mp" }) + "</div>" : "") +
+        '<div style="margin-top:var(--form-gap-y)">' + F.group([{ field_name: "dur", field_label: isE ? "调整后监查时长（h）" : "计划监查时长（h）", field_type: "number", value: isE ? (st.ps2 ? R.dur(st.ps2, st.pe2) : v.dur) : R.dur(st.ps, st.pe), suffix: "h" }], { cols: 2, prefix: "mp" }) + "</div>" +
+        '<div class="label" style="margin-top:var(--form-gap-y)">计划监查原因</div>' + F.group([{ field_name: "reason", field_label: "其他原因", field_type: "textarea", rows: 2, value: v.reason, placeholder: "请输入监查原因" }].concat(isE ? [{ field_name: "comments", field_label: "备注", field_type: "textarea", rows: 2, value: v.comments }] : []), { cols: 1, prefix: "mp" });
+    }
+    function rng(id) { var el = document.getElementById(id); if (!el) return ["", ""]; var ins = el.closest(".picker").querySelectorAll("input"); return [ins[0].value, ins[1].value || ins[0].value]; }
+    var api = K.dialog({ title: isE ? "编辑监查计划" : "新增监查计划", desc: isE ? sOf(v.si) + " · " + R.MT[v.type] : (CENTER ? sOf(v.si) : "XG102-301"), icon: "calendar-days", size: "lg", body: body(), okText: "提交",
+      onOk: function () {
+        var g = function (n) { var el = document.getElementById("mp_" + n); return el ? (el.matches("[data-select]") ? (el.querySelector(".val.placeholder") ? "" : el.querySelector(".val").textContent) : el.value.trim()) : ""; };
+        var rec = { cra: g("cra").replace(/ \(.*\)$/, ""), reason: g("reason"), dur: v.dur, comments: g("comments"), anom: g("anom") };
+        if (isE) { var a = rng("mp_adj"); rec.ps2 = a[0]; rec.pe2 = a[1]; rec.dur2 = g("dur") || R.dur(a[0], a[1]); Object.assign(r, rec); }
+        else { var pl = rng("mp_plan"), tk = +Object.keys(R.MT).filter(function (k) { return R.MT[k] === g("type"); })[0]; r = Object.assign({ id: nid(), si: +st.si, type: tk, ps: pl[0], pe: pl[1], dur: g("dur") || R.dur(pl[0], pl[1]), ps2: "", pe2: "", dur2: "", blind: blind }, rec); ROWS.unshift(r); }
+        render(r.id); window.toast({ type: "success", title: isE ? "保存成功" : "新增成功", desc: sOf(r.si) + " · " + R.MT[r.type] });
+      } });
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.id === "mp_si" && e.detail) { st.si = +e.detail.value; v.cra = ""; redraw(); }
+      else if (t.closest && t.closest('[data-field="plan"]')) { var a = rng("mp_plan"); st.ps = a[0]; st.pe = a[1]; var d = document.getElementById("mp_dur"); if (d) d.value = R.dur(st.ps, st.pe); }
+      else if (t.closest && t.closest('[data-field="adj"]')) { var b = rng("mp_adj"); st.ps2 = b[0]; st.pe2 = b[1]; redraw(); }
+    });
+  }
+  function render(hl) {
+    var si = C.siteIndex(), rows = ROWS.filter(function (r) { return (!CENTER || r.si === si) && (IS_OPEN || r.blind === blind); });
+    host.innerHTML = K.header({ title: "监查计划", desc: (CENTER ? '<span class="badge sq info num">' + S[si].no + "</span> " + esc(S[si].name) + " · " : "XG102-301 全部中心 · ") + "维护计划与调整后的监查时间窗和监查员；到达计划开始日期后自动生成监查报告。" }) +
+      (IS_OPEN ? "" : '<div class="rp-top">' + R.blindTabs(blind) + '<span class="subtle" style="font-size:12px">非开放性项目：盲态与非盲态监查计划分开维护</span></div>') + "<div data-lst></div>";
+    var cols = (CENTER ? [] : [{ label: "所属中心", w: 170, render: function (r) { return '<span class="num subtle">' + S[r.si].no + "</span> " + esc(S[r.si].name); } }]).concat([
+      { label: "PI", render: function (r) { return esc(S[r.si].pi); } },
+      { label: "监查类型", w: 130, render: function (r) { return esc(R.MT[r.type]); } },
+      { label: "预计监查日期", render: function (r) { return R.two(r.ps, r.pe, "计划开始时间", "计划结束时间"); } },
+      { label: "预计监查时长（h）", align: "r", render: function (r) { return r.dur; } },
+      { label: "调整后预计监查日期", render: function (r) { return r.ps2 ? R.two(r.ps2, r.pe2, "开始时间", "结束时间") + (r.anom ? '<span class="badge sq warning" style="margin-top:3px" title="' + esc(r.anom) + '">' + I("triangle-alert", 11) + "超出 7 天</span>" : "") : '<span class="subtle">-</span>'; } },
+      { label: "调整后时长（h）", align: "r", render: function (r) { return r.dur2 || '<span class="subtle">-</span>'; } },
+      { label: "监查员", render: function (r) { return K.avatar(r.cra); } }
+    ]);
+    K.list(host.querySelector("[data-lst]"), {
+      title: "监查计划", key: "id", rows: rows, search: false, colsBtn: false,
+      filters: [{ name: "type", label: "监查类型", w: 150, options: Object.keys(R.MT).map(function (k) { return { label: R.MT[k], value: +k }; }) }],
+      tools: R.exportBtn((CENTER ? [] : ["所属中心"]).concat(["PI", "监查类型", "预计监查日期", "预计监查时长（h）", "调整后预计监查日期", "调整后预计监查时长（h）", "监查员"]), "监查计划.xlsx") + '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>",
+      cols: cols,
+      actions: function (r) { return [{ key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { dlg(r); } }, { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, run: function () { K.confirm({ title: "确认删除", danger: true, okText: "删除", desc: "确定要删除这个监查计划吗？此操作无法撤销。", onOk: function () { ROWS.splice(ROWS.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功" }); } }); } }]; },
+      onRow: dlg, emptyIcon: "calendar-days", emptyTitle: "暂无监查计划", emptyDesc: "点击「新增」，或在立项配置中配置监查规则自动生成。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    K.R(host);
+  }
+  host.addEventListener("click", function (e) { var t; if (e.target.closest("[data-new]")) dlg(null); else if ((t = e.target.closest("[data-rp-blind]"))) { blind = +t.getAttribute("data-rp-blind"); render(); } });
+  if (CENTER) document.addEventListener("site:change", function () { render(); });
+  render();
+});
+</script>
+</body>
+</html>

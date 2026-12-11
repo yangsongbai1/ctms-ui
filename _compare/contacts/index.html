@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>联系人归属方案对比</title>
+<link rel="stylesheet" href="../assets/tokens.css">
+<style>
+  :root{--ink:#0F1A1D;--sub:#5B6568;--line:#DDE2E4;--bg:#EEF1F2;--card:#fff;--brand:#008A6B;--brand-soft:#E6F6F1}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-sans,-apple-system,"PingFang SC",sans-serif);font-size:14px;line-height:1.6}
+  .wrap{max-width:1560px;margin:0 auto;padding:28px 32px 80px}
+  h1{margin:0;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.01em}
+  .lead{margin:8px 0 0;color:var(--sub);max-width:940px}
+  .lead b{color:var(--ink);font-weight:600}
+  .bar{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:20px -32px 0;padding:12px 32px;background:rgba(238,241,242,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .bar .lbl{font-size:12px;color:var(--sub)}
+  .seg{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:#E2E7E9}
+  .seg button{height:30px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--sub);font:inherit;font-size:13px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--ink);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .bar .sp{flex:1}
+  .hint{font-size:12px;color:var(--sub)}
+  /* 现状 */
+  .now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+  .now .n{border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px 16px}
+  .now .n b{display:block;font-size:14px;margin-bottom:4px}
+  .now .n p{margin:0;font-size:13px;color:var(--sub)}
+  .now .n .pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:11px;font-size:11px;font-weight:500;background:#EEF1F2;color:var(--sub);margin-bottom:8px}
+  .now .n .pill.warn{background:#FFF4E5;color:#9A5B00}
+  .now .n .pill.ok{background:var(--brand-soft);color:#00684F}
+  /* 选项 */
+  .grid{display:flex;flex-direction:column;gap:20px;margin-top:24px}
+  .opt{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,.8fr);gap:0;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+  .opt.rec{border-color:var(--brand);box-shadow:0 0 0 3px rgba(0,138,107,.14)}
+  .shot{padding:16px;background:#F7F9F9;border-right:1px solid var(--line);min-width:0}
+  .shot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .shot .cap{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:var(--sub)}
+  .shot .cap em{font-style:normal;color:var(--ink);font-weight:500}
+  .info{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+  .info .hd{display:flex;align-items:flex-start;gap:12px}
+  .letter{flex-shrink:0;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font:700 16px/1 var(--font-num,inherit);background:#E8ECEE;color:var(--ink)}
+  .opt.rec .letter{background:var(--brand);color:#fff}
+  .info .t b{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:16px;font-weight:600}
+  .tag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:500;background:#EEF1F2;color:var(--sub)}
+  .tag.rec{background:var(--brand-soft);color:#00684F}
+  .info .desc{margin:2px 0 0;font-size:13px;color:var(--sub)}
+  .pc{display:flex;flex-direction:column;gap:7px;font-size:13px}
+  .pc div{display:flex;gap:8px;align-items:flex-start}
+  .pc .k{flex-shrink:0;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-size:11px;font-weight:700;margin-top:2px}
+  .pc .pro .k{background:#E6F6EE;color:#14804A}
+  .pc .con .k{background:#FDECEC;color:#B42318}
+  .fit{margin-top:auto;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+  .fit b{color:var(--ink);font-weight:600}
+  /* 连带改动 */
+  .changes{margin-top:32px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:20px 22px}
+  .changes h2{margin:0 0 4px;font-size:17px;font-weight:600}
+  .changes p.sub{margin:0 0 14px;font-size:13px;color:var(--sub)}
+  .ch{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+  .ch:first-of-type{border-top:0}
+  .ch .n{flex-shrink:0;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:600;background:#EEF1F2;color:var(--sub);margin-top:1px}
+  .ch b{display:block;font-size:14px;font-weight:600}
+  .ch p{margin:2px 0 0;font-size:13px;color:var(--sub)}
+  .ch code{font:12px var(--font-mono,ui-monospace,monospace);background:#F3F6F6;padding:1px 5px;border-radius:4px}
+  .ask{margin-top:20px;border:1px solid #F3D9A4;background:#FFF9EE;border-radius:14px;padding:18px 20px}
+  .ask h2{margin:0 0 10px;font-size:16px;font-weight:600}
+  .ask ol{margin:0;padding-left:20px;font-size:13px;color:#6B5320}
+  .ask li{margin:7px 0}
+  .ask b{color:#3F3316}
+  @media (max-width:1100px){.opt{grid-template-columns:1fr}.shot{border-right:0;border-bottom:1px solid var(--line)}.now{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>联系人归属方案 · 申办方 / 供应商</h1>
+  <p class="lead">目标：中心、申办方、供应商的联系人跟随各自的机构维护，删掉三个独立的「联系人列表」菜单。<br>中心的详情页本来就有「联系人」分区，缺的只是<b>申办方和供应商</b>——它们目前只有卡片、没有详情页，所以有三种落法。</p>
+
+  <div class="now">
+    <div class="n"><span class="pill ok">已具备</span><b>中心</b><p>企业中心库详情左侧导航第 10 项就是「联系人」，按 6 类角色分组。只需补字段、删掉全局列表。</p></div>
+    <div class="n"><span class="pill warn">缺详情页</span><b>申办方</b><p>卡片可展开「产品 → 项目」，但没有独立详情页；联系人目前靠「申办方 › 联系人列表」跨机构汇总。</p></div>
+    <div class="n"><span class="pill warn">缺详情页</span><b>供应商</b><p>卡片网格 + 查看弹窗，同样没有详情页；联系人靠「供应商 › 联系人列表」汇总。</p></div>
+  </div>
+
+  <div class="bar">
+    <span class="lbl">查看对象</span>
+    <div class="seg" role="tablist">
+      <button class="on" data-tab="sponsor">申办方</button>
+      <button data-tab="supplier">供应商</button>
+    </div>
+    <span class="sp"></span>
+    <span class="hint">截图取自可交互预览，点开可放大</span>
+  </div>
+
+  <div class="grid" id="grid">
+    <!-- A -->
+    <section class="opt rec" data-opt="A">
+      <div class="shot"><div class="cap"><em>A 方案</em>点击卡片进入详情页，联系人是一个独立分区</div><a href="sponsor-A.png" target="_blank"><img data-img="A" alt="A 方案截图"></a></div>
+      <div class="info">
+        <div class="hd"><span class="letter">A</span><div class="t"><b>机构详情页 <span class="tag rec">推荐</span></b><p class="desc">点卡片 / 查看进入详情页，左侧导航里放「联系人」，和中心库完全一致。</p></div></div>
+        <div class="pc">
+          <div class="pro"><span class="k">+</span><span>三种机构体验统一：都是「列表 → 详情 → 左导航分区」</span></div>
+          <div class="pro"><span class="k">+</span><span>空间充裕：联系人字段多（职位多选、治疗领域、备注）也放得下</span></div>
+          <div class="pro"><span class="k">+</span><span>后续加产品、项目、附件、审计都不必再改结构</span></div>
+          <div class="con"><span class="k">−</span><span>列表页不再直接看到联系人，多一次点击</span></div>
+          <div class="con"><span class="k">−</span><span>申办方卡片现有的「产品/项目」展开区要搬进详情，改动最大</span></div>
+        </div>
+        <div class="fit">适合：<b>把申办方/供应商当主数据维护</b>，愿意接受一次结构升级。</div>
+      </div>
+    </section>
+
+    <!-- B -->
+    <section class="opt" data-opt="B">
+      <div class="shot"><div class="cap"><em>B 方案</em>不离开列表，卡片里直接展开联系人</div><a href="sponsor-B.png" target="_blank"><img data-img="B" alt="B 方案截图"></a></div>
+      <div class="info">
+        <div class="hd"><span class="letter">B</span><div class="t"><b>卡片内就地展开</b><p class="desc">申办方卡片加第三列「联系人」；供应商卡片加一行可折叠的联系人清单。</p></div></div>
+        <div class="pc">
+          <div class="pro"><span class="k">+</span><span>零跳转，列表页就能看到「这家机构有谁」</span></div>
+          <div class="pro"><span class="k">+</span><span>不改列表结构，改动量最小</span></div>
+          <div class="con"><span class="k">−</span><span>卡片高度随联系人数量膨胀，三家以上就挤</span></div>
+          <div class="con"><span class="k">−</span><span>联系人字段只能放最少的几项（姓名/职位/电话）</span></div>
+          <div class="con"><span class="k">−</span><span>与中心的详情页模式不一致，两套交互并存</span></div>
+        </div>
+        <div class="fit">适合：<b>联系人少、只关心「找谁对接」</b>，不想动现有布局。</div>
+      </div>
+    </section>
+
+    <!-- C -->
+    <section class="opt" data-opt="C">
+      <div class="shot"><div class="cap"><em>C 方案</em>卡片上的「联系人 N」打开右侧抽屉</div><a href="sponsor-C.png" target="_blank"><img data-img="C" alt="C 方案截图"></a></div>
+      <div class="info">
+        <div class="hd"><span class="letter">C</span><div class="t"><b>卡片 + 联系人抽屉</b><p class="desc">卡片操作区加「联系人 N」按钮，右侧抽屉里增删改查。</p></div></div>
+        <div class="pc">
+          <div class="pro"><span class="k">+</span><span>列表布局完全不变，操作聚焦、不打断浏览</span></div>
+          <div class="pro"><span class="k">+</span><span>抽屉够宽，字段可以放全</span></div>
+          <div class="con"><span class="k">−</span><span>联系人对列表不可见，心智上仍像一个独立列表</span></div>
+          <div class="con"><span class="k">−</span><span>抽屉和详情页两套容器，后续扩展容易分叉</span></div>
+          <div class="con"><span class="k">−</span><span>一次只能看一家机构，对比/批量维护不方便</span></div>
+        </div>
+        <div class="fit">适合：<b>只想把入口收进去</b>，近期不打算重构列表。</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="changes">
+    <h2>不论选哪个方案，都要一起改的四处</h2>
+    <p class="sub">这三处的联系人本质是「某个机构名下的资料」，独立列表只是把它们摊平了。</p>
+    <div class="ch"><span class="n">1</span><div><b>菜单：删掉三个「联系人列表」</b><p><code>中心 › 联系人列表</code>、<code>申办方 › 联系人列表</code>、<code>供应商 › 联系人列表</code> 全部移除，父级菜单只剩「列表」一项，记得同步收掉可展开箭头。</p></div></div>
+    <div class="ch"><span class="n">2</span><div><b>中心详情：把全局列表的字段并进来</b><p>现在按角色分组的表格只有姓名/邮箱/手机/备注；要补上科室、座机、性别、学历、职位（多选）、主要/次要治疗领域、通讯地址、邮编、QQ、微信、传真。新增弹窗直接复用原来的完整资料表单。</p></div></div>
+    <div class="ch"><span class="n">3</span><div><b>项目内选择器：先选机构，再选人</b><p>项目 › 中心 › 资源 › 中心联系人，以及供应商/申办方联系人的「新增」弹窗，选择逻辑从「所有机构的人混在一个下拉」改成：机构（锁定当前中心 / 先选供应商）→ 该机构下的联系人。</p></div></div>
+    <div class="ch"><span class="n">4</span><div><b>权限与文案</b><p>三个 <code>contact_person_list</code> 权限点可以下线；列表描述里的「从这里关联」改成「随机构维护，项目里关联」。</p></div></div>
+  </div>
+
+  <div class="ask">
+    <h2>需要你拍板的两件事</h2>
+    <ol>
+      <li><b>项目里的「联系人列表」还要不要？</b>项目 › 联系人列表 › 供应商联系人 / 申办方联系人 也是跨机构汇总。如果也要收掉，得先决定它们在项目里挂到哪：新增「项目 › 供应商」页，还是并进现有的项目中心页。我倾向<b>先保留</b>，但把标题改成「项目联系人（仅显示已关联）」，和主数据区分开。</li>
+      <li><b>中心联系人的呈现方式：</b>继续按 6 类角色分组（现在这样），还是改成一张平铺表格 + 职位列筛选？分组适合「一眼找到机构办主任」，平铺适合联系人多的情况。你定了我一并改。</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+  var T = { sponsor: "sponsor", supplier: "supplier" };
+  document.querySelectorAll("[data-tab]").forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll("[data-tab]").forEach(function (x) { x.classList.toggle("on", x === b); });
+      var v = b.getAttribute("data-tab");
+      document.querySelectorAll("[data-img]").forEach(function (img) {
+        var o = img.getAttribute("data-img");
+        img.src = v + "-" + o + ".png";
+        img.closest("a").href = v + "-" + o + ".png";
+      });
+    };
+  });
+  document.querySelectorAll("[data-img]").forEach(function (img) { img.src = "sponsor-" + img.getAttribute("data-img") + ".png"; });
+</script>
+</body>
+</html>

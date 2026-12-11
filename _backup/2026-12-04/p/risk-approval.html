@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 风险审批</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "project", active: "risk_appr", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["风险管理"], ["风险审批"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/risk.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .view-hd{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--divider);margin-bottom:16px}
+  .view-hd h2{font-size:18px;font-weight:600;margin:0}
+  .view-hd .meta-line{margin-top:4px}
+  .view-hd .sp{flex:1}
+  .ra-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+  .ra-main{display:flex;flex-direction:column;gap:var(--section-gap);min-width:0}
+  .ra-rail{display:flex;flex-direction:column;gap:var(--section-gap);position:sticky;top:0}
+  .ra-banner{margin-bottom:16px}
+  .ra-banner .q{display:block;margin-top:2px;color:var(--foreground)}
+  .ra-desc .rk-num{display:inline-block;margin-bottom:4px}
+  .ra-who{display:flex;flex-direction:column;gap:2px}
+  .ra-who .t{font-size:12px;color:var(--subtle-foreground)}
+  .ra-who .c{font-size:12px;color:var(--gray-700);max-width:220px;white-space:normal;line-height:1.5}
+  .foot-bar{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:8px;padding:10px var(--card-pad);margin-top:16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md)}
+  .foot-bar .sp{flex:1}
+  @media (max-width:1100px){.ra-layout{grid-template-columns:1fr}.ra-rail{position:static}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以帮你预审风险任务：检查风险登记的描述、触发点是否可量化，应急措施是否填写完整，并给出审批建议。审批结果仍由你确认。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-checks" data-s="15"></i>总结 6 条待审批任务的要点</button>
+    <button><i data-i="scan-search" data-s="15"></i>检查 OCC-2026-002 的应急措施是否完整</button>
+    <button><i data-i="triangle-alert" data-s="15"></i>哪些待审批任务属于关键问题</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, R = window.RISK, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var MAX = 50;                                   /* BatchApproval · MAX_BATCH_SIZE */
+  var tab = "pending";
+  var TABS = [{ key: "pending", label: "待审批", st: 1 }, { key: "approved", label: "已批准", st: 2 }, { key: "rejected", label: "已拒绝", st: 3 }];
+
+  /* ---------------- 审批任务：补上编号、描述与已处理记录的审批人 ---------------- */
+  var isReg = function (a) { return /register/.test(a.bt); };
+  var recOf = function (a) { return isReg(a) ? R.regOf(a.bid) : R.occOf(a.bid); };
+  R.APPRS.forEach(function (a) {
+    var rec = recOf(a), reg = isReg(a) ? rec : R.regOf(rec.reg);
+    a.num = rec.num; a.desc = reg ? reg.desc : ""; a.key = a.bt === "risk_occurrence_add_important" ? 1 : 0; a.btl = R.BT[a.bt] + (/update/.test(a.bt) ? "" : "");
+    if (a.st !== 1 && !a.decider) { a.decider = "陈静"; a.dtime = a.time.slice(0, 10) + " 16:30:12"; a.comment = a.st === 2 ? "同意" : (rec.rej || rec.erej || "请补充说明后重新提交。"); }
+  });
+  var aOf = function (id) { return R.APPRS.filter(function (x) { return x.aid === +id; })[0]; };
+  var count = function (st) { return R.APPRS.filter(function (x) { return x.st === st; }).length; };
+  function syncNav() { var c = document.querySelector(".nav-i.on .tag-count"); if (c) { var n = count(1); c.textContent = n; c.style.display = n ? "" : "none"; } }
+  function decideItem(a, action, remark) { R.decide(a, action); a.decider = R.ME; a.dtime = R.NOW; a.comment = remark; syncNav(); }
+  function approve(a, done) {
+    R.approveDlg({ title: "审批", desc: esc(a.num) + " · " + esc(R.BT[a.bt]) + (a.key ? "（关键问题）" : ""), sign: a.key === 1,
+      onDone: function (action, remark) { decideItem(a, action, remark); if (done) done(); else render(); } });
+  }
+  function view(a) {
+    if (isReg(a)) { go(a.aid); return; }
+    var o = R.occOf(a.bid);
+    R.occDialog({ mode: "view", occ: o, apTitle: a.num + " · " + R.BT[a.bt], approval: a.st === 1 ? function (action, remark) { decideItem(a, action, remark); render(); } : null });
+  }
+
+  /* ---------------- 列表：Tabs（待审批 / 已批准 / 已拒绝）+ XTable；仅待审批显示勾选列与批量审批 ---------------- */
+  function render(hl) {
+    var t = TABS.filter(function (x) { return x.key === tab; })[0], pend = tab === "pending";
+    var rows = R.APPRS.filter(function (a) { return a.st === t.st; });
+    host.innerHTML = K.header({ title: "风险审批", desc: "汇总风险登记、风险发生及其编辑申请的审批任务。风险登记类打开详情页审批，风险发生类在弹窗中查看并审批。" }) + "<div data-lst></div>";
+    var cols = [
+      { label: "类型", w: 150, render: function (a) { return '<span class="rk-cat">' + esc(R.BT[a.bt]) + "</span>" + (a.key ? ' <span class="badge sq danger">关键问题</span>' : ""); } },
+      { label: "任务描述", w: 300, wrap: true, render: function (a) { return '<div class="ra-desc"><span class="rk-num">' + esc(a.num) + '</span><div class="rk-desc" title="' + esc(a.desc) + '">' + esc(a.desc) + "</div></div>"; } },
+      { label: "状态", render: function (a) { return K.status(R.AQ, a.st); } },
+      { label: "审批原因", w: 200, wrap: true, render: function (a) { return '<span class="subtle">' + esc(a.remark || "—") + "</span>"; } },
+      { label: "发起人", render: function (a) { return K.avatar(a.user); } },
+      { label: "提交时间", w: 150, render: function (a) { return '<span class="num">' + a.time + "</span>"; } }
+    ];
+    if (!pend) cols.push({ label: tab === "approved" ? "审批人 / 意见" : "拒绝人 / 原因", w: 220, wrap: true, render: function (a) { return '<div class="ra-who">' + K.avatar(a.decider) + '<span class="t num">' + a.dtime + '</span><span class="c">' + esc(a.comment || "") + "</span></div>"; } });
+    var lst = host.querySelector("[data-lst]");
+    K.list(lst, {
+      title: "风险审批", key: "aid", rows: rows, select: pend, search: false,
+      stats: [
+        { label: "待审批", tone: "warning", value: '<span style="color:var(--warning-text)">' + count(1) + "</span>", foot: "需要我处理" },
+        { label: "已通过", tone: "success", value: '<span style="color:var(--success-text)">' + count(2) + "</span>", foot: "累计通过" },
+        { label: "已拒绝", tone: "danger", value: '<span style="color:var(--danger-text)">' + count(3) + "</span>", foot: "累计拒绝" }
+      ],
+      filters: [{ name: "bt", label: "类型", w: 150, options: [
+        { label: "风险登记", value: "risk_register_add" }, { label: "风险登记编辑", value: "risk_register_update" },
+        { label: "风险发生", value: "risk_occurrence_add" }, { label: "风险发生（关键问题）", value: "risk_occurrence_add_important" }, { label: "风险发生编辑", value: "risk_occurrence_update" }] }],
+      cols: cols,
+      actions: function (a) {
+        return [
+          { key: "view", label: "查看", icon: "eye", inline: true, iconOnly: true, run: function () { view(a); } },
+          { key: "appr", label: "审批", icon: "file-check", inline: true, tone: "primary", hidden: a.st !== 1, run: function () { approve(a); } }
+        ];
+      },
+      onRow: view,
+      bulk: pend ? [{ key: "batch", label: "批量审批", icon: "list-checks", run: function (sel) {
+        if (sel.length > MAX) { window.toast({ type: "warning", title: "最多选择" + MAX + "条", desc: "请减少勾选后再批量审批" }); return; }
+        R.batchDlg(sel, function (action, remark) { sel.forEach(function (a) { decideItem(a, action, remark); }); render(); });
+      } }] : null,
+      bulkExtra: function (sel) {
+        if (sel.length > MAX) return '<span style="color:var(--danger-text)">最多选择 ' + MAX + " 条</span>";
+        var k = sel.filter(function (a) { return a.key; }).length;
+        return k ? "其中 " + k + " 条为关键问题，需要电子签名" : "备注必填，通过或拒绝将应用到全部所选任务";
+      },
+      emptyIcon: pend ? "circle-check" : "inbox", emptyTitle: pend ? "暂无待审批任务" : "暂无记录", emptyDesc: pend ? "新的风险登记、风险发生或编辑申请提交后会出现在这里。" : "处理过的审批任务会出现在这里。"
+    });
+    /* 在列表卡片顶部放 Tabs（与其它列表页的状态页签一致；切换时清空勾选并重建表格）*/
+    var card = lst.querySelector("[data-list]");
+    card.insertAdjacentHTML("afterbegin", '<div style="padding:0 var(--card-pad)"><div class="tabs" role="tablist" style="border-bottom:0">' + TABS.map(function (x) {
+      return '<button type="button" role="tab" class="' + (x.key === tab ? "on" : "") + '" data-ap-tab="' + x.key + '" aria-selected="' + (x.key === tab) + '">' + x.label + ' <span class="tag-count">' + count(x.st) + "</span></button>";
+    }).join("") + "</div></div>");
+    card.querySelector(".toolbar").style.borderTop = "1px solid var(--divider)";
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    host.onclick = function (e) { var b = e.target.closest("[data-ap-tab]"); if (b && b.getAttribute("data-ap-tab") !== tab) { tab = b.getAttribute("data-ap-tab"); render(); } };
+    K.R(host);
+  }
+
+  /* ---------------- 风险登记审批详情（risk_approval_add：只读详情 + 审批按钮）---------------- */
+  function review(a) {
+    var g = R.regOf(a.bid), pend = a.st === 1, upd = /update/.test(a.bt);
+    var info = '<div class="alert ra-banner">' + I("message-square-text", 15) + "<span>" + esc(a.user) + " 于 " + a.time + " 发起「" + (upd ? "编辑审批" : "风险登记审批") + "」" +
+      '<span class="q">审批原因：' + esc(a.remark || "—") + "</span>" + (upd ? '<span class="q">这是编辑申请：通过后该风险登记变为「编辑申请已通过」，发起人可修改内容后重新提交「风险登记审批」。</span>' : "") + "</span></div>";
+    var res = pend ? "" : '<div class="alert ra-banner ' + (a.st === 2 ? "success" : "danger") + '">' + I(a.st === 2 ? "circle-check" : "circle-x", 15) + "<span>" + esc(a.decider) + " 于 " + a.dtime + (a.st === 2 ? " 审批通过" : " 拒绝") + '<span class="q">' + (a.st === 2 ? "意见：" : "原因：") + esc(a.comment || "—") + "</span></span></div>";
+    host.innerHTML = '<div class="view-hd"><button type="button" class="btn ghost icon" data-back aria-label="返回审批列表" title="返回审批列表">' + I("arrow-left", 18) + '</button><div style="min-width:0"><h2>风险登记表详情</h2><div class="meta-line"><span class="rk-num">' + esc(g.num) + '</span><span class="rk-cat">' + esc(R.BT[a.bt]) + "</span>" + K.status(R.AQ, a.st) + K.status(R.ST, g.st) + '<span class="sep"></span>审批任务 #' + a.aid + '</div></div><span class="sp"></span>' +
+      '<a class="btn" href="risk-register.html#view-' + g.id + '">' + I("external-link", 15) + "在风险登记表中打开</a>" + (pend ? '<button type="button" class="btn primary" data-appr>' + I("file-check", 15) + "审批</button>" : "") + "</div>" +
+      info + res +
+      '<div class="ra-layout"><div class="ra-main">' + R.regSections(g) + '</div><aside class="ra-rail">' + K.section("风险评级", R.ratingCard(g)) + R.apprCard(g, "reg") + "</aside></div>" +
+      (pend ? '<div class="foot-bar"><span class="subtle" style="font-size:12px">' + I("info", 13) + " 通过时备注可不填；拒绝时必须填写备注，发起人会收到通知</span><span class=\"sp\"></span><button type=\"button\" class=\"btn\" data-back>返回</button><button type=\"button\" class=\"btn primary\" data-appr>" + I("file-check", 15) + "审批</button></div>" : "");
+    K.R(host);
+    host.onclick = function (e) {
+      if (e.target.closest("[data-back]")) { go(null); return; }
+      if (e.target.closest("[data-appr]")) approve(a, function () { go(null); render(a.aid); });
+    };
+  }
+
+  /* ---------------- 路由：#review-1047 ---------------- */
+  function show(id) {
+    host.onclick = null;
+    var a = id && aOf(id);
+    if (a && isReg(a)) review(a); else { id = null; render(); }
+    var sc = document.querySelector(".main-scroll"); if (sc) sc.scrollTop = 0;
+    return id;
+  }
+  function go(id) {
+    var v = show(id);
+    try { history.replaceState(null, "", location.pathname + location.search + (v ? "#review-" + v : "")); } catch (e) { /* file:// 下忽略 */ }
+  }
+  function fromHash() { var m = location.hash.match(/^#review-(\d+)$/); show(m ? +m[1] : null); }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+  syncNav();
+});
+</script>
+</body>
+</html>

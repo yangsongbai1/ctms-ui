@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 角色列表</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?v=project 权限管理 › 角色列表（项目角色：开放配置、项目成员）· ?v=global 人员 › 角色列表（全局角色：角色编码、租户用户）*/
+window.RL = new URLSearchParams(location.search).get("v") === "global" ? "global" : "project";
+window.PAGE = RL === "global" ? { ctx: "outer", top: "personnel", active: "role_list", crumbs: [["人员"], ["角色列表"]] }
+  : { ctx: "project", top: "permission", active: "role", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["权限管理"], ["角色列表"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .pm-wrap{display:grid;grid-template-columns:300px minmax(0,1fr);gap:0;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;height:440px}
+  .pm-left{border-right:1px solid var(--divider);display:flex;flex-direction:column;min-height:0}
+  .pm-hd{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--divider);background:var(--sub-surface);font-size:12px;font-weight:600;color:var(--gray-700)}
+  .pm-tree{flex:1;overflow:auto;padding:6px}
+  .pm-node{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px;border-radius:6px;font-size:13px;cursor:pointer;color:var(--gray-800)}
+  .pm-node:hover{background:var(--muted)}
+  .pm-node.on{background:var(--primary-soft);color:var(--primary-text);font-weight:500}
+  .pm-node .tw{width:16px;display:grid;place-items:center;color:var(--gray-400);flex-shrink:0}
+  .pm-node .cnt{margin-left:auto;font:500 11px var(--font-num);color:var(--subtle-foreground)}
+  .pm-kids{margin-left:14px;padding-left:6px;border-left:1px dashed var(--gray-200)}
+  .pm-right{display:flex;flex-direction:column;min-height:0}
+  .pm-list{flex:1;overflow:auto;padding:6px 12px}
+  .pm-perm{display:flex;align-items:flex-start;gap:10px;padding:8px 6px;border-bottom:1px solid var(--divider)}
+  .pm-perm:last-child{border-bottom:0}
+  .pm-perm .t{font-weight:600;font-size:13px}
+  .pm-perm .c{font:11px var(--font-mono);color:var(--subtle-foreground);margin-top:1px}
+  .pm-sum{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:12px;color:var(--muted-foreground)}
+  .tr-wrap{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);gap:10px;align-items:stretch;height:360px}
+  .tr-col{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--radius);min-height:0}
+  .tr-col .hd{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--divider);background:var(--sub-surface);font-size:12px;font-weight:600}
+  .tr-col .sr{padding:6px 8px;border-bottom:1px solid var(--divider)}
+  .tr-col .ls{flex:1;overflow:auto;padding:4px}
+  .tr-it{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:6px;cursor:pointer}
+  .tr-it:hover{background:var(--muted)}
+  .tr-it small{display:block;font-size:11px;color:var(--subtle-foreground)}
+  .tr-mid{display:flex;flex-direction:column;justify-content:center;gap:8px}
+  .op-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .op-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);cursor:pointer}
+  .op-card.on{border-color:var(--teal-300);background:var(--primary-soft)}
+  .op-card small{display:block;font-size:11px;color:var(--subtle-foreground)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以对比两个角色的权限差异，或按岗位职责（如 CRA、医学经理）推荐一套最小权限。权限变更会写入审计追踪。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="git-compare" data-s="15"></i>对比 CRA 与 CRC 的权限差异</button>
+    <button><i data-i="shield-check" data-s="15"></i>为「稽查员」推荐只读权限</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), G = window.RL === "global", IS_OPEN = 0;
+  /* ---------------- 权限分类树（按菜单组织；叶子分类下是具体权限点）---------------- */
+  var P = function (base, names) { var M = { read: "查看", edit: "编辑", delete: "删除", export: "导出", approve: "审批", create: "新增", assign: "分配" }; return (names || ["read", "edit"]).map(function (k) { return [base + "." + k, M[k] || k]; }); };
+  var TREE = G ? [
+    { id: "g1", name: "项目", c: [{ id: "g11", name: "项目列表", perms: P("study", ["read", "create", "edit"]) }, { id: "g12", name: "项目进度", perms: P("permission.study.progress", ["read", "edit", "export"]) }] },
+    { id: "g2", name: "人员", c: [{ id: "g21", name: "人员列表", perms: P("permission.personnel", ["read", "edit", "assign_role"]).map(function (x) { return x[0].slice(-11) === "assign_role" ? [x[0], "分配角色"] : x; }) }, { id: "g22", name: "角色列表", perms: P("permission.role", ["read", "edit", "assign", "delete"]) }] },
+    { id: "g3", name: "中心", c: [{ id: "g31", name: "企业中心库", perms: P("site", ["read", "edit", "delete"]) }, { id: "g32", name: "全部联系人", perms: P("site.contact", ["read", "edit", "delete"]) }] },
+    { id: "g4", name: "申办方与供应商", c: [{ id: "g41", name: "申办方", perms: P("sponsor", ["read", "edit", "delete"]) }, { id: "g42", name: "供应商", perms: P("provider", ["read", "edit", "delete"]) }] },
+    { id: "g5", name: "通用配置", c: [{ id: "g51", name: "里程碑配置", perms: P("config.milestone") }, { id: "g52", name: "研究分期字典", perms: P("config.phase") }, { id: "g53", name: "报告填写审批规则", perms: P("config.report_rule") }] },
+    { id: "g6", name: "审计设置", c: [{ id: "g61", name: "审计设置", perms: P("audit.design") }, { id: "g62", name: "审计追踪", perms: P("audit.trail", ["read", "export"]) }] }
+  ] : [
+    { id: "p1", name: "项目", c: [
+      { id: "p11", name: "立项配置", perms: [["project.init_config.read", "查看"], ["project.init_config.edit", "编辑"]] },
+      { id: "p12", name: "费用管理", c: [{ id: "p121", name: "预算管理", perms: P("expense.budget", ["read"]) }, { id: "p122", name: "合同管理", perms: P("expense.contract", ["read", "edit", "delete"]) }, { id: "p123", name: "费用申请", perms: P("expense.apply", ["read", "create", "edit", "approve", "export"]) }, { id: "p124", name: "费用报销", perms: P("expense.reimburse", ["read", "create", "approve"]) }, { id: "p125", name: "垫付管理", perms: P("expense.advance", ["read", "edit"]) }] },
+      { id: "p13", name: "风险管理", c: [{ id: "p131", name: "风险登记表", perms: P("risk.register", ["read", "edit"]) }, { id: "p132", name: "风险发生记录", perms: P("risk.occurrence", ["read", "edit"]) }, { id: "p133", name: "风险审批", perms: P("risk.approval", ["read", "approve"]) }] },
+      { id: "p14", name: "报告撰写", c: [{ id: "p141", name: "监查计划", perms: [["monitor.plan.create", "新增"], ["monitor.plan.edit", "编辑"], ["monitor.plan.delete", "删除"], ["monitor.plan.cancel", "计划取消"]] }, { id: "p142", name: "监查报告", perms: [["monitor.report.list_all", "查看全部"], ["monitor.report.edit", "实际监查填写"], ["monitor.report.content.read", "查看报告内容"], ["monitor.report.content.edit", "撰写报告"]] }, { id: "p143", name: "沟通报告", perms: P("menu.center.report.communication", ["read", "edit"]) }] },
+      { id: "p15", name: "项目问题", c: [{ id: "p151", name: "问题列表", perms: [["monitor.report.issue.add", "新增 / 编辑问题"]] }, { id: "p152", name: "PD列表", perms: [["monitor.report.pd_comment.add", "新增 / 编辑 PD"], ["monitor.report.pd_sponsor_review.process", "申办者审阅处理"]] }] }] },
+    { id: "p2", name: "中心", c: [
+      { id: "p21", name: "中心追踪", c: [{ id: "p211", name: "基本信息", perms: P("center.trace.basic_info") }, { id: "p212", name: "人员分配", perms: [["center.trace.user_chose.edit", "编辑"]] }, { id: "p213", name: "中心启动", perms: P("center.trace.initiation") }] },
+      { id: "p22", name: "审查备案", perms: [["review_filing.read", "查看"], ["review_filing.edit", "编辑"]] },
+      { id: "p23", name: "生物样本管理", perms: P("biospecimen", ["read", "edit"]) }] },
+    { id: "p3", name: "权限管理", c: [{ id: "p31", name: "人员列表", perms: [["study.member.add", "新增成员"], ["study.member.edit", "编辑成员"], ["study.member.delete", "删除成员"]] }, { id: "p32", name: "角色列表", perms: [["study.role.create", "新增角色"], ["study.role.edit", "编辑角色"], ["study.role.permission.assign", "权限设置"], ["study.role.assign", "分配人员"], ["study.role.delete", "删除角色"]] }, { id: "p33", name: "PD编码", perms: P("study.pd_code", ["read", "edit"]) }] }
+  ];
+  var ALL = []; (function walk(ns) { ns.forEach(function (n) { if (n.perms) n.perms.forEach(function (p) { ALL.push(p[0]); }); if (n.c) walk(n.c); }); })(TREE);
+  var codesOf = function (n) { var o = []; (function w(x) { if (x.perms) x.perms.forEach(function (p) { o.push(p[0]); }); if (x.c) x.c.forEach(w); })(n); return o; };
+  var MODULES = [["monitor_report", "监查报告"], ["monitoring_plan", "监查计划"], ["communication_report", "沟通报告"], ["site_milestone", "中心里程碑"], ["issue", "问题"], ["pd", "PD"]];
+  var MEMBERS = [["陈静", "chenjing"], ["李娜", "lina"], ["王芳", "wangfang"], ["张伟", "zhangwei"], ["周敏", "zhoumin"], ["孙丽", "sunli"], ["刘洋", "liuyang"], ["赵敏", "zhaomin"], ["蒋涛", "jiangtao"], ["孔洁", "kongjie"]].map(function (x) { return { name: x[0], user: x[1] + "@1001" }; });
+  var pick = function (n) { return ALL.filter(function (c, i) { return i % n === 0; }); };
+  var ROLES = G ? [
+    { id: 1, name: "系统管理员", code: "ADMIN", desc: "拥有全部系统权限", sys: 1, st: 1, users: ["陈静"], perms: ALL.slice() },
+    { id: 2, name: "项目经理", code: "PM", desc: "可查看全部项目与项目进度", sys: 1, st: 1, users: ["陈静", "赵敏"], perms: pick(2) },
+    { id: 3, name: "临床监查员", code: "CRA", desc: "", sys: 0, st: 1, users: ["李娜", "王芳", "张伟", "周敏", "孙丽"], perms: pick(4) },
+    { id: 4, name: "财务", code: "FIN", desc: "费用相关只读", sys: 0, st: 1, users: ["蒋涛"], perms: pick(6) },
+    { id: 5, name: "实习生", code: "INTERN", desc: "", sys: 0, st: 0, users: [], perms: [] }
+  ] : [
+    { id: 1, name: "PM", desc: "项目经理，负责项目整体管理与审批", sys: 1, st: 1, users: ["陈静"], perms: ALL.slice(), open: MODULES.map(function (m) { return m[0]; }) },
+    { id: 2, name: "APM", desc: "协助项目经理", sys: 0, st: 1, users: ["赵敏"], perms: pick(2), open: ["monitor_report", "monitoring_plan", "issue", "pd"] },
+    { id: 3, name: "CRA", desc: "临床监查员", sys: 1, st: 1, users: ["李娜", "王芳", "张伟", "周敏", "孙丽"], perms: pick(3), open: ["monitor_report", "monitoring_plan", "communication_report", "site_milestone", "issue", "pd"] },
+    { id: 4, name: "CRC", desc: "临床研究协调员（SMO）", sys: 0, st: 1, users: ["孔洁"], perms: pick(5), open: ["issue"] },
+    { id: 5, name: "医学经理", desc: "医学问题与 SAE 审核", sys: 0, st: 1, users: ["刘洋"], perms: pick(4), open: [] },
+    { id: 6, name: "申办方观察员", desc: "申办方人员只读查看", sys: 0, st: 0, users: ["蒋涛"], perms: pick(9), open: [] }
+  ];
+  var nid = function () { return Math.max.apply(null, ROLES.map(function (r) { return r.id; })) + 1; };
+  function openBadge(r) { var n = (r.open || []).length; return !n ? '<span class="badge outline">不开放</span>' : n === MODULES.length ? '<span class="badge brand">全部开放</span>' : '<span class="badge info">部分开放 · ' + n + "</span>"; }
+  var GST = { 0: ["", "禁用"], 1: ["success", "启用"], 2: ["warning", "离职"] }, PST = { 0: ["", "不启用"], 1: ["success", "启用"] };
+
+  /* ---------------- 权限设置矩阵 ---------------- */
+  function permDlg(r) {
+    var set = {}; r.perms.forEach(function (c) { set[c] = 1; });
+    var leaf = null, closed = {};
+    (function f(ns) { ns.forEach(function (n) { if (!leaf && n.perms) leaf = n; if (n.c) f(n.c); }); })(TREE);
+    function stateOf(n) { var cs = codesOf(n), k = cs.filter(function (c) { return set[c]; }).length; return k === 0 ? 0 : k === cs.length ? 2 : 1; }
+    function box(s, attr) { return '<label class="check" ' + attr + '><input type="checkbox"' + (s === 2 ? " checked" : "") + '><span class="box' + (s === 1 ? " ind" : "") + '">' + (s === 2 ? I("check", 12) : "") + "</span></label>"; }
+    function nodes(ns) {
+      return ns.map(function (n) {
+        var s = stateOf(n), cs = codesOf(n), k = cs.filter(function (c) { return set[c]; }).length;
+        return '<div class="pm-node' + (leaf === n ? " on" : "") + '" data-node="' + n.id + '"><span class="tw">' + (n.c ? '<span data-tog="' + n.id + '">' + I(closed[n.id] ? "chevron-right" : "chevron-down", 13) + "</span>" : "") + "</span>" + box(s, 'data-nbox="' + n.id + '"') + "<span>" + esc(n.name) + '</span><span class="cnt">' + k + "/" + cs.length + "</span></div>" + (n.c && !closed[n.id] ? '<div class="pm-kids">' + nodes(n.c) + "</div>" : "");
+      }).join("");
+    }
+    function right() {
+      if (!leaf) return '<div class="empty" style="padding:28px 0"><h4>请选择左侧权限分类</h4></div>';
+      if (!leaf.perms || !leaf.perms.length) return '<div class="empty" style="padding:28px 0"><h4>当前分类暂无可配置的权限</h4></div>';
+      var s = stateOf(leaf);
+      return '<div class="pm-hd">' + box(s, 'data-all-perm') + "全选 · " + esc(leaf.name) + '<span style="margin-left:auto;font-weight:400" class="num">' + leaf.perms.filter(function (p) { return set[p[0]]; }).length + " / " + leaf.perms.length + '</span></div><div class="pm-list">' + leaf.perms.map(function (p) {
+        return '<div class="pm-perm">' + box(set[p[0]] ? 2 : 0, 'data-perm="' + p[0] + '"') + '<div><div class="t">' + esc(p[1]) + '</div><div class="c">' + esc(p[0]) + "</div></div></div>";
+      }).join("") + "</div>";
+    }
+    function body() { var tot = ALL.filter(function (c) { return set[c]; }).length; return '<div class="pm-sum">' + I("shield-check", 14) + "角色：<b style=\"color:var(--foreground)\">" + esc(r.name) + "</b> · 已选 <b class=\"num\" style=\"color:var(--foreground)\">" + tot + "</b> / " + ALL.length + ' 项权限<span style="margin-left:auto">勾选父级会选中全部子权限；子权限全部取消时父级自动取消</span></div><div class="pm-wrap"><div class="pm-left"><div class="pm-hd">权限分类</div><div class="pm-tree">' + nodes(TREE) + '</div></div><div class="pm-right">' + right() + "</div></div>"; }
+    function find(id) { var o = null; (function f(ns) { ns.forEach(function (n) { if (n.id === id) o = n; if (n.c) f(n.c); }); })(TREE); return o; }
+    var api = K.dialog({ title: "权限设置", desc: G ? "全局权限" : "XG102-301 项目权限", icon: "settings", size: "lg", body: body(), okText: "保存", validate: false,
+      onOk: function () { r.perms = ALL.filter(function (c) { return set[c]; }); L.update(r.id, {}); window.toast({ type: "success", title: "权限已保存", desc: r.name + " · " + r.perms.length + " 项权限" + (G ? "" : "，当前用户权限已刷新") }); } });
+    api.el.style.width = "min(960px, calc(100vw - 32px))";
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"), t = bd.querySelector(".pm-tree"), sc = t ? t.scrollTop : 0; bd.innerHTML = body(); K.R(bd); bd.querySelector(".pm-tree").scrollTop = sc; }
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if ((t = e.target.closest("[data-tog]"))) { e.stopPropagation(); closed[t.getAttribute("data-tog")] = !closed[t.getAttribute("data-tog")]; redraw(); return; }
+      if ((t = e.target.closest("[data-nbox]"))) { e.preventDefault(); var n = find(t.getAttribute("data-nbox")), on = stateOf(n) !== 2; codesOf(n).forEach(function (c) { if (on) set[c] = 1; else delete set[c]; }); if (n.perms) leaf = n; redraw(); return; }
+      if ((t = e.target.closest("[data-all-perm]"))) { e.preventDefault(); var on2 = stateOf(leaf) !== 2; leaf.perms.forEach(function (p) { if (on2) set[p[0]] = 1; else delete set[p[0]]; }); redraw(); return; }
+      if ((t = e.target.closest("[data-perm]"))) { e.preventDefault(); var c = t.getAttribute("data-perm"); if (set[c]) delete set[c]; else set[c] = 1; redraw(); return; }
+      if ((t = e.target.closest("[data-node]"))) { var nn = find(t.getAttribute("data-node")); if (nn.perms) { leaf = nn; redraw(); } else { closed[nn.id] = !closed[nn.id]; redraw(); } }
+    });
+  }
+  /* ---------------- 分配人员（穿梭框）---------------- */
+  function assignDlg(r) {
+    var pool = G ? MEMBERS : MEMBERS.slice(0, 8), assigned = r.users.slice(), ql = "", qr = "", sl = {}, sr = {};
+    function col(title, list, sel, q, side) {
+      var vis = list.filter(function (m) { return !q || (m.name + m.user).indexOf(q) > -1; });
+      return '<div class="tr-col"><div class="hd">' + title + '<span class="badge sq num" style="margin-left:auto">' + list.length + '</span></div><div class="sr"><div class="input sm">' + I("search", 13) + '<input data-q="' + side + '" placeholder="搜索姓名或账号" value="' + esc(q) + '"></div></div><div class="ls">' +
+        (vis.length ? vis.map(function (m) { return '<label class="tr-it"><span class="check"><input type="checkbox" data-pick="' + side + ":" + m.name + '"' + (sel[m.name] ? " checked" : "") + '><span class="box">' + I("check", 12) + '</span></span><span class="avatar sm t' + ((m.name.charCodeAt(0) % 5) + 1) + '">' + m.name[0] + "</span><span>" + esc(m.name) + "<small>" + esc(m.user) + "</small></span></label>"; }).join("") : '<div class="subtle" style="padding:16px;text-align:center;font-size:12px">暂无数据</div>') + "</div></div>";
+    }
+    function body() {
+      var left = pool.filter(function (m) { return assigned.indexOf(m.name) < 0; }), right = pool.filter(function (m) { return assigned.indexOf(m.name) > -1; });
+      return '<div class="pm-sum">' + I("users", 14) + "角色：<b style=\"color:var(--foreground)\">" + esc(r.name) + "</b>" + (G ? " · 人员来源：本租户全部用户" : " · 人员来源：本项目成员") + '</div><div class="tr-wrap">' + col("所有人员", left, sl, ql, "l") +
+        '<div class="tr-mid"><button type="button" class="btn icon" data-mv="r" title="分配" aria-label="分配到右侧"' + (Object.keys(sl).some(function (k) { return sl[k]; }) ? "" : " disabled") + ">" + I("chevron-right", 16) + '</button><button type="button" class="btn icon" data-mv="l" title="移除" aria-label="移回左侧"' + (Object.keys(sr).some(function (k) { return sr[k]; }) ? "" : " disabled") + ">" + I("chevron-left", 16) + "</button></div>" + col("已分配人员", right, sr, qr, "r") + "</div>";
+    }
+    var api = K.dialog({ title: "分配人员", desc: "勾选人员后点击箭头移动", icon: "users", size: "lg", body: body(), okText: "确定", validate: false,
+      onOk: function () { r.users = assigned; L.update(r.id, {}); window.toast({ type: "success", title: "分配成功", desc: r.name + " · " + assigned.length + " 人" }); } });
+    function redraw(focus) { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); if (focus) { var i = bd.querySelector('[data-q="' + focus + '"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    api.el.addEventListener("change", function (e) { var a = e.target.getAttribute && e.target.getAttribute("data-pick"); if (!a) return; var p = a.split(":"); (p[0] === "l" ? sl : sr)[p[1]] = e.target.checked; redraw(); });
+    api.el.addEventListener("input", function (e) { var q = e.target.getAttribute && e.target.getAttribute("data-q"); if (!q) return; if (q === "l") ql = e.target.value.trim(); else qr = e.target.value.trim(); redraw(q); });
+    api.el.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-mv]"); if (!b || b.disabled) return;
+      if (b.getAttribute("data-mv") === "r") { Object.keys(sl).forEach(function (k) { if (sl[k] && assigned.indexOf(k) < 0) assigned.push(k); }); sl = {}; }
+      else { assigned = assigned.filter(function (k) { return !sr[k]; }); sr = {}; }
+      redraw();
+    });
+  }
+  /* ---------------- 开放配置（非开放性项目）---------------- */
+  function openDlg(r) {
+    var on = {}; (r.open || []).forEach(function (m) { on[m] = 1; });
+    function body() {
+      var n = MODULES.filter(function (m) { return on[m[0]]; }).length;
+      return '<p style="margin:0 0 12px">勾选 <b>' + esc(r.name) + '</b> 可开放的业务模块。</p><div class="row between" style="margin-bottom:8px"><b style="font-weight:600">开放选项</b><label class="check"><input type="checkbox" data-allm' + (n === MODULES.length ? " checked" : "") + '><span class="box' + (n && n < MODULES.length ? " ind" : "") + '">' + I("check", 12) + "</span>全选</label></div><div class=\"op-grid\">" +
+        MODULES.map(function (m) { return '<label class="op-card' + (on[m[0]] ? " on" : "") + '"><span class="check"><input type="checkbox" data-m="' + m[0] + '"' + (on[m[0]] ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></span><span>" + m[1] + "<small>" + m[0] + "</small></span></label>"; }).join("") +
+        '</div><div class="hint" style="margin-top:10px">开放后，该角色可在盲态 / 非盲态页签之间查看对应模块的数据。未勾选任何选项时，列表状态显示为不开放。</div>';
+    }
+    var api = K.dialog({ title: "开放配置", desc: esc(r.name), icon: "eye", body: body(), okText: "保存配置", validate: false,
+      onOk: function () { r.open = MODULES.filter(function (m) { return on[m[0]]; }).map(function (m) { return m[0]; }); L.update(r.id, {}); window.toast({ type: "success", title: "开放配置已保存", desc: r.name }); } });
+    api.el.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.hasAttribute("data-allm")) MODULES.forEach(function (m) { if (t.checked) on[m[0]] = 1; else delete on[m[0]]; });
+      else if (t.hasAttribute("data-m")) { if (t.checked) on[t.getAttribute("data-m")] = 1; else delete on[t.getAttribute("data-m")]; }
+      else return;
+      var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd);
+    });
+  }
+  /* ---------------- 新增 / 编辑 / 查看角色 ---------------- */
+  function roleDlg(r, view) {
+    var v = r || { st: 1 }, f = [{ field_name: "name", field_label: "角色名称", field_type: "text", field_required: 1, value: v.name || "", disabled: view }];
+    if (G) f.push({ field_name: "code", field_label: "角色编码", field_type: "text", field_required: 1, value: v.code || "", disabled: view, placeholder: "如：CRA" });
+    f.push({ field_name: "st", field_label: "状态", field_type: "select", field_required: 1, value: String(v.st), field_options: Object.keys(G ? GST : PST).map(function (k) { return { label: (G ? GST : PST)[k][1], value: k }; }), disabled: view },
+      { field_name: "desc", field_label: "描述", field_type: "textarea", rows: 3, value: v.desc || "", disabled: view });
+    K.dialog({ title: (view ? "查看" : r ? "编辑" : "新增") + (G ? "角色列表" : "角色"), desc: view ? "系统内置角色只能查看" : "", icon: "shield-check", body: F.group(f, { cols: G ? 2 : 1, prefix: "rl" }),
+      footer: view ? '<button type="button" class="btn primary" data-x>关闭</button>' : undefined, okText: "提交",
+      onOk: view ? null : function () {
+        var g = function (n) { var el = document.getElementById("rl_" + n); return el ? (el.matches("[data-select]") ? el.querySelector(".val").textContent : el.value.trim()) : ""; };
+        var stm = G ? GST : PST, stv = +Object.keys(stm).filter(function (k) { return stm[k][1] === g("st"); })[0];
+        var rec = { name: g("name"), desc: g("desc"), st: stv }; if (G) rec.code = g("code");
+        if (r) L.update(r.id, rec); else L.add(Object.assign({ id: nid(), sys: 0, users: [], perms: [], open: [] }, rec));
+        window.toast({ type: "success", title: r ? "保存成功" : "新增成功", desc: rec.name + (r ? "" : " · 请继续「" + (G ? "分配权限" : "权限设置") + "」") });
+      } });
+  }
+
+  host.innerHTML = K.header({ title: G ? "角色列表" : "角色列表", desc: G ? "全局角色决定用户在系统级模块（人员、中心库、申办方、通用配置等）的权限。" : "项目角色决定成员在 XG102-301 内的权限；非开放性项目还需配置各角色可开放的盲态模块。", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + (G ? "新增" : "新增角色") + "</button>" }) + "<div data-lst></div>";
+  var cols = [{ label: "角色名称", w: 160, render: function (r) { return '<b style="font-weight:500">' + esc(r.name) + "</b>" + (r.sys ? ' <span class="sys-tag">系统</span>' : ""); } }];
+  if (G) cols.push({ label: "角色编码", render: function (r) { return '<span class="num subtle">' + esc(r.code) + "</span>"; } });
+  cols.push({ label: "描述", w: 220, wrap: true, render: function (r) { return r.desc ? '<span class="subtle">' + esc(r.desc) + "</span>" : '<span class="subtle">-</span>'; } },
+    { label: "用户数量", align: "r", render: function (r) { return String(r.users.length); } },
+    { label: "权限数", align: "r", render: function (r) { return '<span class="subtle">' + r.perms.length + " / " + ALL.length + "</span>"; } });
+  if (!G && !IS_OPEN) cols.push({ label: "开放状态", render: openBadge });
+  cols.push({ label: "状态", render: function (r) { return K.status(G ? GST : PST, r.st); } });
+  var L = K.list(host.querySelector("[data-lst]"), {
+    title: G ? "角色列表" : "角色管理", key: "id", rows: ROLES, search: false, colsBtn: false,
+    cols: cols,
+    actions: function (r) {
+      if (G) return [
+        { key: "edit", label: r.sys ? "查看" : "编辑", icon: r.sys ? "eye" : "pencil", inline: true, iconOnly: true, run: function () { roleDlg(r, !!r.sys); } },
+        { key: "assign", label: "分配人员", icon: "users", inline: true, iconOnly: true, run: function () { assignDlg(r); } },
+        { key: "perm", label: "分配权限", icon: "settings", inline: true, iconOnly: true, run: function () { permDlg(r); } },
+        { key: "del", label: "删除", icon: "trash-2", inline: true, iconOnly: true, hidden: !!r.sys, run: function () { K.confirm({ title: "删除", danger: true, okText: "确定", desc: "确认删除该资源吗？", onOk: function () { L.remove(r.id); window.toast({ type: "success", title: "删除成功", desc: r.name }); } }); } }];
+      return [
+        { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, run: function () { roleDlg(r); } },
+        { key: "perm", label: "权限设置", icon: "settings", inline: true, iconOnly: true, run: function () { permDlg(r); } },
+        { key: "open", label: "开放配置", icon: "eye", inline: true, iconOnly: true, hidden: !!IS_OPEN, run: function () { openDlg(r); } },
+        { key: "assign", label: "分配人员", icon: "users", inline: true, iconOnly: true, run: function () { assignDlg(r); } },
+        { key: "del", label: "删除角色", icon: "trash-2", inline: true, iconOnly: true, hidden: !!r.sys, run: function () { K.confirm({ title: "删除角色", danger: true, okText: "删除", desc: "确认删除角色“" + esc(r.name) + "”吗？" + (r.users.length ? "<br><span class=\"subtle\">该角色下的 " + r.users.length + " 名成员将失去相应权限。</span>" : ""), onOk: function () { L.remove(r.id); window.toast({ type: "success", title: "删除成功", desc: r.name }); } }); } }];
+    },
+    onRow: function (r) { if (G) roleDlg(r, !!r.sys); else roleDlg(r); }
+  });
+  host.addEventListener("click", function (e) { if (e.target.closest("[data-new]")) roleDlg(null); });
+  K.R(host);
+});
+</script>
+</body>
+</html>

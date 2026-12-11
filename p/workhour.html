@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 项目工时</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 项目内工时（working_hour_management，与全局「工时管理」不同：按项目、按服务项记工时，审批通过后计入预算消耗）
+   ?v=fill 工时填报 · ?v=approval 工时审批 */
+window.WV = new URLSearchParams(location.search).get("v") === "approval" ? "approval" : "fill";
+window.PAGE = { ctx: "project", top: "timesheet", active: WV === "approval" ? "p_ts_appr" : "p_ts_fill", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["工时管理"], [WV === "approval" ? "工时审批" : "工时填报"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .wh-rows{border:1px solid var(--border);border-radius:var(--radius);overflow:auto}
+  .wh-rows table{width:100%;border-collapse:collapse;font-size:13px}
+  .wh-rows th{background:var(--table-head);font-weight:500;color:var(--gray-700);text-align:left;padding:8px;white-space:nowrap}
+  .wh-rows td{padding:6px 8px;border-top:1px solid var(--divider);vertical-align:middle}
+  .wh-rows .input,.wh-rows .select{height:32px}
+  .wh-tot{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:13px}
+  .wh-tot b{font:600 18px var(--font-num)}
+  .wh-cards{display:flex;flex-direction:column;gap:10px}
+  .wh-card{display:grid;grid-template-columns:28px minmax(0,1.2fr) minmax(0,2fr) 120px auto;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card)}
+  .wh-card.sel{border-color:var(--primary);background:var(--primary-soft)}
+  .wh-card .who b{font-weight:600}.wh-card .who small{display:block;font-size:12px;color:var(--subtle-foreground);margin-top:2px}
+  .wh-card .mix{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--gray-700)}
+  .wh-card .mix .bar{display:flex;height:6px;border-radius:3px;overflow:hidden;gap:2px;background:var(--gray-100)}
+  .wh-card .mix .bar i{display:block;height:100%}
+  .wh-card .hrs{text-align:right}.wh-card .hrs b{display:block;font:600 20px var(--font-num)}.wh-card .hrs small{font-size:12px;color:var(--muted-foreground)}
+  .wh-card .acts{display:flex;gap:6px}
+  .wh-legend{display:flex;flex-wrap:wrap;gap:4px 10px}
+  .wh-legend span{display:inline-flex;align-items:center;gap:4px}
+  .wh-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
+  @media (max-width:1100px){.wh-card{grid-template-columns:28px 1fr 100px;}.wh-card .mix{grid-column:2/-1}.wh-card .acts{grid-column:2/-1}}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我可以根据你本周的监查访视与报告撰写记录，预填工时明细；审批人也可以让我对比工时与合同工时预算的使用情况。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="wand-sparkles" data-s="15"></i>根据本周监查访视预填工时</button>
+    <button><i data-i="chart-column" data-s="15"></i>各服务项工时消耗占合同工时的比例</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), WV = window.WV, ME = "李娜";
+  var ST = { 0: ["warning", "待审批"], 1: ["success", "已审批"], 2: ["danger", "已驳回"] };
+  /* 服务类型 / 服务内容（来自合同服务项，与预算管理一致）*/
+  var SVC = { "监查服务": ["常规监查访视（含监查报告）", "中心启动与关闭访视"], "项目管理": ["项目经理统筹与申办方沟通"], "数据管理": ["EDC 数据核查与质疑管理"], "医学事务": ["严重不良事件审核与医学监查"], "稽查支持": ["稽查准备与迎检陪同"] };
+  var COLOR = { "监查服务": "var(--teal-500)", "项目管理": "var(--chart-2)", "数据管理": "var(--chart-3)", "医学事务": "var(--chart-4)", "稽查支持": "var(--chart-5)" };
+  var e = function (d, t, c, desc, h) { return { date: d, type: t, content: c, desc: desc, h: h }; };
+  var RECS = [
+    { id: 8, user: "李娜", role: "CRA", st: 0, time: "2026-11-26 18:02:11", items: [e("2026-11-24", "监查服务", "常规监查访视（含监查报告）", "01 中心第 4 次监查访视", 8), e("2026-11-25", "监查服务", "常规监查访视（含监查报告）", "撰写监查报告", 4), e("2026-11-25", "数据管理", "EDC 数据核查与质疑管理", "关闭 12 条质疑", 3), e("2026-11-26", "项目管理", "项目经理统筹与申办方沟通", "周会", 1.5)] },
+    { id: 7, user: "王芳", role: "CRA", st: 0, time: "2026-11-26 17:40:02", items: [e("2026-11-23", "监查服务", "中心启动与关闭访视", "02 中心关闭访视准备", 6), e("2026-11-24", "监查服务", "中心启动与关闭访视", "02 中心关闭访视", 8)] },
+    { id: 6, user: "张伟", role: "CRA", st: 0, time: "2026-11-25 20:11:45", items: [e("2026-11-21", "监查服务", "常规监查访视（含监查报告）", "03 中心远程监查", 5), e("2026-11-22", "医学事务", "严重不良事件审核与医学监查", "SAE 随访资料整理", 2)] },
+    { id: 5, user: "李娜", role: "CRA", st: 1, time: "2026-11-19 18:30:00", approver: "陈静", atime: "2026-11-20 09:12:30", comment: "同意", items: [e("2026-11-17", "监查服务", "常规监查访视（含监查报告）", "01 中心第 3 次监查", 8), e("2026-11-18", "监查服务", "常规监查访视（含监查报告）", "撰写报告", 5)] },
+    { id: 4, user: "李娜", role: "CRA", st: 2, time: "2026-11-12 17:55:21", approver: "陈静", atime: "2026-11-13 10:02:08", comment: "11-10 与 11-11 的描述重复，请补充具体工作内容", items: [e("2026-11-10", "数据管理", "EDC 数据核查与质疑管理", "数据核查", 6), e("2026-11-11", "数据管理", "EDC 数据核查与质疑管理", "数据核查", 6)] },
+    { id: 3, user: "周敏", role: "CRA", st: 1, time: "2026-11-12 16:20:40", approver: "陈静", atime: "2026-11-13 10:05:50", comment: "同意", items: [e("2026-11-10", "监查服务", "常规监查访视（含监查报告）", "06 中心非盲态药品核查", 7)] },
+    { id: 2, user: "李娜", role: "CRA", st: 1, time: "2026-11-05 18:12:00", approver: "陈静", atime: "2026-11-06 09:30:00", comment: "同意", items: [e("2026-11-03", "稽查支持", "稽查准备与迎检陪同", "申办方稽查迎检", 8)] },
+    { id: 1, user: "孙丽", role: "CRA", st: 2, time: "2026-11-04 19:01:10", approver: "陈静", atime: "2026-11-05 11:21:44", comment: "工时超过当日 12 小时上限，请拆分", items: [e("2026-11-03", "监查服务", "常规监查访视（含监查报告）", "05 中心监查", 14)] }
+  ];
+  var sumH = function (r) { var s = 0; r.items.forEach(function (x) { s += +x.h || 0; }); return +s.toFixed(1); };
+  var range = function (r) { var ds = r.items.map(function (x) { return x.date; }).sort(); return ds[0] === ds[ds.length - 1] ? ds[0] : ds[0] + " ~ " + ds[ds.length - 1].slice(5); };
+  function logs(r) {
+    var L = [{ t: r.user + " 提交工时", d: r.time, tone: "info", icon: "send" }];
+    if (r.st === 0) L.push({ t: "等待 陈静（项目经理）审批", d: "待审批", tone: "warning", icon: "clock-3" });
+    else L.push({ t: r.approver + "（项目经理）" + (r.st === 1 ? "通过" : "驳回"), d: r.atime, tone: r.st === 1 ? "success" : "danger", icon: r.st === 1 ? "check" : "x", q: esc(r.comment || "") });
+    return L;
+  }
+  function detailTable(r) {
+    return '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>日期</th><th>服务类型</th><th>服务内容</th><th>描述</th><th class="r">工时（h）</th></tr></thead><tbody>' +
+      r.items.map(function (x) { return '<tr><td class="num">' + x.date + "</td><td>" + esc(x.type) + "</td><td>" + esc(x.content) + '</td><td class="subtle">' + esc(x.desc) + '</td><td class="r num">' + x.h + "</td></tr>"; }).join("") + '</tbody></table></div><div class="wh-tot">合计<b>' + sumH(r) + "</b>小时 · " + r.items.length + " 条明细</div>";
+  }
+
+  /* ================= 工时填报 ================= */
+  function fillDlg(r) {
+    var rows = r ? JSON.parse(JSON.stringify(r.items)) : [e("2026-11-27", "监查服务", "常规监查访视（含监查报告）", "", "")];
+    function rowHtml(x, i) {
+      return '<tr data-r="' + i + '"><td style="width:150px"><div class="input picker" data-picker="date">' + I("calendar", 15) + '<input class="num" data-f="date" value="' + esc(x.date) + '" placeholder="选择日期" readonly></div></td>' +
+        '<td style="width:130px">' + F.control({ field_type: "select", value: x.type, field_options: Object.keys(SVC).map(function (k) { return { label: k, value: k }; }) }, "wt_" + i) + "</td>" +
+        '<td style="width:220px">' + F.control({ field_type: "select", value: x.content, field_options: (SVC[x.type] || []).map(function (k) { return { label: k, value: k }; }), disabled: !x.type, placeholder: x.type ? "请选择" : "先选服务类型" }, "wc_" + i) + "</td>" +
+        '<td><div class="input"><input data-f="desc" value="' + esc(x.desc) + '" placeholder="具体工作内容"></div></td>' +
+        '<td style="width:96px"><div class="input"><input class="num" data-f="h" inputmode="decimal" value="' + esc(x.h) + '" placeholder="0" style="text-align:right"><span class="affix">h</span></div></td>' +
+        '<td style="width:36px"><button type="button" class="btn ghost icon sm" data-del-r="' + i + '" aria-label="删除该行"' + (rows.length < 2 ? " disabled" : "") + ">" + I("trash-2", 14) + "</button></td></tr>";
+    }
+    function body() {
+      var tot = 0; rows.forEach(function (x) { tot += +x.h || 0; });
+      var over = {}; rows.forEach(function (x) { over[x.date] = (over[x.date] || 0) + (+x.h || 0); });
+      var bad = Object.keys(over).filter(function (d) { return over[d] > 12; });
+      return F.group([{ field_name: "role", field_label: "角色", field_type: "select", field_required: 1, value: r ? r.role : "CRA", field_options: [{ label: "CRA", value: "CRA" }] }], { cols: 2, prefix: "wf" }) +
+        '<div class="label" style="margin-top:var(--form-gap-y)">工时明细<span class="req">*</span></div><div class="wh-rows"><table><thead><tr><th>日期</th><th>服务类型</th><th>服务内容</th><th>描述</th><th>工时</th><th></th></tr></thead><tbody>' + rows.map(rowHtml).join("") + "</tbody></table></div>" +
+        '<button type="button" class="btn ghost sm" data-add-r style="margin-top:6px">' + I("plus", 13) + "添加一行</button>" +
+        '<div class="wh-tot">合计<b data-tot>' + +tot.toFixed(1) + '</b>小时<span data-warn>' + warnHtml(bad) + "</span></div>";
+    }
+    function warnHtml(bad) { return bad.length ? '<span class="err-msg" style="margin:0">' + I("circle-alert", 13) + bad.join("、") + " 当日工时超过 12 小时</span>" : ""; }
+    /* 只在原位更新合计与超时提示，避免失焦重绘吞掉随后的点击 */
+    function updTot() {
+      var tot = 0, over = {}; rows.forEach(function (y) { tot += +y.h || 0; over[y.date] = (over[y.date] || 0) + (+y.h || 0); });
+      api.el.querySelector("[data-tot]").textContent = +tot.toFixed(1);
+      var w = api.el.querySelector("[data-warn]"); w.innerHTML = warnHtml(Object.keys(over).filter(function (d) { return over[d] > 12; })); K.R(w);
+    }
+    var api = K.dialog({ title: r ? "编辑工时" : "新增工时", desc: "XG102-301 · 按服务项填报，审批通过后计入预算管理的工时消耗", icon: "clock-3", size: "lg", body: body(), okText: "提交审批", validate: false,
+      onOk: function () {
+        var miss = rows.some(function (x) { return !x.date || !x.type || !x.content || !(+x.h > 0); });
+        if (miss) { window.toast({ type: "danger", title: "请完整填写每一行的日期、服务类型、服务内容和工时" }); return true; }
+        var over = {}; rows.forEach(function (x) { over[x.date] = (over[x.date] || 0) + (+x.h || 0); });
+        if (Object.keys(over).some(function (d) { return over[d] > 12; })) { window.toast({ type: "danger", title: "单日工时不能超过 12 小时" }); return true; }
+        rows.forEach(function (x) { x.h = +x.h; });
+        if (r) { r.items = rows; r.st = 0; r.time = "2026-11-27 10:24:36"; delete r.comment; } else RECS.unshift({ id: Math.max.apply(null, RECS.map(function (x) { return x.id; })) + 1, user: ME, role: "CRA", st: 0, time: "2026-11-27 10:24:36", items: rows });
+        fillView(); window.toast({ type: "success", title: "已提交审批", desc: rows.length + " 条明细 · " + sumH({ items: rows }) + " 小时" });
+      } });
+    function redraw() { var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); }
+    api.el.addEventListener("change", function (ev) {
+      var t = ev.target, tr = t.closest && t.closest("tr[data-r]"); if (!tr) return; var x = rows[+tr.getAttribute("data-r")];
+      if (/^wt_/.test(t.id) && ev.detail) { x.type = ev.detail.value; x.content = SVC[x.type].length === 1 ? SVC[x.type][0] : ""; redraw(); }
+      else if (/^wc_/.test(t.id) && ev.detail) x.content = ev.detail.value;
+      else if (t.closest(".picker")) { x.date = t.closest(".picker").querySelector("input").value; redraw(); }
+    });
+    api.el.addEventListener("input", function (ev) {
+      var t = ev.target, f = t.getAttribute && t.getAttribute("data-f"), tr = t.closest && t.closest("tr[data-r]"); if (!f || !tr) return;
+      var x = rows[+tr.getAttribute("data-r")]; if (f === "h") t.value = t.value.replace(/[^\d.]/g, ""); x[f] = t.value;
+      if (f === "h") updTot();
+    });
+    api.el.addEventListener("click", function (ev) {
+      var t;
+      if (ev.target.closest("[data-add-r]")) { var last = rows[rows.length - 1] || {}; rows.push(e(last.date || "2026-11-27", last.type || "监查服务", last.content || "", "", "")); redraw(); }
+      else if ((t = ev.target.closest("[data-del-r]")) && !t.disabled) { rows.splice(+t.getAttribute("data-del-r"), 1); redraw(); }
+    });
+  }
+  function fillView(hl) {
+    var mine = RECS.filter(function (r) { return r.user === ME; });
+    host.innerHTML = K.header({ title: "工时填报", desc: "XG102-301 · 按合同服务项填报工时，提交后由项目经理审批；被驳回的记录可修改后重新提交。", actions: '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增工时</button>" }) + "<div data-lst></div>";
+    K.list(host.querySelector("[data-lst]"), {
+      title: "我的工时", key: "id", rows: mine, search: false, colsBtn: false,
+      filters: [{ name: "st", label: "状态", w: 110, options: [{ label: "待审批", value: 0 }, { label: "已审批", value: 1 }, { label: "已驳回", value: 2 }] }],
+      cols: [
+        { label: "工作日期", render: function (r) { return '<span class="num">' + range(r) + "</span>"; } },
+        { label: "角色", render: function (r) { return esc(r.role); } },
+        { label: "服务项", w: 260, wrap: true, render: function (r) { var t = {}; r.items.forEach(function (x) { t[x.type] = (t[x.type] || 0) + x.h; }); return '<span class="wh-legend">' + Object.keys(t).map(function (k) { return '<span><i style="background:' + COLOR[k] + '"></i>' + k + ' <span class="num subtle">' + t[k] + "h</span></span>"; }).join("") + "</span>"; } },
+        { label: "工时消耗", align: "r", render: function (r) { return sumH(r) + " h"; } },
+        { label: "状态", render: function (r) { return K.status(ST, r.st) + (r.st === 2 ? '<span class="subtle" style="display:block;font-size:12px;margin-top:2px;max-width:220px;white-space:normal">' + esc(r.comment) + "</span>" : ""); } },
+        { label: "提交时间", render: function (r) { return '<span class="num">' + r.time + "</span>"; } }
+      ],
+      actions: function (r) { return [
+        { key: "view", label: "查看明细", icon: "eye", inline: true, iconOnly: true, run: function () { K.drawer({ title: "工时明细", desc: range(r) + " · " + r.role, width: 720, body: detailTable(r) + '<div style="margin-top:16px">' + K.section("审批记录", K.timeline(logs(r))) + "</div>", footer: '<button type="button" class="btn primary" data-x>关闭</button>' }); } },
+        { key: "edit", label: "编辑", icon: "pencil", inline: true, iconOnly: true, hidden: r.st === 1, run: function () { fillDlg(r); } },
+        { key: "log", label: "审批记录", icon: "history", inline: true, iconOnly: true, run: function () { K.dialog({ title: "审批记录", desc: range(r), icon: "history", body: K.timeline(logs(r)), footer: '<button type="button" class="btn primary" data-x>关闭</button>' }); } }
+      ]; },
+      emptyIcon: "clock-3", emptyTitle: "暂无工时记录", emptyDesc: "点击「新增工时」开始填报。"
+    });
+    host.onclick = function (ev) { if (ev.target.closest("[data-new]")) fillDlg(null); };
+    K.R(host);
+  }
+
+  /* ================= 工时审批 ================= */
+  var tab = 0, sel = {};
+  function decide(list, ok, comment) { list.forEach(function (r) { r.st = ok ? 1 : 2; r.approver = "陈静"; r.atime = "2026-11-27 10:24:36"; r.comment = comment || (ok ? "同意" : ""); }); sel = {}; apprView(); window.toast({ type: ok ? "success" : "warning", title: ok ? "已批准" : "已驳回", desc: list.length + " 条工时记录" }); }
+  function decideDlg(list, ok) {
+    K.dialog({ title: ok ? "批准工时" : "驳回工时", desc: "已选择 " + list.length + " 条 · 共 " + list.reduce(function (s, r) { return s + sumH(r); }, 0) + " 小时", icon: ok ? "check" : "x", tone: ok ? "" : "danger", okText: ok ? "批准" : "驳回", danger: !ok,
+      body: F.group([{ field_name: "c", field_label: ok ? "批准意见（可选）" : "拒绝原因", field_type: "textarea", rows: 3, field_required: ok ? 0 : 1, placeholder: ok ? "可不填写，默认为「同意」" : "请说明驳回原因，提交人会看到" }], { cols: 1, prefix: "wd" }),
+      onOk: function () { decide(list, ok, document.getElementById("wd_c").value.trim()); } });
+  }
+  function apprView() {
+    var cnt = function (s) { return RECS.filter(function (r) { return r.st === s; }); };
+    var list = cnt(tab), n = Object.keys(sel).filter(function (k) { return sel[k]; }).length;
+    host.innerHTML = K.header({ title: "工时审批", desc: "审批项目成员按服务项提交的工时；批准后计入预算管理中对应服务项的工时消耗。" }) +
+      '<div class="card" style="margin-top:var(--section-gap)"><div style="padding:0 var(--card-pad)"><div class="tabs" role="tablist" style="border-bottom:0">' + [[0, "待审批"], [1, "已批准"], [2, "已驳回"]].map(function (x) { return '<button type="button" role="tab" class="' + (tab === x[0] ? "on" : "") + '" data-wtab="' + x[0] + '">' + x[1] + ' <span class="tag-count">' + cnt(x[0]).length + "</span></button>"; }).join("") + "</div></div>" +
+      (tab === 0 && list.length ? '<div class="toolbar" style="border-top:1px solid var(--divider)"><label class="check"><input type="checkbox" data-wall' + (n && n === list.length ? " checked" : "") + '><span class="box' + (n && n < list.length ? " ind" : "") + '">' + I("check", 12) + '</span><span style="font-size:13px">全选</span></label>' + (n ? '<span class="subtle" style="font-size:12px">已选 ' + n + " 条</span>" : "") + '<span class="sp"></span><button type="button" class="btn" data-bulk="0"' + (n ? "" : " disabled") + ">" + I("x", 15) + '批量驳回</button><button type="button" class="btn primary" data-bulk="1"' + (n ? "" : " disabled") + ">" + I("check", 15) + "批量通过</button></div>" : "") +
+      '<div style="padding:12px var(--card-pad) var(--card-pad);border-top:1px solid var(--divider)"><div class="wh-cards">' +
+      (list.length ? list.map(function (r) {
+        var t = {}; r.items.forEach(function (x) { t[x.type] = (t[x.type] || 0) + x.h; }); var tot = sumH(r);
+        return '<div class="wh-card' + (sel[r.id] ? " sel" : "") + '" data-rid="' + r.id + '">' + (tab === 0 ? '<label class="check"><input type="checkbox" data-wsel="' + r.id + '"' + (sel[r.id] ? " checked" : "") + '><span class="box">' + I("check", 12) + "</span></label>" : "<span></span>") +
+          '<div class="who">' + K.avatar(r.user) + "<small>" + esc(r.role) + " · 提交于 " + r.time + "</small></div>" +
+          '<div class="mix"><span class="num">' + range(r) + " · " + r.items.length + ' 条明细</span><span class="bar">' + Object.keys(t).map(function (k) { return '<i style="flex:' + t[k] + ";background:" + COLOR[k] + '" title="' + k + " " + t[k] + 'h"></i>'; }).join("") + '</span><span class="wh-legend">' + Object.keys(t).map(function (k) { return '<span><i style="background:' + COLOR[k] + '"></i>' + k + ' <span class="num subtle">' + t[k] + "h</span></span>"; }).join("") + "</span>" + (r.st !== 0 ? '<span class="subtle">' + (r.st === 1 ? "批准意见：" : "驳回原因：") + esc(r.comment || "-") + "（" + esc(r.approver) + " " + r.atime.slice(5, 16) + "）</span>" : "") + "</div>" +
+          '<div class="hrs"><b>' + tot + "</b><small>小时</small></div>" +
+          '<div class="acts"><button type="button" class="btn sm" data-wview="' + r.id + '">' + I("eye", 14) + "明细</button>" + (r.st === 0 ? '<button type="button" class="btn sm" data-wone="0:' + r.id + '">驳回</button><button type="button" class="btn sm primary" data-wone="1:' + r.id + '">通过</button>' : K.status(ST, r.st)) + "</div></div>";
+      }).join("") : '<div class="empty"><span class="e-art">' + I(tab === 0 ? "circle-check" : "inbox", 24) + "</span><h4>" + (tab === 0 ? "没有待审批的工时" : "暂无记录") + "</h4><p>成员提交工时后会出现在这里。</p></div>") + "</div></div></div>";
+    K.R(host);
+  }
+  if (WV === "approval") {
+    host.addEventListener("click", function (ev) {
+      var t, rOf = function (id) { return RECS.filter(function (r) { return r.id === +id; })[0]; };
+      if ((t = ev.target.closest("[data-wtab]"))) { tab = +t.getAttribute("data-wtab"); sel = {}; apprView(); }
+      else if ((t = ev.target.closest("[data-wview]"))) { var r = rOf(t.getAttribute("data-wview")); K.drawer({ title: "工时明细", desc: r.user + " · " + range(r), width: 720, body: detailTable(r) + '<div style="margin-top:16px">' + K.section("审批记录", K.timeline(logs(r))) + "</div>", footer: r.st === 0 ? '<button type="button" class="btn" data-x>关闭</button><button type="button" class="btn danger" data-dr>驳回</button><button type="button" class="btn primary" data-da>通过</button>' : '<button type="button" class="btn primary" data-x>关闭</button>', onOpen: function (api) { api.el.addEventListener("click", function (e2) { if (e2.target.closest("[data-da]")) { api.close(); decideDlg([r], true); } else if (e2.target.closest("[data-dr]")) { api.close(); decideDlg([r], false); } }); } }); }
+      else if ((t = ev.target.closest("[data-wone]"))) { var p = t.getAttribute("data-wone").split(":"); decideDlg([rOf(p[1])], p[0] === "1"); }
+      else if ((t = ev.target.closest("[data-bulk]")) && !t.disabled) decideDlg(RECS.filter(function (r) { return sel[r.id] && r.st === 0; }), t.getAttribute("data-bulk") === "1");
+    });
+    host.addEventListener("change", function (ev) {
+      var t = ev.target;
+      if (t.hasAttribute("data-wall")) RECS.filter(function (r) { return r.st === 0; }).forEach(function (r) { sel[r.id] = t.checked; });
+      else if (t.hasAttribute("data-wsel")) sel[t.getAttribute("data-wsel")] = t.checked; else return;
+      apprView();
+    });
+    apprView();
+  } else fillView();
+});
+</script>
+</body>
+</html>

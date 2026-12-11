@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 中心基本信息</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<script src="assets/icons.js"></script>
+<script>
+window.PAGE = { ctx: "project", top: "center", active: "site_basic", crumbs: [["XG102-301", "05-project-overview.html"], ["中心"], ["01 华东医科大学附属第一医院"], ["基本信息"]] };
+</script>
+<script src="assets/shell.js" defer></script>
+<style>
+  .form-wrap{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:24px;align-items:start}
+  .toc{position:sticky;top:20px;display:flex;flex-direction:column;gap:2px;padding-left:12px;border-left:1px solid var(--divider)}
+  .toc a{position:relative;display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;color:var(--muted-foreground);font-size:13px;text-decoration:none}
+  .toc a:hover{color:var(--foreground);background:var(--accent)}
+  .toc a.on{color:var(--foreground);font-weight:500}
+  .toc a.on::before{content:"";position:absolute;left:-13px;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--primary)}
+  .toc .err-n{margin-left:auto;min-width:16px;height:16px;padding:0 4px;border-radius:8px;display:inline-grid;place-items:center;font:600 10px/1 var(--font-num);background:var(--danger-bg);color:var(--danger-text)}
+  .toc .ok-ic{margin-left:auto;color:var(--success)}
+  .savebar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:8px;margin:0 calc(var(--page-pad-x) * -1) -72px;padding:10px var(--page-pad-x);background:color-mix(in oklab,var(--card) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--border)}
+  .savebar .state{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted-foreground)}
+  .savebar .dirty{width:7px;height:7px;border-radius:50%;background:var(--warning)}
+  .ai-extract{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px dashed var(--ai-bd);border-radius:var(--radius-lg);background:linear-gradient(90deg,var(--ai-bg),var(--card))}
+  .ai-extract .ai-logo{width:32px;height:32px;border-radius:9px}
+  .fade-fill{animation:aiWritten 2.4s var(--ease-out)}
+  .people{display:flex;flex-direction:column;gap:6px}
+  .person{display:grid;grid-template-columns:20px minmax(0,1fr) 110px auto 28px;gap:10px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
+  .person .grip{color:var(--gray-400);cursor:grab}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div class="ph">
+    <div class="ph-main">
+      <h1 class="ph-title">基本信息<span class="badge success"><span class="d"></span>入组中</span></h1>
+      <p class="ph-desc">01 · 华东医科大学附属第一医院　最后更新：王磊 · <span class="num">2026-11-24 15:32</span></p>
+    </div>
+    <div class="ph-actions">
+      <button class="btn ghost"><i data-i="history" data-s="15"></i>修改记录</button>
+    </div>
+  </div>
+
+  <div class="ai-extract" id="ai-extract">
+    <span class="ai-logo"><i data-i="sparkles" data-s="16"></i></span>
+    <div class="grow"><b style="font-weight:600">从文件自动填写</b><div class="subtle" style="font-size:12px">上传中心立项表、伦理批件或研究者简历，AI 提取字段后由你确认</div></div>
+    <button class="btn"><i data-i="paperclip" data-s="15"></i>选择文件</button>
+    <button class="btn ai-solid" id="ai-fill"><i data-i="sparkles" data-s="15"></i>用最近上传的立项表填写</button>
+  </div>
+
+  <div class="form-wrap">
+    <form class="card" id="form" novalidate onsubmit="return false">
+      <div class="card-bd" style="padding:4px 24px">
+        <section class="form-section" id="s-basic">
+          <div class="fs-hd"><h4>中心信息</h4><p>中心编号创建后不可修改，用于受试者编号前缀。</p></div>
+          <div class="form-grid">
+            <div class="field"><label class="label" for="f-name">中心名称<span class="req">*</span></label><div class="input"><input id="f-name" value="华东医科大学附属第一医院"></div></div>
+            <div class="field"><label class="label">中心编号<span class="req">*</span><span class="help" title="受试者编号前缀"><i data-i="circle-help" data-s="13"></i></span></label><div class="input disabled"><input class="num" value="01" disabled><i data-i="lock" data-s="14"></i></div></div>
+            <div class="field"><label class="label">中心类型</label><div class="select"><span class="val">组长单位</span><i data-i="chevron-down" data-s="15"></i></div></div>
+            <div class="field"><label class="label">所在地区</label><div class="select"><span class="val">上海市 / 徐汇区</span><i data-i="chevron-down" data-s="15"></i></div></div>
+            <div class="field full"><label class="label">详细地址</label><div class="input"><i data-i="map-pin" data-s="15"></i><input value="宜山路 600 号 门诊楼 8 层 临床试验机构办公室"></div></div>
+          </div>
+        </section>
+
+        <section class="form-section" id="s-people">
+          <div class="fs-hd"><h4>研究团队</h4><p>主要研究者（PI）为必填。拖动调整排序，排序影响报告中的署名顺序。</p></div>
+          <div class="form-grid">
+            <div class="field"><label class="label">主要研究者 PI<span class="req">*</span></label><div class="select" data-ai-target><span class="val"><span class="avatar sm t1">陈</span>陈静 · 肿瘤内科 主任医师</span><i data-i="chevron-down" data-s="15"></i></div></div>
+            <div class="field"><label class="label">机构办联系人<span class="req">*</span></label><div class="input invalid" id="f-contact-box"><input id="f-contact" placeholder="请选择或输入姓名"></div><span class="err-msg"><i data-i="circle-alert" data-s="13"></i>请填写机构办联系人</span></div>
+            <div class="field full"><div class="row between"><label class="label">其他研究人员<span class="optional">4 人</span></label><button class="btn soft sm"><i data-i="user-plus" data-s="13"></i>添加</button></div>
+              <div class="people">
+                <div class="person"><i data-i="grip-vertical" data-s="14" class="grip"></i><span class="row" style="gap:8px"><span class="avatar sm t2">吴</span>吴晓<span class="subtle" style="font-size:12px">Sub-I</span></span><span class="subtle" style="font-size:12px">肿瘤内科</span><span class="badge success"><span class="d"></span>GCP 有效至 2027-05</span><button class="btn ghost icon sm" aria-label="移除"><i data-i="x" data-s="14"></i></button></div>
+                <div class="person"><i data-i="grip-vertical" data-s="14" class="grip"></i><span class="row" style="gap:8px"><span class="avatar sm t3">郑</span>郑悦<span class="subtle" style="font-size:12px">CRC</span></span><span class="subtle" style="font-size:12px">SMO · 思锐</span><span class="badge warning"><span class="d"></span>GCP 23 天后到期</span><button class="btn ghost icon sm" aria-label="移除"><i data-i="x" data-s="14"></i></button></div>
+                <div class="person"><i data-i="grip-vertical" data-s="14" class="grip"></i><span class="row" style="gap:8px"><span class="avatar sm t4">许</span>许航<span class="subtle" style="font-size:12px">药师</span></span><span class="subtle" style="font-size:12px">药剂科</span><span class="badge success"><span class="d"></span>GCP 有效至 2028-01</span><button class="btn ghost icon sm" aria-label="移除"><i data-i="x" data-s="14"></i></button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="form-section" id="s-plan">
+          <div class="fs-hd"><h4>入组计划</h4><p>计划入组数会同步到项目概览和入组趋势图。</p></div>
+          <div class="form-grid" style="--cols:3">
+            <div class="field"><label class="label">计划入组<span class="req">*</span></label><div class="input"><input class="num" id="f-plan" value="40"><span class="affix">例</span></div></div>
+            <div class="field"><label class="label">计划启动日期</label><div class="input"><i data-i="calendar" data-s="15"></i><input class="num" value="2026-02-20"></div></div>
+            <div class="field"><label class="label">实际启动日期</label><div class="input" data-ai-target><i data-i="calendar" data-s="15"></i><input class="num" id="f-siv" placeholder="选择日期"></div></div>
+            <div class="field"><label class="label">入组状态</label><div class="opt-group" style="margin-top:2px"><button type="button" class="opt">未开始</button><button type="button" class="opt on">入组中</button><button type="button" class="opt">暂停</button><button type="button" class="opt">已完成</button></div></div>
+            <div class="field span-2" style="grid-column:span 2"><label class="label">是否需要中心实验室</label><div class="row" style="gap:16px;height:var(--ctl-h)"><label class="check radio"><input type="radio" name="lab" checked><span class="box"></span>是，使用中心实验室</label><label class="check radio"><input type="radio" name="lab"><span class="box"></span>否，本地检测</label></div></div>
+          </div>
+        </section>
+
+        <section class="form-section" id="s-ethics">
+          <div class="fs-hd"><h4>伦理与合同</h4><p>批件到期前 30 天会提醒 PM 和 CRA。</p></div>
+          <div class="form-grid">
+            <div class="field"><label class="label">伦理批件号</label><div class="input" data-ai-target><input class="num" id="f-irb" placeholder="例如 2025-伦审-128"></div></div>
+            <div class="field"><label class="label">批件有效期至</label><div class="input" data-ai-target><i data-i="calendar" data-s="15"></i><input class="num" id="f-irb-exp" placeholder="选择日期"></div></div>
+            <div class="field"><label class="label">合同金额</label><div class="input"><span class="affix">CNY</span><input class="num" style="text-align:right" value="1,280,000.00"></div></div>
+            <div class="field"><label class="label">合同状态</label><div class="select"><span class="val"><span class="badge success"><span class="d"></span>已签署</span></span><i data-i="chevron-down" data-s="15"></i></div></div>
+            <div class="field full"><label class="label">伦理批件</label>
+              <div class="file-row"><span class="file-ic pdf">PDF</span><div class="fr-main"><span class="fr-name">伦理批件_华东医大一附院_2025-伦审-128.pdf</span><span class="fr-meta num">1.8 MB · 王磊 上传于 2025-12-20</span></div><button class="btn ghost icon sm" aria-label="预览"><i data-i="eye" data-s="14"></i></button><button class="btn ghost icon sm" aria-label="替换"><i data-i="refresh-cw" data-s="14"></i></button></div>
+            </div>
+            <div class="field full"><label class="label">备注</label><div class="textarea"><textarea placeholder="例如：机构要求每季度提交一次进展报告" style="min-height:64px"></textarea><span class="count num">0 / 500</span></div></div>
+          </div>
+        </section>
+      </div>
+    </form>
+
+    <nav class="toc" aria-label="表单目录">
+      <span class="subtle" style="font-size:11px;padding:0 8px 6px;letter-spacing:.04em">本页目录</span>
+      <a href="#s-basic" class="on">中心信息<i data-i="circle-check" data-s="14" class="ok-ic"></i></a>
+      <a href="#s-people">研究团队<span class="err-n">1</span></a>
+      <a href="#s-plan">入组计划</a>
+      <a href="#s-ethics">伦理与合同</a>
+    </nav>
+  </div>
+
+  <div class="savebar">
+    <span class="state" id="save-state"><span class="dirty"></span>有未保存的修改</span>
+    <span class="grow"></span>
+    <button class="btn ghost">放弃修改</button>
+    <button class="btn" id="save-draft">保存草稿</button>
+    <button class="btn primary" id="save"><span>保存</span><kbd class="kbd">⌘S</kbd></button>
+  </div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>我看到这个表单还有 <b>1 个必填项</b>未填（机构办联系人），以及 3 个可以从已上传文件中提取的字段。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="file-search" data-s="15"></i>从伦理批件提取批件号与有效期</button>
+    <button><i data-i="users" data-s="15"></i>检查研究团队 GCP 证书有效期</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var I = window.CTMS.I;
+  /* AI fill: sequentially "write" values with highlight */
+  document.getElementById("ai-fill").onclick = function () {
+    var b = this; b.classList.add("loading"); b.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 15, "spin") + "</span>"); window.renderIcons(b);
+    var box = document.getElementById("ai-extract");
+    var sub = box.querySelector(".subtle"); var old = sub.innerHTML;
+    sub.innerHTML = '<span class="thinking"><i></i><i></i><i></i><span class="shimmer-text">正在读取 中心立项表_01.pdf（4 页）…</span></span>';
+    var fills = [["f-siv", "2026-02-26"], ["f-irb", "2025-伦审-128"], ["f-irb-exp", "2026-12-19"], ["f-contact", "孙丽（机构办秘书）"]];
+    setTimeout(function () {
+      sub.innerHTML = '<span class="shimmer-text">已识别 4 个字段，正在填写…</span>';
+      fills.forEach(function (f, i) {
+        setTimeout(function () {
+          var inp = document.getElementById(f[0]); var wrap = inp.closest(".input");
+          inp.value = ""; var k = 0;
+          var typer = setInterval(function () { inp.value = f[1].slice(0, ++k); if (k >= f[1].length) clearInterval(typer); }, 28);
+          wrap.classList.remove("invalid"); wrap.classList.add("ai-filled", "fade-fill");
+          var err = wrap.parentNode.querySelector(".err-msg"); if (err) err.remove();
+          if (!wrap.querySelector(".badge")) { wrap.insertAdjacentHTML("beforeend", '<span class="badge ai sq" style="height:18px" title="由 AI 填写，请确认">' + I("sparkles", 10) + "AI</span>"); window.renderIcons(wrap); }
+          if (i === fills.length - 1) {
+            setTimeout(function () {
+              b.classList.remove("loading"); var sw = b.querySelector(".spin-wrap"); if (sw) sw.remove();
+              sub.innerHTML = '<span style="color:var(--success-text);display:inline-flex;align-items:center;gap:4px">' + I("circle-check", 13) + "已填写 4 个字段，带 AI 标记的字段请确认后保存</span>";
+              window.renderIcons(sub);
+              var tocErr = document.querySelector(".toc .err-n"); if (tocErr) tocErr.outerHTML = I("circle-check", 14, "ok-ic"); window.renderIcons(document.querySelector(".toc"));
+              window.toast({ type: "ai", title: "AI 已填写 4 个字段", desc: "来源：中心立项表_01.pdf，第 1–2 页", actions: '<button class="btn link sm">查看来源</button><button class="btn link sm" style="color:var(--muted-foreground)">全部撤销</button>' });
+            }, 700);
+          }
+        }, 500 + i * 650);
+      });
+    }, 1400);
+  };
+
+  /* save with validation -> scroll to first error */
+  function save() {
+    var c = document.getElementById("f-contact");
+    var box = document.getElementById("f-contact-box");
+    var btn = document.getElementById("save");
+    if (!c.value.trim()) {
+      box.classList.add("invalid", "shake");
+      setTimeout(function () { box.classList.remove("shake"); }, 450);
+      box.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(function () { c.focus({ preventScroll: true }); }, 350);
+      window.toast({ type: "warning", title: "有 1 个必填字段未填写", desc: "已为你定位到「机构办联系人」" });
+      return;
+    }
+    btn.classList.add("loading"); btn.insertAdjacentHTML("beforeend", '<span class="spin-wrap">' + I("loader-circle", 15, "spin") + "</span>"); window.renderIcons(btn);
+    setTimeout(function () {
+      btn.classList.remove("loading"); btn.querySelector(".spin-wrap").remove();
+      var st = document.getElementById("save-state");
+      st.innerHTML = '<span style="color:var(--success);display:inline-flex;animation:pop var(--dur-4) var(--ease-spring)">' + I("circle-check", 14) + "</span>已保存 · 刚刚";
+      window.renderIcons(st);
+      document.querySelectorAll(".ai-filled").forEach(function (w) { w.classList.remove("ai-filled"); var bd = w.querySelector(".badge.ai"); if (bd) bd.remove(); });
+      window.toast({ type: "success", title: "已保存", desc: "中心基本信息已更新，变更已写入审计追踪" });
+    }, 800);
+  }
+  document.getElementById("save").onclick = save;
+  document.addEventListener("keydown", function (e) { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
+  document.getElementById("f-contact").addEventListener("input", function () { var b = document.getElementById("f-contact-box"); b.classList.remove("invalid"); var er = b.parentNode.querySelector(".err-msg"); if (er) er.remove(); });
+  document.querySelectorAll(".opt-group .opt").forEach(function (o) { o.onclick = function () { o.parentNode.querySelectorAll(".opt").forEach(function (x) { x.classList.remove("on"); }); o.classList.add("on"); }; });
+
+  /* toc scroll spy */
+  var scroller = document.querySelector(".main-scroll");
+  var links = document.querySelectorAll(".toc a");
+  links.forEach(function (a) { a.onclick = function (e) { e.preventDefault(); document.querySelector(a.getAttribute("href")).scrollIntoView({ behavior: "smooth", block: "start" }); }; });
+  scroller.addEventListener("scroll", function () {
+    var cur = 0;
+    links.forEach(function (a, i) { var s = document.querySelector(a.getAttribute("href")); if (s.getBoundingClientRect().top < 200) cur = i; });
+    links.forEach(function (a, i) { a.classList.toggle("on", i === cur); });
+  }, { passive: true });
+});
+</script>
+</body>
+</html>

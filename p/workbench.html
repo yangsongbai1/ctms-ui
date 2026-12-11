@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 工作台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 全局工作台（项目外）。?v=todo 我的待办（默认）· ?v=published 我发布的任务 · ?v=apply 我的申请 · ?project=XG102-301 按项目筛选待办
+   原则：待办只显示后端列表接口实际返回的字段。接口没有「优先级 / 下一审批人 / 退回批注数 / 函件发送记录 / 通用期限」，
+         这里就不显示；期限只使用接口自带的 submit_deadline_date、finalize_deadline_date 与问题的 plan_resolve_time。 */
+window.WV = (function (v) { return v === "published" || v === "apply" ? v : "todo"; })(new URLSearchParams(location.search).get("v"));
+window.PAGE = { ctx: "outer", top: "workbench", active: { todo: "wb_todo", published: "wb_published", apply: "wb_apply" }[WV], crumbs: [["工作台"], [{ todo: "我的待办", published: "我发布的任务", apply: "我的申请" }[WV]]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/submission.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  #view{display:flex;flex-direction:column;gap:var(--section-gap)}
+  .wb-role{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+  .wb-role .seg button{white-space:nowrap}
+
+  /* 统计卡：只统计接口能算的 */
+  .wb-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  button.wb-k{font:inherit;color:inherit;text-align:left;cursor:pointer;transition:border-color var(--dur-2),background var(--dur-2),box-shadow var(--dur-2)}
+  button.wb-k:hover{border-color:var(--border-strong)}
+  button.wb-k.on{border-color:var(--primary);background:var(--primary-soft);box-shadow:none}
+  button.wb-k .k-lbl .status{gap:0}
+  button.wb-k .k-val.danger{color:var(--danger-text)}
+  button.wb-k .k-val.warning{color:var(--warning-text)}
+
+  /* 待办表格 */
+  .wb-task{display:flex;align-items:center;gap:10px;min-width:0;max-width:560px}
+  .wb-task .cell-2l{min-width:0}
+  .wb-task .cell-2l small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wb-ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:var(--muted);color:var(--gray-600)}
+  .tbl tr.wb-grp td{height:32px;background:var(--sub-surface);font-size:12px;color:var(--muted-foreground);font-weight:500}
+  .tbl tbody tr.wb-grp:hover td{background:var(--sub-surface)}
+  .wb-grp .num{margin-left:6px;color:var(--subtle-foreground)}
+  .due-over{color:var(--danger-text)!important}
+  .due-soon{color:var(--warning-text)!important}
+  .wb-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .wb-tools .search{width:260px}
+  .wb-tools .sp{flex:1}
+
+  /* 计入规则浮层 */
+  .wb-rules{padding:8px 10px 10px;font-size:12px;line-height:1.7;color:var(--muted-foreground)}
+  .wb-rules b{display:block;font-size:13px;font-weight:600;color:var(--foreground);margin-bottom:6px}
+  .wb-rules li{margin:0 0 6px 16px}
+  .wb-rules em{font-style:normal;color:var(--foreground)}
+
+  /* 抽屉 */
+  .wb-do{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider)}
+  .wb-do small{display:block;font-size:12px;color:var(--muted-foreground)}
+  .wb-do b{display:block;font-weight:600;font-size:14px;margin-top:2px}
+  .wb-do .wb-ic{width:36px;height:36px;border-radius:10px;background:var(--card);border:1px solid var(--border)}
+  .wb-dbd{display:flex;flex-direction:column;gap:18px}
+  .wb-h4{font-size:13px;font-weight:600;margin-bottom:8px}
+  .wb-src{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px dashed var(--border)}
+  .wb-src b{display:block;font-size:12px;font-weight:600;color:var(--foreground);margin-bottom:4px}
+  .wb-src code{display:block;font-family:var(--font-mono);font-size:11.5px;line-height:1.65;color:var(--muted-foreground);overflow-wrap:anywhere}
+  .wb-src code.api{color:var(--primary-text)}
+
+  @media (max-width:720px){ .wb-kpis{grid-template-columns:1fr} .wb-tools .search{width:100%} }
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>你好，李娜。你现在有 <b>12 项待办</b>：报告审核 3、报告填写 / 补正 2、文件递交 1、费用申请 1、设备物资申请 1、监查信件 2、问题 / PD 2。其中 <b>2 项已超时</b>，4 项有明确期限，6 项未设期限。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="list-todo" data-s="15"></i>按接口里的期限排一下今天的处理顺序</button>
+    <button><i data-i="mail" data-s="15"></i>HY-2207 01 中心有哪些函件还没归档到 eTMF</button>
+    <button><i data-i="file-clock" data-s="15"></i>我发起、仍在审批中的申请现在是什么状态</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view");
+  var TODAY = "2026-12-09";
+  var go = function (h) { if (h) window.location.href = h; };
+
+  function diff(a, b) { var pa = a.split("-"), pb = b.split("-"); return Math.round((Date.UTC(+pa[0], +pa[1] - 1, +pa[2]) - Date.UTC(+pb[0], +pb[1] - 1, +pb[2])) / 86400000); }
+  function md(d) { return d ? d.slice(5) : ""; }
+
+  /* ======================================================================
+     我的待办 —— 字段全部取自各模块现有列表接口
+     ====================================================================== */
+  if (window.WV === "todo") {
+    /* 分类顺序与需求一致；工时按需求明确排除 */
+    var CAT = {
+      review: { label: "报告审核", icon: "file-check" },
+      write: { label: "报告填写 / 补正", icon: "file-pen-line" },
+      submit: { label: "文件递交", icon: "send" },
+      expense: { label: "费用申请", icon: "receipt" },
+      equip: { label: "设备物资申请", icon: "package" },
+      letter: { label: "监查信件", icon: "mail" },
+      issue: { label: "问题整改 / PD 行动", icon: "circle-alert" }
+    };
+
+    /* 列定义：第一列恒为待办事项，其余按分类取接口字段 */
+    var COLS = {
+      all: ["待办事项", "项目 / 中心", "类型", "状态", "期限"],
+      review: ["报告", "提交人", "提交时间", "报告状态", "定稿期限"],
+      write: ["报告", "提交人", "报告状态", "提交状态", "提交期限"],
+      submit: ["中心", "已递交", "未递交", "不递交"],
+      expense: ["申请", "状态", "预算金额", "计划期间", "创建时间"],
+      equip: ["申请", "申请人", "中心", "申请日期", "状态"],
+      letter: ["报告", "函件", "归档状态"],
+      issue: ["事项", "中心", "责任人 / 发起人", "状态", "时间"]
+    };
+
+    var MT = { 1: "筛选访视", 2: "启动访视", 3: "计划外访视", 4: "常规监查访视", 5: "关闭访视" };
+    var NODE = { 1: "未开始", 2: "进行中", 3: "已超时", 4: "已完成", 5: "超时完成" };
+    var EXPST = { 0: "草稿", 1: "审批中", 2: "已拒绝", 3: "已通过", 4: "报销中", 9: "申办方审批中", 10: "申办方通过", 11: "申办方拒绝" };
+    var QST = { 0: "草稿", 1: "审批中", 2: "已通过", 3: "已拒绝", 4: "已撤回", 5: "已终止" };
+    var IST = { 0: "未解决", 1: "已解决", 2: "取消", 3: "暂缓" };
+    var SHORT = { review: "报告审核", write: "报告补正", submit: "文件递交", expense: "费用申请", equip: "设备物资", letter: "监查信件", issue: "问题 / PD" };
+    var typBadge = function (t) { return '<span class="badge outline sq">' + esc(SHORT[t.cat]) + "</span>"; };
+
+    var T = [
+      /* ---------- 报告审核：/monitor_report/get_approval_report_list（status = 3） ---------- */
+      { id: 1, cat: "review", proj: "XG102-301",
+        title: "第 3 次常规监查访视报告", sub: "01 华东医科大学附属第一医院 · 报告 #30213",
+        st: ["warning", "报告撰写审批中"], dl: { date: "2026-12-12", over: false },
+        todo: "审核报告", href: "report-monitoring.html?scope=project",
+        rule: "报告已提交，正在等你审核。",
+        x: { monitor_type: 4, monitor_count: 3, cra_name: "王磊", submit_log_time: "2026-12-07 15:40", finalize_status: 2, is_finalize_overdue: 0, approval_id: "30213" },
+        src: { api: "/monitor_report/get_approval_report_list", fields: "site_name · monitor_type · monitor_count · cra_name · submit_log_time · status · finalize_status · finalize_deadline_date · is_finalize_overdue · approval_id" } },
+      { id: 2, cat: "review", proj: "HY-2207",
+        title: "第 5 次常规监查访视报告", sub: "02 北方肿瘤医院 · 报告 #30207",
+        st: ["danger", "报告撰写审批中"], dl: { date: "2026-12-08", over: true },
+        todo: "审核报告", href: "report-monitoring.html?scope=project",
+        rule: "报告已提交，正在等你审核；报告的定稿期限已过。",
+        x: { monitor_type: 4, monitor_count: 5, cra_name: "周敏", submit_log_time: "2026-12-04 16:02", finalize_status: 2, is_finalize_overdue: 1, approval_id: "30207" },
+        src: { api: "/monitor_report/get_approval_report_list", fields: "site_name · monitor_type · monitor_count · cra_name · submit_log_time · status · finalize_status · finalize_deadline_date · is_finalize_overdue · approval_id" } },
+      { id: 3, cat: "review", proj: "XG102-301",
+        title: "第 2 次常规监查访视报告", sub: "05 东海省肿瘤医院 · 报告 #30219",
+        st: ["warning", "报告撰写审批中"], dl: { date: "2026-12-15", over: false },
+        todo: "审核报告", href: "report-monitoring.html?scope=project",
+        rule: "报告在 get_approval_report_list 中返回，status = 3，当前审批人是你。",
+        x: { monitor_type: 4, monitor_count: 2, cra_name: "张伟", submit_log_time: "2026-12-08 09:26", finalize_status: 2, is_finalize_overdue: 0, approval_id: "30219" },
+        src: { api: "/monitor_report/get_approval_report_list", fields: "site_name · monitor_type · monitor_count · cra_name · submit_log_time · status · finalize_status · finalize_deadline_date · is_finalize_overdue · approval_id" } },
+
+      /* ---------- 报告填写 / 补正：/monitor_report/list_monitor_report ---------- */
+      { id: 4, cat: "write", proj: "HY-2207",
+        title: "启动访视报告 · 尚未提交", sub: "03 南江市人民医院 · 报告 #30196",
+        st: ["info", "已触发"], dl: { date: "2026-12-11", over: false },
+        todo: "填写并提交报告", href: "../08-report-editor.html",
+        rule: "报告由你撰写，尚未提交。",
+        x: { monitor_type: 2, monitor_count: 1, cra_name: "李娜", status: 1, submit_status: 2, is_submit_overdue: 0, report_id: "30196" },
+        src: { api: "/monitor_report/list_monitor_report", fields: "site_name · monitor_type · monitor_count · cra_name · status · submit_status · submit_deadline_date · is_submit_overdue" } },
+      { id: 5, cat: "write", proj: "HY-2207",
+        title: "第 1 次常规监查访视报告 · 审核驳回", sub: "01 华东医科大学附属第一医院 · 报告 #30188",
+        st: ["danger", "报告撰写审核驳回"], dl: { date: "2026-12-05", over: true },
+        todo: "补正后重新提交", href: "../08-report-editor.html",
+        rule: "报告被审核驳回，需要补正后重新提交；提交期限已过。",
+        x: { monitor_type: 4, monitor_count: 1, cra_name: "李娜", status: 5, submit_status: 3, is_submit_overdue: 1, report_id: "30188" },
+        src: { api: "/monitor_report/list_monitor_report", fields: "site_name · monitor_type · monitor_count · status · submit_status · submit_deadline_date · is_submit_overdue" } },
+
+      /* ---------- 文件递交：/study/list_site_submission_sites ---------- */
+      { id: 6, cat: "submit", proj: "HY-2207",
+        title: "中心文件递交 · 2 份未递交", sub: "02 北方肿瘤医院 · site_study_id 1183",
+        st: ["warning", "未递交"], dl: null, todo: "维护中心的递交记录", href: "document-site-submission.html#site-1",
+        rule: "这家中心还有 2 份文件未递交，需要维护递交记录。",
+        x: { site_no: "02", site_name: "北方肿瘤医院", total_files: 3, submitted_count: 1, not_submitted_count: 2, no_submit_count: 0 },
+        src: { api: "/study/list_site_submission_sites", fields: "site_no · site_name · total_files · submitted_count · not_submitted_count · no_submit_count" } },
+
+      /* ---------- 费用申请：/cost_management/list_expense_application（我发起且被拒绝） ---------- */
+      { id: 7, cat: "expense", proj: "XG102-301",
+        title: "FY-2026-0181 · 中心启动会物料", sub: "我发起 · 已拒绝 · 创建 2026-12-01",
+        st: ["danger", "已拒绝"], dl: null, todo: "修改后重新提交", href: "expense-application.html",
+        rule: "你提交的费用申请被拒绝，需要修改后重新提交。审批在邮件 / 钉钉中完成，系统只记录申请状态。",
+        x: { application_no: "FY-2026-0181", expense_purpose: "中心启动会物料", status: 2, applicant_user_name: "李娜", create_time: "2026-12-01 09:34", currency: 1, budget_amount: "2150.00", planned_start_date: "2026-12-02", planned_end_date: "2026-12-05", id: "4417" },
+        src: { api: "/cost_management/list_expense_application", fields: "application_no · expense_purpose · budget_summary[].currency / budget_amount · planned_start_date · planned_end_date · create_time · status · applicant_user_name" } },
+
+      /* ---------- 设备物资申请：/equipment_material_manage/get_site_pending_approval_list ---------- */
+      { id: 9, cat: "equip", proj: "XG102-301",
+        title: "设备申请 · 温度记录仪 ×2、医用离心机 ×1", sub: "03 南江市人民医院 · 审批单 #8842",
+        st: ["warning", "审批中"], dl: null, todo: "核对物品、数量与材料", href: "equipment-apply.html",
+        rule: "中心的设备申请已提交，正在等你审批。",
+        x: { application_type: 1, site_name: "南江市人民医院", submit_user_name: "刘洋", application_date: "2026-12-08", approval_status: 1, approval_id: "8842" },
+        src: { api: "/equipment_material_manage/get_site_pending_approval_list", fields: "application_type · site_name · submit_user_name · site_purpose · application_date · approval_status · approval_id" } },
+
+      /* ---------- 监查信件：报告 + /monitor_report/get_report_dms_sync_status ---------- */
+      { id: 10, cat: "letter", proj: "HY-2207",
+        title: "第 1 次常规监查访视 · 跟进函未归档", sub: "01 华东医科大学附属第一医院 · 报告 #30170 · 12-02 审批通过",
+        st: ["warning", "未归档"], dl: null, todo: "把跟进函归档到 eTMF", href: "../08-report-editor.html",
+        rule: "报告审批通过后，跟进函还没有归档到 eTMF。系统没有函件发送记录，无法判断是否已发出。",
+        x: { monitor_type: 4, monitor_count: 1, report_id: "30170", follow_up_letter_sync_status: null, confirmation_letter_sync_status: 1, notification_letter_sync_status: null },
+        src: { api: "报告列表 + /monitor_report/get_report_dms_sync_status", fields: "site_name · monitor_type · monitor_count · follow_up_letter_sync_status" } },
+      { id: 11, cat: "letter", proj: "HY-2207",
+        title: "启动访视 · 确认函与通知函未归档", sub: "03 南江市人民医院 · 报告 #30196",
+        st: ["warning", "未归档"], dl: null, todo: "把确认函、通知函归档到 eTMF", href: "../08-report-editor.html",
+        rule: "启动访视会生成确认函与通知函；这两份还没有归档到 eTMF。",
+        x: { monitor_type: 2, monitor_count: 1, report_id: "30196", follow_up_letter_sync_status: 1, confirmation_letter_sync_status: null, notification_letter_sync_status: null },
+        src: { api: "报告列表 + /monitor_report/get_report_dms_sync_status", fields: "site_name · monitor_type · monitor_count · confirmation_letter_sync_status · notification_letter_sync_status" } },
+
+      /* ---------- 问题 / PD：/monitor_report/list_issue · get_approval_pd_list ---------- */
+      { id: 12, cat: "issue", proj: "HY-2207",
+        title: "ISS-007 · 受试者服药日记卡遗失", sub: "原始数据 · 王芳 2026-12-02 创建",
+        st: ["warning", "未解决"], dl: { date: "2026-12-16", over: false },
+        todo: "核实问题并维护整改结果", href: "issue-list.html?scope=center",
+        rule: "问题尚未解决，责任人是你。",
+        x: { code: "ISS-007", description: "受试者服药日记卡遗失", status: 0, category_name: "原始数据", responsible_person: "李娜", plan_resolve_time: "2026-12-16", create_real_name: "王芳", create_time: "2026-12-02 11:20", issue_id: "7741" },
+        src: { api: "/monitor_report/list_issue", fields: "code · description · status · category_name · responsible_person · plan_resolve_time · create_real_name · create_time" } },
+      { id: 13, cat: "issue", proj: "XG102-301",
+        title: "PD-2026-0042 · S03002 漏做 C4D1 心电图", sub: "PD 审批 · 张伟 2026-12-05 创建",
+        st: ["warning", "审批中"], dl: null, todo: "确认 PD 是否成立", href: "pd-list.html?scope=project",
+        rule: "PD 已提交，正在等你确认是否成立。",
+        x: { code: "PD-2026-0042", description: "S03002 漏做 C4D1 心电图", status: 0, is_suspected_major_pd: 0, pd_time: "2026-12-04", discovery_time: "2026-12-03", create_real_name: "张伟", create_time: "2026-12-05 09:12", approval_id: "9012" },
+        src: { api: "/monitor_report/get_approval_pd_list", fields: "code · description · status · is_suspected_major_pd · pd_time · discovery_time · create_real_name · create_time · approval_id" } }
+    ];
+
+    /* 全部视图第二列用的「项目 / 中心」：中心取自各接口的 site_name（PD 用 link_site_id 对应中心） */
+    var LOC = {
+      1: "01 华东医科大学附属第一医院", 2: "02 北方肿瘤医院", 3: "05 东海省肿瘤医院",
+      4: "03 南江市人民医院", 5: "01 华东医科大学附属第一医院", 6: "02 北方肿瘤医院",
+      7: "项目级", 8: "项目级", 9: "03 南江市人民医院",
+      10: "01 华东医科大学附属第一医院", 11: "03 南江市人民医院", 12: "02 北方肿瘤医院", 13: "03 南江市人民医院"
+    };
+    T.forEach(function (t) { t.site = LOC[t.id]; });
+
+    /* 分组只按接口里真实存在的期限字段 */
+    var GRP = [
+      { key: "over", label: "已超时", tone: "danger", has: function (t) { return !!t.dl && t.dl.over; } },
+      { key: "dated", label: "未到期", tone: "warning", has: function (t) { return !!t.dl && !t.dl.over; } },
+      { key: "none", label: "未设期限", tone: "", has: function (t) { return !t.dl; } }
+    ];
+
+    var q0 = new URLSearchParams(location.search).get("project");
+    var S = { cat: "all", kw: "", proj: q0 || "", grp: "" };
+    var PROJS = [{ no: "XG102-301", name: "肿瘤免疫联合治疗 II 期" }, { no: "HY-2207", name: "呼吸道感染真实世界研究" }, { no: "VT-233", name: "眼科多中心 III 期" }];
+
+    var badge = function (s) { return '<span class="badge ' + s[0] + '"><span class="d"></span>' + esc(s[1]) + "</span>"; };
+    var nodeBadge = function (v) {
+      var tone = v === 3 ? "danger" : v === 5 ? "danger" : v === 4 ? "success" : v === 2 ? "info" : "";
+      return '<span class="badge ' + tone + '"><span class="d"></span>' + esc(NODE[v] || "-") + "</span>";
+    };
+    var dlCell = function (t) {
+      if (!t.dl) return '<span class="subtle" title="这类事项在系统里没有期限，不判定超时">未设期限</span>';
+      var d = diff(t.dl.date, TODAY);
+      var rel = t.dl.over ? '<small class="due-over">已超时</small>'
+        : d === 0 ? '<small class="due-soon">今天到期</small>'
+        : d > 0 ? "<small>剩 " + d + " 天</small>"
+        : '<small class="due-over">已过 ' + -d + " 天</small>";
+      return '<div class="cell-2l"><b class="num" style="font-weight:400">' + esc(t.dl.date) + "</b>" + rel + "</div>";
+    };
+    var empty = function (n) { return '<td colspan="' + n + '"><span class="subtle">—</span></td>'; };
+
+    /* 第一列：事项 */
+    var nameCell = function (t) {
+      return '<td><div class="wb-task"><span class="wb-ic" title="' + esc(CAT[t.cat].label) + '">' + I(CAT[t.cat].icon, 15) + "</span>" +
+        '<div class="cell-2l"><b>' + esc(t.title) + "</b><small>" + esc(t.sub) + "</small></div></div></td>";
+    };
+    var hook = function (t) { return '<td class="r sticky-r"><div class="acts"><a class="btn soft sm" href="' + esc(t.href) + '">去处理' + I("arrow-right", 13) + "</a></div></td>"; };
+
+    /* 每个分类只渲染接口返回的列 */
+    var ROW = {
+      all: function (t) {
+        return '<td><div class="cell-2l"><b class="num">' + esc(t.proj) + "</b><small>" + esc(t.site) + "</small></div></td>" +
+          "<td>" + typBadge(t) + "</td><td>" + badge(t.st) + "</td><td>" + dlCell(t) + "</td>";
+      },
+      review: function (t) {
+        return "<td>" + esc(t.x.cra_name) + '</td><td class="num">' + esc(t.x.submit_log_time) + "</td>" +
+          "<td>" + badge(t.st) + "</td><td>" + dlCell(t) + "</td>";
+      },
+      write: function (t) {
+        return "<td>" + esc(t.x.cra_name) + "</td><td>" + badge(t.st) + "</td><td>" + nodeBadge(t.x.submit_status) + "</td><td>" + dlCell(t) + "</td>";
+      },
+      submit: function (t) {
+        return '<td class="r num">' + t.x.submitted_count + '</td><td class="r num">' + t.x.not_submitted_count + '</td><td class="r num">' + t.x.no_submit_count + "</td>";
+      },
+      expense: function (t) {
+        return "<td>" + badge(t.st) + '</td><td class="r num">¥ ' + esc(t.x.budget_amount) + "</td>" +
+          '<td class="num">' + esc(md(t.x.planned_start_date)) + " ~ " + esc(md(t.x.planned_end_date)) + '</td><td class="num">' + esc(t.x.create_time) + "</td>";
+      },
+      equip: function (t) {
+        return "<td>" + esc(t.x.submit_user_name) + "</td><td>" + esc(t.x.site_name) + '</td><td class="num">' + esc(t.x.application_date) + "</td><td>" + badge(t.st) + "</td>";
+      },
+      letter: function (t) {
+        return "<td>" + esc(lettersOf(t).join("、") || "—") + "</td><td>" + badge(t.st) + "</td>";
+      },
+      issue: function (t) {
+        var who = t.cat === "issue" && t.x.create_real_name !== undefined
+          ? esc(t.x.responsible_person || "-") + '<small class="subtle" style="margin-left:6px">发起 ' + esc(t.x.create_real_name) + "</small>"
+          : esc(t.x.create_real_name || "-");
+        var when = t.dl ? '<div class="cell-2l"><b class="num" style="font-weight:400">' + esc(t.dl.date) + '</b><small>计划解决</small></div>'
+          : '<span class="num">' + esc((t.x.create_time || "").slice(0, 10)) + '</span><small class="subtle" style="margin-left:6px">创建</small>';
+        return "<td>" + esc(t.site) + "</td><td>" + who + "</td><td>" + badge(t.st) + "</td><td>" + when + "</td>";
+      }
+    };
+
+    /* 函件类型由报告页按监查类型决定（确认函 / 跟进函 1、2、4、5；通知函 1、2、5） */
+    var lettersOf = function (t) {
+      var mt = t.x.monitor_type, out = [];
+      if ([1, 2, 4, 5].indexOf(mt) > -1 && t.x.confirmation_letter_sync_status !== 1) out.push("确认函");
+      if ([1, 2, 4, 5].indexOf(mt) > -1 && t.x.follow_up_letter_sync_status !== 1) out.push("跟进函");
+      if ([1, 2, 5].indexOf(mt) > -1 && t.x.notification_letter_sync_status !== 1) out.push("通知函");
+      return out;
+    };
+
+    var projName = function (no) { for (var i = 0; i < PROJS.length; i++) { if (PROJS[i].no === no) return PROJS[i].name; } return ""; };
+    var base = function () { return T.filter(function (t) { return !S.proj || t.proj === S.proj; }); };
+
+    host.innerHTML = K.header({
+      title: "我的待办",
+      desc: "只列出需要你本人处理的记录；字段取自各业务模块已有的数据，系统没有记录的信息不在工作台显示。等待他人审批的申请在<a href=\"workbench.html?v=apply\">我的申请</a>中追踪"
+    }) +
+      '<div class="grid wb-kpis" data-kpis></div>' +
+      '<div class="wb-tools"><div class="input search">' + I("search", 15) + '<input data-kw placeholder="搜索待办、项目、中心、编号"></div>' +
+        '<button type="button" class="btn" data-proj aria-haspopup="true"></button><span class="sp"></span>' +
+        '<button type="button" class="btn ghost" data-rules aria-haspopup="true">' + I("circle-help", 15) + "计入规则与字段来源</button></div>" +
+      '<section class="card flush"><div style="padding:0 var(--card-pad)"><div class="tabs" role="tablist" style="border-bottom:0" data-tabs></div></div>' +
+        '<div class="tbl-wrap"><table class="tbl" aria-label="我的待办" data-table></table></div>' +
+        '<div class="pager"><span data-total></span></div></section>';
+
+    var render = function () {
+      var b = base();
+      var nOver = b.filter(GRP[0].has).length;
+      var nSoon = b.filter(function (t) { return t.dl && !t.dl.over && diff(t.dl.date, TODAY) <= 7; }).length;
+      var nRep = b.filter(function (t) { return t.cat === "review" || t.cat === "write"; }).length;
+      var nApp = b.filter(function (t) { return t.cat === "expense" || t.cat === "equip"; }).length;
+      host.querySelector("[data-kpis]").innerHTML =
+        '<button type="button" class="card kpi wb-k' + (S.grp === "" ? " on" : "") + '" data-grp="" aria-pressed="' + (S.grp === "") + '"><span class="k-lbl">' + I("list-todo", 14) + '待我处理</span><span class="k-val">' + b.length + '</span><span class="k-foot">报告 ' + nRep + " · 申请 " + nApp + " · 其他 " + (b.length - nRep - nApp) + "</span></button>" +
+        '<button type="button" class="card kpi wb-k' + (S.grp === "over" ? " on" : "") + '" data-grp="over" aria-pressed="' + (S.grp === "over") + '"><span class="k-lbl"><span class="status danger"></span>已超时</span><span class="k-val' + (nOver ? " danger" : "") + '">' + nOver + '</span><span class="k-foot">报告的提交或定稿已过期</span></button>' +
+        '<button type="button" class="card kpi wb-k' + (S.grp === "soon" ? " on" : "") + '" data-grp="soon" aria-pressed="' + (S.grp === "soon") + '"><span class="k-lbl">' + I("calendar-clock", 14) + '7 天内到期</span><span class="k-val">' + nSoon + '</span><span class="k-foot">按各自的截止日期</span></button>';
+
+      var cnt = function (k) { return b.filter(function (t) { return k === "all" || t.cat === k; }).length; };
+      host.querySelector("[data-tabs]").innerHTML = [["all", "全部"]].concat(Object.keys(CAT).map(function (k) { return [k, CAT[k].label]; })).map(function (c) {
+        var n = cnt(c[0]);
+        return '<button type="button" role="tab" data-cat="' + c[0] + '" class="' + (S.cat === c[0] ? "on" : "") + '"' + (n || c[0] === "all" ? "" : ' style="color:var(--subtle-foreground)"') + ">" + esc(c[1]) + ' <span class="tag-count">' + n + "</span></button>";
+      }).join("");
+
+      var pb = host.querySelector("[data-proj]");
+      pb.innerHTML = I("folder-kanban", 15) + (S.proj ? '<span class="num">' + esc(S.proj) + "</span>" : "全部项目") + I("chevron-down", 14);
+      pb.classList.toggle("soft", !!S.proj);
+
+      var cols = COLS[S.cat];
+      var nCol = cols.length + 1;
+      var list = b.filter(function (t) {
+        if (S.cat !== "all" && t.cat !== S.cat) return false;
+        if (S.kw && [t.title, t.sub, t.proj, t.todo, JSON.stringify(t.x)].join(" ").indexOf(S.kw) < 0) return false;
+        if (S.grp === "soon") { if (!(t.dl && !t.dl.over && diff(t.dl.date, TODAY) <= 7)) return false; }
+        else if (S.grp) { if (!GRP.filter(function (g) { return g.key === S.grp; })[0].has(t)) return false; }
+        return true;
+      });
+      var sortByDate = function (a, b2) { return (a.dl ? a.dl.date : "9999") < (b2.dl ? b2.dl.date : "9999") ? -1 : (a.dl ? a.dl.date : "9999") > (b2.dl ? b2.dl.date : "9999") ? 1 : a.id - b2.id; };
+
+      var html = "<thead><tr>" + cols.map(function (c, i) { return "<th" + (i === 0 ? ' style="min-width:340px"' : "") + ">" + esc(c) + "</th>"; }).join("") + '<th class="r sticky-r" style="width:1%">操作</th></tr></thead><tbody>';
+      GRP.forEach(function (g) {
+        var rows = list.filter(g.has).sort(sortByDate);
+        if (!rows.length) return;
+        html += '<tr class="wb-grp"><td colspan="' + nCol + '"><span class="status ' + g.tone + '">' + g.label + '</span><span class="num">' + rows.length + "</span></td></tr>";
+        html += rows.map(function (t) {
+          return '<tr class="clickable" data-id="' + t.id + '">' + nameCell(t) + ROW[S.cat](t) + hook(t) + "</tr>";
+        }).join("");
+      });
+      html += "</tbody>";
+      if (!list.length) {
+        host.querySelector("[data-table]").innerHTML = "<thead><tr>" + cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "<th></th></tr></thead><tbody>" +
+          '<tr><td colspan="' + nCol + '" style="height:auto;white-space:normal"><div class="empty"><span class="e-art">' + I("circle-check", 24) + "</span><h4>" + (b.length ? "没有匹配的待办" : "需要你处理的事项都处理完了") + "</h4><p>" + (b.length ? "试试切换分类、清空搜索或查看全部项目。" : "新的待办出现时会在这里列出；等待他人处理的申请请到「我的申请」查看。") + "</p></div></td></tr></tbody>";
+      } else {
+        host.querySelector("[data-table]").innerHTML = html;
+      }
+      host.querySelector("[data-total]").innerHTML = "共 <b class=\"num\">" + list.length + "</b> 条 · 只计入需要你本人行动的事项，处理完成后自动移出";
+      window.renderIcons(host);
+    };
+
+    /* 抽屉：字段名直接对应接口字段 */
+    var fieldsOf = function (t) {
+      var x = t.x, out = [["项目", '<span class="num">' + esc(t.proj) + "</span> " + esc(projName(t.proj))]];
+      if (t.cat === "review") {
+        out.push(["监查访视", esc(MT[x.monitor_type]) + " · 第 " + x.monitor_count + " 次"]);
+        out.push(["提交人", esc(x.cra_name)]);
+        out.push(["提交时间", '<span class="num">' + esc(x.submit_log_time) + "</span>"]);
+        out.push(["定稿状态", nodeBadge(x.finalize_status)]);
+        out.push(["定稿期限", t.dl ? '<span class="num">' + esc(t.dl.date) + "</span>" + (t.dl.over ? ' <span class="due-over">（已超时）</span>' : "") : '<span class="subtle">未设期限</span>']);
+        out.push(["审批单", '<span class="num">#' + esc(x.approval_id) + "</span>"]);
+      } else if (t.cat === "write") {
+        out.push(["监查访视", esc(MT[x.monitor_type]) + " · 第 " + x.monitor_count + " 次"]);
+        out.push(["报告状态", badge(t.st)]);
+        out.push(["提交状态", nodeBadge(x.submit_status)]);
+        out.push(["提交期限", t.dl ? '<span class="num">' + esc(t.dl.date) + "</span>" + (t.dl.over ? ' <span class="due-over">（已超时）</span>' : "") : '<span class="subtle">未设期限</span>']);
+        out.push(["报告", '<span class="num">#' + esc(x.report_id) + "</span>"]);
+      } else if (t.cat === "submit") {
+        out.push(["中心编号", '<span class="num">' + esc(x.site_no) + "</span>"]);
+        out.push(["文件总数", '<span class="num">' + x.total_files + "</span>"]);
+        out.push(["已递交", '<span class="num">' + x.submitted_count + "</span>"]);
+        out.push(["未递交", '<span class="num">' + x.not_submitted_count + "</span>"]);
+        out.push(["不递交", '<span class="num">' + x.no_submit_count + "</span>"]);
+      } else if (t.cat === "expense") {
+        out.push(["申请编号", '<span class="num">' + esc(x.application_no) + "</span>"]);
+        out.push(["申请用途", esc(x.expense_purpose)]);
+        out.push(["申请人", esc(x.applicant_user_name)]);
+        out.push(["创建时间", '<span class="num">' + esc(x.create_time) + "</span>"]);
+        out.push(["预算金额", '<span class="num">CNY ¥ ' + esc(x.budget_amount) + "</span>"]);
+        out.push(["计划期间", '<span class="num">' + esc(x.planned_start_date) + " ~ " + esc(x.planned_end_date) + "</span>"]);
+        out.push(["状态", badge(t.st)]);
+        out.push(["退回说明", '<span class="subtle">系统未记录，见邮件 / 钉钉审批</span>']);
+      } else if (t.cat === "equip") {
+        out.push(["申请类型", esc(["", "设备申请", "物资申请", "低值易耗品申请", "重复使用物资申请"][x.application_type] || "-")]);
+        out.push(["中心", esc(x.site_name)]);
+        out.push(["申请人", esc(x.submit_user_name)]);
+        out.push(["申请日期", '<span class="num">' + esc(x.application_date) + "</span>"]);
+        out.push(["状态", badge(t.st)]);
+        out.push(["审批单", '<span class="num">#' + esc(x.approval_id) + "</span>"]);
+      } else if (t.cat === "letter") {
+        out.push(["监查访视", esc(MT[x.monitor_type]) + " · 第 " + x.monitor_count + " 次"]);
+        out.push(["报告", '<span class="num">#' + esc(x.report_id) + "</span>"]);
+        out.push(["确认函归档", x.confirmation_letter_sync_status === 1 ? '<span class="badge success"><span class="d"></span>已归档</span>' : '<span class="badge warning"><span class="d"></span>未归档</span>']);
+        out.push(["跟进函归档", x.follow_up_letter_sync_status === 1 ? '<span class="badge success"><span class="d"></span>已归档</span>' : '<span class="badge warning"><span class="d"></span>未归档</span>']);
+        out.push(["通知函归档", x.notification_letter_sync_status === 1 ? '<span class="badge success"><span class="d"></span>已归档</span>' : '<span class="badge warning"><span class="d"></span>未归档</span>']);
+        out.push(["发送记录", '<span class="subtle">系统未记录</span>']);
+      } else {
+        if (t.x.responsible_person !== undefined) {
+          out.push(["编号", '<span class="num">' + esc(x.code) + "</span>"]);
+          out.push(["分类", esc(x.category_name)]);
+          out.push(["责任人", esc(x.responsible_person)]);
+          out.push(["计划解决时间", '<span class="num">' + esc(x.plan_resolve_time) + "</span>"]);
+          out.push(["创建人", esc(x.create_real_name) + ' <span class="subtle" style="font-size:12px">' + esc(x.create_time) + "</span>"]);
+          out.push(["状态", badge(t.st) + ' <span class="subtle" style="font-size:12px">status = ' + x.status + "</span>"]);
+        } else {
+          out.push(["编号", '<span class="num">' + esc(x.code) + "</span>"]);
+          out.push(["PD 时间", '<span class="num">' + esc(x.pd_time) + "</span>"]);
+          out.push(["发现时间", '<span class="num">' + esc(x.discovery_time) + "</span>"]);
+          out.push(["可疑重大 PD", x.is_suspected_major_pd === 1 ? "是" : "否"]);
+          out.push(["创建人", esc(x.create_real_name) + ' <span class="subtle" style="font-size:12px">' + esc(x.create_time) + "</span>"]);
+          out.push(["状态", badge(t.st) + ' <span class="subtle" style="font-size:12px">status = ' + x.status + "</span>"]);
+          out.push(["审批单", '<span class="num">#' + esc(x.approval_id) + "</span>"]);
+        }
+      }
+      return out;
+    };
+
+    var openItem = function (t) {
+      var di = function (k, v) { return "<div class=\"di\"><dt>" + esc(k) + "</dt><dd>" + v + "</dd></div>"; };
+      var urgB = t.dl ? (t.dl.over ? '<span class="badge danger sq">已超时</span>' : '<span class="badge sq">期限 ' + md(t.dl.date) + "</span>") : "";
+      K.drawer({
+        width: 560, icon: CAT[t.cat].icon,
+        eyebrow: '<span class="badge sq">' + esc(CAT[t.cat].label) + "</span>" + urgB,
+        title: t.title, desc: esc(t.sub),
+        body: '<div class="wb-dbd">' +
+          '<div class="wb-do"><span class="wb-ic">' + I("pen-line", 17) + "</span><div><small>需要你做</small><b>" + esc(t.todo) + "</b></div></div>" +
+          '<dl class="dl" style="--cols:2">' + fieldsOf(t).map(function (f) { return di(f[0], f[1]); }).join("") + "</dl>" +
+          '<div class="alert">' + I("info", 15) + "<span><b>为什么在你的待办：</b>" + esc(t.rule) + "</span></div>" +
+          '<div class="wb-src"><b>字段来源</b><code class="api">' + esc(t.src.api) + "</code><code>" + esc(t.src.fields) + "</code></div>" +
+          "</div>",
+        footLeft: '<span class="subtle" style="font-size:12px">在原模块处理完成后自动移出待办</span>',
+        footer: '<button type="button" class="btn" data-x>关闭</button><a class="btn primary" href="' + esc(t.href) + '">前往处理' + I("arrow-right", 14) + "</a>"
+      });
+    };
+
+    host.addEventListener("click", function (e) {
+      var x;
+      if (e.target.closest("a")) return;
+      if ((x = e.target.closest("[data-grp]"))) { S.grp = x.getAttribute("data-grp"); render(); return; }
+      if ((x = e.target.closest("[data-cat]"))) { S.cat = x.getAttribute("data-cat"); S.grp = ""; render(); return; }
+      if ((x = e.target.closest("[data-proj]"))) {
+        var p = window.pop(x, '<div class="pop-hd">按项目查看</div>' + [""].concat(PROJS.map(function (q) { return q.no; })).map(function (k) {
+          var n = T.filter(function (t) { return !k || t.proj === k; }).length;
+          return '<button type="button" class="menu-i' + (S.proj === k ? " on" : "") + '" data-pk="' + k + '">' + (k ? '<span class="num">' + k + "</span>" : "全部项目") + '<span class="subtle num" style="margin-left:auto;font-size:12px">' + n + "</span>" + (S.proj === k ? I("check", 14) : "") + "</button>";
+        }).join(""), { width: 250 });
+        if (p) p.addEventListener("click", function (ev) { var m = ev.target.closest("[data-pk]"); if (!m) return; S.proj = m.getAttribute("data-pk"); window.closePop(); render(); });
+        return;
+      }
+      if ((x = e.target.closest("[data-rules]"))) {
+        window.pop(x, '<div class="wb-rules"><b>计入规则与字段来源</b><ul style="margin:0;padding:0">' +
+          "<li>只计入<em>当前需要你本人行动</em>的事项：待你审核的报告、被驳回待补正的报告、待递交的文件、待你审批的设备物资申请、被拒绝待修改的费用申请、未归档的监查信函、未解决的问题与待审批的 PD。</li>" +
+          "<li>期限用各业务已有的日期：报告的<em>提交期限 / 定稿期限</em>、问题的<em>计划解决时间</em>。费用、设备、文件递交、监查信函与 PD 审批<em>没有期限</em>，显示「未设期限」，不判定超时。</li>" +
+          "<li>是否超时沿用报告上已有的判定，不另设阈值，也不做「提前 N 天预警」。</li>" +
+          "<li>不展示系统没有记录的信息：优先级、下一审批人、退回批注、函件是否已发出。</li>" +
+          "<li>同一条记录在项目、中心和工作台共用，不生成副本；通知消息不替代待办；工时填报与审批不进入这里。</li>" +
+          "<li>每条待办取自哪些字段，见该条待办抽屉底部的<em>数据来源</em>。</li></ul></div>", { width: 400, align: "right" });
+        return;
+      }
+      var row = e.target.closest("tr[data-id]");
+      if (row) openItem(T.filter(function (t) { return String(t.id) === row.getAttribute("data-id"); })[0]);
+    });
+    host.querySelector("[data-kw]").addEventListener("input", function (e) { S.kw = e.target.value.trim(); render(); });
+    render();
+    return;
+  }
+
+  /* ======================================================================
+     我发布的任务（文件递交，数据与「中心递交管理」共用）
+     ====================================================================== */
+  if (window.WV === "published") {
+    var M = window.SUB();
+    var mine = M.TASKS.filter(function (t) { return t.owner === "李娜"; }).map(function (t) {
+      var o = M.stat(t.items), state = M.taskState(t);
+      return { id: t.id, name: t.name, remark: t.remark, created: t.created, due: t.due, sites: t.sites.length, o: o, state: state };
+    });
+    var SM = M.stateMeta;
+    var tab = function (k, label) { return { key: k, label: label, count: mine.filter(function (r) { return k === "all" || r.state === k; }).length, match: function (r) { return k === "all" || r.state === k; } }; };
+    host.innerHTML = K.header({ title: "我发布的任务", desc: "追踪你发布的文件递交任务在各中心的进展。递交记录由中心在「中心递交管理」中维护，这些任务<b>不计入你的待办</b>" }) + '<div data-list></div>';
+    K.list(host.querySelector("[data-list]"), {
+      title: "我发布的任务", rows: mine, key: "id",
+      notice: [{ icon: "info", text: "递交状态只有「不递交 / 未递交 / 已递交」三种；未维护不等于未递交" }],
+      tabs: [tab("doing", "进行中"), tab("overdue", "已逾期"), tab("done", "已完成"), tab("all", "全部")],
+      searchPh: "搜索任务名称", searchKeys: ["name", "remark"],
+      cols: [
+        { label: "任务", w: 300, render: function (r) { return '<div class="cell-2l"><b>' + esc(r.name) + '</b><small><span class="num">XG102-301</span> · 发布于 <span class="num">' + md(r.created) + "</span></small></div>"; } },
+        { label: "中心", align: "r", render: function (r) { return String(r.sites); } },
+        { label: "完成度", w: 180, render: function (r) { return '<div class="row" style="gap:8px"><div class="progress sm" style="flex:1;min-width:80px"><i style="width:' + r.o.pct + "%" + (r.state === "done" ? ";background:var(--success)" : "") + '"></i></div><span class="num subtle" style="font-size:12px">' + r.o.ok + " / " + r.o.due + "</span></div>"; } },
+        { label: "已递交 / 待递交", render: function (r) { return '<span class="num">' + r.o.ok + "</span><span class=\"subtle\" style=\"font-size:12px\"> / </span>" + (r.o.wait ? '<span class="num" style="color:var(--warning-text)">' + r.o.wait + "</span>" : '<span class="num">0</span>') + (r.o.no ? '<span class="subtle" style="font-size:12px"> · 不递交 ' + r.o.no + "</span>" : ""); } },
+        { label: "截止日期", render: function (r) { var d = diff(r.due, TODAY); return '<span class="num">' + r.due + "</span>" + (r.state === "overdue" ? ' <small class="due-over">逾期 ' + -d + " 天</small>" : ""); } },
+        { label: "状态", render: function (r) { return '<span class="badge ' + SM[r.state].cls + '"><span class="d"></span>' + SM[r.state].label + "</span>"; } }
+      ],
+      actions: function (r) { return [{ key: "view", label: "查看进展", inline: true, run: function () { go("submission-task.html?id=" + r.id); } }]; },
+      onRow: function (r) { go("submission-task.html?id=" + r.id); },
+      emptyIcon: "send", emptyTitle: "没有符合条件的任务", emptyDesc: "在项目的「中心递交管理」中发布递交任务后，会在这里追踪进展。"
+    });
+    K.R(host);
+    return;
+  }
+
+  /* ======================================================================
+     我的申请（等待他人审批；状态由接口回写，接口不记录当前审批人）
+     ====================================================================== */
+  var APPS = [
+    { id: 1, code: "FY-2026-0186", type: "费用申请", proj: "XG102-301", what: "02 中心伦理审查费续期", amt: "¥ 12,000.00", st: 1, sub: "2026-11-25", href: "expense-application.html" },
+    { id: 2, code: "EQ-P-2026-014", type: "设备物资申请", proj: "XG102-301", what: "项目申请 · 温度记录仪 ×10", amt: "10 件", st: 1, sub: "2026-12-04", href: "equipment-apply.html" },
+    { id: 3, code: "RSK-2026-003", type: "风险编辑申请", proj: "XG102-301", what: "调整风险等级：03 中心入组滞后", amt: "—", st: 1, sub: "2026-11-24", href: "risk-register.html" },
+    { id: 4, code: "FY-2026-0181", type: "费用申请", proj: "XG102-301", what: "中心启动会物料", amt: "¥ 2,150.00", st: 2, sub: "2026-12-01", href: "expense-application.html" },
+    { id: 5, code: "FY-2026-0185", type: "费用申请", proj: "XG102-301", what: "研究者会议场地与餐饮", amt: "¥ 46,500.00", st: 3, sub: "2026-11-18", href: "expense-application.html" }
+  ];
+  var AST = {
+    1: ["warning", "审批中"], 0: ["", "草稿"], 2: ["danger", "已拒绝"], 3: ["success", "已通过"],
+    9: ["info", "申办方审批中"], 10: ["success", "申办方通过"], 11: ["danger", "申办方拒绝"]
+  };
+  var atab = function (k, label, m) { return { key: k, label: label, count: APPS.filter(function (r) { return m(r); }).length, match: m }; };
+  host.innerHTML = K.header({ title: "我的申请", desc: "追踪你发起的申请状态。审批在邮件 / 钉钉中流转，系统回写状态，因此这里只显示状态与提交时间；被拒绝需要你修改时，会同时进入<a href=\"workbench.html\">我的待办</a>" }) + '<div data-list></div>';
+  K.list(host.querySelector("[data-list]"), {
+    title: "我的申请", rows: APPS, key: "id",
+    tabs: [
+      atab("doing", "审批中", function (r) { return r.st === 1; }),
+      atab("back", "已拒绝", function (r) { return r.st === 2 || r.st === 11; }),
+      atab("done", "已通过", function (r) { return r.st === 3 || r.st === 10; }),
+      atab("all", "全部", function () { return true; })
+    ],
+    searchPh: "搜索编号、事由", searchKeys: ["code", "what", "type"],
+    cols: [
+      { label: "申请", w: 260, render: function (r) { return '<div class="cell-2l"><b class="num">' + esc(r.code) + "</b><small>" + esc(r.what) + "</small></div>"; } },
+      { label: "类型", render: function (r) { return '<span class="badge sq">' + esc(r.type) + "</span>"; } },
+      { label: "项目", num: true, key: "proj" },
+      { label: "金额 / 数量", align: "r", key: "amt" },
+      { label: "状态", render: function (r) { return '<span class="badge ' + AST[r.st][0] + '"><span class="d"></span>' + AST[r.st][1] + "</span>"; } },
+      { label: "提交日期", num: true, render: function (r) { return r.sub; } },
+      { label: "已等待", render: function (r) { return r.st === 1 ? '<span class="num">' + diff(TODAY, r.sub) + " 天</span>" : '<span class="subtle">—</span>'; } }
+    ],
+    actions: function (r) { return [r.st === 2 || r.st === 11 ? { key: "fix", label: "去修改", tone: "primary", inline: true, run: function () { go(r.href); } } : { key: "view", label: "查看", inline: true, run: function () { go(r.href); } }]; },
+    onRow: function (r) { go(r.href); },
+    emptyIcon: "file-clock", emptyTitle: "没有符合条件的申请", emptyDesc: "你发起的费用、设备物资等申请提交后会在这里追踪。"
+  });
+  K.R(host);
+});
+</script>
+</body>
+</html>

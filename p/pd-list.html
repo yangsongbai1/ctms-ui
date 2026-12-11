@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS PD 列表</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* ?scope=project 项目问题 › PD 列表（全部中心）· ?scope=center 中心问题 › PD 列表（当前中心，可新增 / 编辑）
+   #from-<问题ID>：由问题列表「新增PD」进入，自动打开新增 PD 并带入访视名称与受试者编号 */
+window.SCOPE = new URLSearchParams(location.search).get("scope") === "center" ? "center" : "project";
+window.PAGE = SCOPE === "center" ? { ctx: "project", top: "center", active: "s_pd", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["中心问题"], ["PD 列表"]] }
+  : { ctx: "project", top: "project", active: "pd_list", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["项目问题"], ["PD 列表"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/approval.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .pd-top{display:flex;align-items:center;gap:12px;margin-top:var(--section-gap)}
+  .pd-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;line-height:1.5;max-width:260px}
+  .pd-yn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 5px;border-radius:5px;font-size:12px;background:var(--muted);color:var(--gray-600)}
+  .pd-yn.y{background:var(--warning-bg);color:var(--warning-text)}.pd-yn.yy{background:var(--danger-bg);color:var(--danger-text)}
+  .pd-code{font:500 12px var(--font-mono);background:var(--muted);padding:2px 6px;border-radius:4px;white-space:nowrap}
+  .pd-sec{font-size:13px;font-weight:600;margin:18px 0 10px;display:flex;align-items:center;gap:8px}
+  .pd-sec:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal-500)}
+  .pd-sec:first-child{margin-top:0}
+  .pd-lock{display:flex;gap:8px;padding:8px 12px;border-radius:var(--radius);background:var(--warning-bg);border:1px solid var(--warning-bd);color:var(--warning-text);font-size:12px;margin-bottom:12px}
+  .pd-src{display:flex;gap:8px;padding:8px 12px;border-radius:var(--radius);background:var(--info-bg);border:1px solid var(--info-bd);color:var(--info-text);font-size:12px;margin-bottom:12px}
+  .pd-review{padding:10px 12px;border-radius:var(--radius);background:var(--sub-surface);border:1px solid var(--divider);font-size:13px;line-height:1.7;white-space:pre-wrap;margin-bottom:12px}
+  .pd-type{display:flex;flex-direction:column;gap:10px}
+  .pd-type button{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);text-align:left;cursor:pointer}
+  .pd-type button:hover{border-color:var(--primary);background:var(--primary-soft)}
+  .pd-type b{display:block;font-weight:600}.pd-type small{display:block;font-size:12px;color:var(--muted-foreground);margin-top:2px}
+  .pd-drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px;border:1.5px dashed var(--ai-bd);border-radius:var(--radius-lg);background:var(--ai-bg);cursor:pointer;text-align:center;color:var(--ai-text)}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>上传申办者审阅意见文件后，我会提取 PD 编号和审阅意见，在这里展示待确认的处理清单；你确认后才会写入 PD。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="file-warning" data-s="15"></i>列出疑似重要但尚未确认的 PD</button>
+    <button><i data-i="clock-3" data-s="15"></i>哪些 PD 已超过报告时限仍未递交伦理</button>
+  </div>
+</template>
+
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, A = window.APPR, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), CENTER = window.SCOPE === "center", IS_OPEN = 0, blind = 0, tab = "all";
+  var S = C.SITES;
+  /* PD 状态（lib/constants/pd.ts）*/
+  var PST = { 0: ["warning", "审批中"], 1: ["success", "已通过"], 2: ["danger", "已拒绝"], 3: ["warning", "重要PD审批中"], 4: ["success", "重要PD已确认"], 5: ["warning", "申请编辑审批中"], 6: ["danger", "申请编辑已拒绝"], 7: ["info", "申请编辑已通过"],
+    8: ["warning", "申办方审批中"], 9: ["danger", "申办方已拒绝"], 10: ["success", "申办方已通过"], 11: ["", "已撤销"], 12: ["", "重大PD已撤销"], 13: ["", "申请编辑已撤销"], 14: ["", "申办方审批已撤销"], 15: ["dashed", "新增草稿"], 16: ["dashed", "已拒绝草稿"], 17: ["dashed", "已撤销草稿"], 18: ["dashed", "编辑申请通过草稿"] };
+  var EDITABLE = [2, 7, 9, 11, 12, 15, 16, 17, 18], PENDING = [0, 3, 5, 8];
+  var CODES = [["IE-01", "入排标准", "受试者不符合入选标准仍入组", "major", "入组时未满足方案入选标准中任一条", "获知后 24 小时内"], ["IE-02", "入排标准", "受试者符合排除标准仍入组", "major", "", "获知后 24 小时内"], ["IC-01", "知情同意", "未签署知情同意书即开展研究程序", "major", "任何研究相关程序早于 ICF 签署日期", "获知后 24 小时内"],
+    ["IC-02", "知情同意", "使用已失效版本的知情同意书", "minor", "", "获知后 5 个工作日"], ["VW-01", "访视窗", "访视超出方案规定的时间窗", "minor", "超窗 ≤3 天为轻微，>3 天需评估", "下次监查前"], ["IP-01", "试验用药品", "给药剂量错误", "major", "实际给药剂量与方案规定偏差 >10%", "获知后 24 小时内"], ["SF-01", "安全性报告", "SAE 未在 24 小时内上报", "major", "", "获知后 24 小时内"], ["LB-01", "实验室检查", "漏做方案规定的实验室检查", "minor", "", "下次监查前"]];
+  var cOf = function (c) { return CODES.filter(function (x) { return x[0] === c; })[0]; };
+  var P = function (id, si, st, code, subj, node, pdt, desc, dt, who, inv, susp, major, sugg, done, why, eth, ethd, reg, regd, rv, rver, rvd, issue, b) { var cd = cOf(code); return { id: id, code: "PD-S" + S[si].no + "-" + String(id).padStart(3, "0"), si: si, st: st, pcode: code, level: cd[3], subj: subj, node: node, pdt: pdt, desc: desc, dt: dt, who: who, inv: inv, susp: susp, major: major, sugg: sugg, done: done, why: why, eth: eth, ethd: ethd, reg: reg, regd: regd, rv: rv, rver: rver, rvd: rvd, issue: issue, blind: b || 0, rec: "李娜", role: "CRA", ct: dt + " 16:30:00", files: id % 3 ? [{ n: "PD说明-" + id + ".pdf", m: "180 KB" }] : [] }; };
+  var ROWS = [
+    P(4, 0, 4, "IC-01", "S01008", "筛选期", "2026-11-05", "知情同意书签署日期晚于首次研究程序（血常规采样）1 天", "2026-11-10", "李娜", "2026-11-10", 1, 1, "研究者签署说明；重新培训知情流程", 1, "", 1, "2026-11-12", 0, "", "同意按重要 PD 处理，请在 30 天内递交伦理。", "蒋涛", "2026-11-20", 11),
+    P(5, 0, 0, "VW-01", "S01003", "C3D1", "2026-11-03", "受试者 C3D1 访视超窗 2 天", "2026-11-10", "李娜", "2026-11-11", 0, 0, "提前一周电话提醒后续访视", 1, "", 0, "", 0, "", "", "", "", 12),
+    P(6, 0, 15, "LB-01", "S01005", "C2D1", "2026-10-20", "C2D1 漏做尿常规检查", "2026-11-10", "李娜", "", 0, 0, "", 0, "受试者未留取尿样，下次访视补做", 0, "", 0, "", "", "", ""),
+    P(7, 0, 1, "VW-01", "S01006", "C2D8", "2026-09-18", "C2D8 访视超窗 3 天", "2026-09-25", "李娜", "2026-09-25", 0, 0, "调整访视排期", 1, "", 0, "", 0, "", "", "", ""),
+    P(8, 0, 8, "IP-01", "S01002", "C1D1", "2026-08-02", "C1D1 给药剂量按旧体重计算，偏差 12%", "2026-08-10", "李娜", "2026-08-10", 1, 1, "研究者复核剂量计算流程", 1, "", 1, "2026-08-12", 1, "2026-08-15", "", "", "", 0, 1),
+    P(1, 1, 3, "SF-01", "S02001", "C1D8", "2026-10-09", "SAE 获知后 31 小时上报申办方", "2026-10-12", "王芳", "2026-10-12", 1, 0, "补报并启动根因分析", 0, "根因分析进行中", 1, "", 0, "", "", "", ""),
+    P(2, 1, 2, "IC-02", "S02004", "筛选期", "2026-09-30", "使用 ICF V1.1 签署（现行版本 V2.0）", "2026-10-15", "王芳", "2026-10-15", 0, 0, "重新签署 V2.0", 1, "", 1, "2026-10-20", 0, "", "", "", ""),
+    P(3, 2, 6, "IE-01", "S03001", "筛选期", "2026-09-15", "受试者 ECOG 2 分仍入组（入选标准 0–1）", "2026-10-20", "张伟", "2026-10-20", 1, 1, "受试者退出并报伦理", 1, "", 1, "2026-10-25", 1, "2026-10-28", "建议补充入组前双人核对流程。", "林雪", "2026-11-02", 6),
+    P(9, 2, 5, "LB-01", "S03002", "C4D1", "2026-11-08", "漏做 C4D1 心电图", "2026-11-21", "张伟", "2026-11-21", 0, 0, "下次访视补做", 0, "等待受试者返院", 0, "", 0, "", "", "", "", 5),
+    P(10, 3, 11, "VW-01", "S04001", "C1D15", "2026-10-30", "C1D15 超窗 1 天", "2026-11-05", "周敏", "2026-11-05", 0, 0, "", 1, "", 0, "", 0, "", "", "", "")
+  ];
+  var sOf = function (si) { return S[si].no + " " + S[si].name; };
+  var yn = function (v, c) { return v ? '<span class="pd-yn ' + (c || "y") + '">是</span>' : '<span class="pd-yn">否</span>'; };
+  var cn = function (d) { return d ? '<span class="num">' + d.slice(0, 4) + "年" + d.slice(5, 7) + "月" + d.slice(8, 10) + "日</span>" : '<span class="subtle">-</span>'; };
+  var clamp = function (v) { return v ? '<div class="pd-clamp" title="' + esc(v) + '">' + esc(v) + "</div>" : '<span class="subtle">-</span>'; };
+  var nid = function () { return Math.max.apply(null, ROWS.map(function (r) { return r.id; })) + 1; };
+  var WF = {
+    pd: [{ id: 51, name: "PD 审批（CRA → 项目经理）", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0], [2, "医学经理"]] }, { id: 52, name: "疑似重要 PD 审批（含医学确认）", sign: 1, steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0], [1, "刘洋（医学经理）", 0, 1]] }],
+    edit: [{ id: 53, name: "PD 编辑审批", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0]] }],
+    sponsor: [{ id: 54, name: "PD 申办方审批", steps: [[0, "CRA"], [1, "陈静（项目经理）", 0, 0], [1, "申办方医学（邮件确认）", 0, 0]] }]
+  };
+  function logs(r) {
+    var L = [{ t: r.rec + " 发起「PD审批」", d: r.ct, tone: "info", icon: "send" }];
+    if (r.st === 15) return [];
+    if (r.st === 0) L.push({ t: "等待 陈静（项目经理）审批", d: "审批中", tone: "warning", icon: "clock-3" });
+    if ([1, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14].indexOf(r.st) > -1) L.push({ t: "陈静（项目经理）通过", d: r.dt + " 18:02:00", tone: "success", icon: "check", q: "同意" });
+    if (r.st === 2) L.push({ t: "陈静（项目经理）拒绝", d: r.dt + " 18:02:00", tone: "danger", icon: "x", q: "偏离描述需补充具体剂量数值" });
+    if (r.st === 11) L.push({ t: r.rec + " 撤销审批", d: r.dt + " 17:00:00", icon: "undo-2" });
+    if (r.st === 3) L.push({ t: "等待 刘洋（医学经理）确认重要 PD", d: "重要PD审批中", tone: "warning", icon: "clock-3" });
+    if (r.st === 4) L.push({ t: "刘洋（医学经理）确认为重要 PD", d: r.dt + " 20:15:00", tone: "success", icon: "check-check", q: "确认为重要 PD" });
+    if ([5, 6, 7, 13].indexOf(r.st) > -1) L.push({ t: r.rec + " 发起「PD编辑审批」", d: "2026-11-22 09:10:00", tone: "info", icon: "file-pen-line" });
+    if (r.st === 5) L.push({ t: "等待 陈静（项目经理）审批编辑申请", d: "申请编辑审批中", tone: "warning", icon: "clock-3" });
+    if (r.st === 6) L.push({ t: "陈静（项目经理）拒绝编辑申请", d: "2026-11-22 15:00:00", tone: "danger", icon: "x", q: "已通过的 PD 描述无需修改" });
+    if ([8, 9, 10, 14].indexOf(r.st) > -1) L.push({ t: r.rec + " 发起「PD申办方审批」", d: "2026-08-20 10:00:00", tone: "info", icon: "building-2" });
+    if (r.st === 8) L.push({ t: "等待申办方确认", d: "申办方审批中", tone: "warning", icon: "clock-3" });
+    return L;
+  }
+
+  /* ---------------- 新增 / 编辑 / 查看 PD（AddPD）---------------- */
+  function pdDlg(r, mode, pre) {
+    var view = mode === "view", full = !r || EDITABLE.indexOf(r.st) > -1, v = r || Object.assign({ si: C.siteIndex(), done: 1, susp: 0, eth: 0, reg: 0, files: [], blind: blind }, pre || {});
+    var st = { code: v.pcode || "", done: v.done, eth: v.eth, reg: v.reg, susp: v.susp, suspTouched: !!r, files: (v.files || []).slice() };
+    var ro = function (k) { return view || (!full && ["done", "why", "ethd", "regd", "files"].indexOf(k) < 0); };
+    function body() {
+      if (view) {
+        var cd = cOf(v.pcode) || [];
+        return '<div class="pd-sec">基本信息</div>' + K.dl([{ field_label: "PD中心", value: sOf(v.si) }, { field_label: "方案偏离类型代码", value: v.pcode }, { field_label: "方案偏离母类型", value: cd[1] }, { field_label: "方案偏离子类型", value: cd[2] }, { field_label: "受试者编号", value: v.subj }, { field_label: "访视名称", value: v.node }, { field_label: "方案偏离发生日期", value: v.pdt }, { field_label: "方案偏离发现日期", value: v.dt }, { field_label: "方案偏离发现人", value: v.who }, { field_label: "研究者获知日期", value: v.inv }], 2) +
+          '<div class="pd-sec">偏离描述与措施</div>' + K.dl([{ field_label: "方案偏离描述", value: v.desc }, { field_label: "措施计划", value: v.sugg }, { field_label: "措施执行是否完成", value: v.done ? "是" : "否" }, { field_label: "未完成原因", value: v.why }], 2) +
+          '<div class="pd-sec">评估与递交</div>' + K.dl([{ field_label: "是否疑似重要PD", value: v.susp ? "是" : "否" }, { field_label: "是否为重要PD", value: v.major ? "是" : "否" }, { field_label: "PD级别", value: v.level === "major" ? "重要" : "轻微" }, { field_label: "是否需要递交伦理委员会", value: v.eth ? "是" : "否" }, { field_label: "伦理获知日期", value: v.ethd }, { field_label: "是否需要递交药政管理部门", value: v.reg ? "是" : "否" }, { field_label: "药政管理当局获知日期", value: v.regd }, { field_label: "申办者审阅意见", value: v.rv }], 2) +
+          '<div class="pd-sec">附件</div>' + (v.files.length ? v.files.map(function (f) { return '<div class="file-row"><span class="file-ic pdf">PDF</span><div class="fr-main"><span class="fr-name">' + esc(f.n) + '</span><span class="fr-meta num">' + f.m + "</span></div></div>"; }).join("") : '<span class="subtle" style="font-size:12px">暂无附件</span>');
+      }
+      var cd2 = cOf(st.code);
+      var f1 = [
+        { field_name: "site", field_label: "PD中心", field_type: "select", field_required: 1, value: sOf(v.si), field_options: [{ label: sOf(v.si), value: sOf(v.si) }], disabled: true },
+        { field_name: "code", field_label: "方案偏离类型代码", field_type: "select", value: st.code, field_options: CODES.map(function (c) { return { label: c[0] + " · " + c[2] + (c[3] === "major" ? "（重要）" : ""), value: c[0] }; }), disabled: ro("code"), hint: cd2 ? "PD描述：" + (cd2[4] || "-") + " · 报告时限：" + (cd2[5] || "-") : "仅显示已启用的 PD 编码" },
+        { field_name: "parent", field_label: "方案偏离母类型", field_type: "text", value: cd2 ? cd2[1] : "", disabled: true, full: true, placeholder: "选择类型代码后自动带出" },
+        { field_name: "sub", field_label: "方案偏离子类型", field_type: "textarea", rows: 2, value: cd2 ? cd2[2] : "", disabled: true, placeholder: "选择类型代码后自动带出" },
+        { field_name: "subj", field_label: "受试者编号", field_type: "text", value: v.subj || "", disabled: ro("subj") }, { field_name: "node", field_label: "访视名称", field_type: "text", value: v.node || "", disabled: ro("node") },
+        { field_name: "pdt", field_label: "方案偏离发生日期", field_type: "date", value: v.pdt || "", disabled: ro("pdt") }, { field_name: "dt", field_label: "方案偏离发现日期", field_type: "date", value: v.dt || "", disabled: ro("dt") },
+        { field_name: "who", field_label: "方案偏离发现人", field_type: "text", value: v.who || "", disabled: ro("who") }, { field_name: "inv", field_label: "研究者获知日期", field_type: "date", value: v.inv || "", disabled: ro("inv") },
+        { field_name: "desc", field_label: "方案偏离描述", field_type: "textarea", rows: 2, value: v.desc || "", disabled: ro("desc") }, { field_name: "sugg", field_label: "措施计划", field_type: "textarea", rows: 2, value: v.sugg || "", disabled: ro("sugg") }
+      ];
+      var f2 = [{ field_name: "done", field_label: "措施执行是否完成", field_type: "radio", value: String(st.done), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }] }];
+      if (!st.done) f2.push({ field_name: "why", field_label: "未完成原因", field_type: "textarea", rows: 2, field_required: 1, value: v.why || "" });
+      f2.push({ field_name: "susp", field_label: "是否疑似重要PD", field_type: "radio", value: String(st.susp), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], disabled: ro("susp"), hint: "所选编码严重程度为「重要」时自动设为「是」" },
+        { field_name: "eth", field_label: "是否需要递交伦理委员会", field_type: "radio", value: String(st.eth), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], disabled: ro("eth") });
+      if (st.eth) f2.push({ field_name: "ethd", field_label: "伦理获知日期", field_type: "date", value: v.ethd || "" });
+      f2.push({ field_name: "reg", field_label: "是否需要递交药政管理部门", field_type: "radio", value: String(st.reg), field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], disabled: ro("reg") });
+      if (st.reg) f2.push({ field_name: "regd", field_label: "药政管理当局获知日期", field_type: "date", value: v.regd || "" });
+      return (pre && pre.issue ? '<div class="pd-src">' + I("link-2", 14) + "<span>由问题 <b>ISS-" + String(pre.issue).padStart(3, "0") + "</b> 新增，已带入访视名称与受试者编号</span></div>" : "") +
+        (!full ? '<div class="pd-lock">' + I("lock", 14) + "<span>当前状态「" + PST[r.st][1] + "」下只能更新措施执行、未完成原因、伦理 / 药政获知日期和附件，保存后直接生效；如需修改其他内容，请先发起「编辑申请」。</span></div>" : "") +
+        '<div class="pd-sec">基本信息</div>' + F.group(f1, { cols: 2, prefix: "pd" }) + '<div class="pd-sec">执行与评估</div>' + F.group(f2, { cols: 2, prefix: "pd" }) +
+        '<div class="pd-sec">附件</div><div data-pdf>' + F.control({ field_type: "file", files: st.files, accept: "单个文件不超过 50 MB" }, "pd_files") + "</div>";
+    }
+    function grab() {
+      var o = {}; ["subj", "node", "pdt", "dt", "who", "inv", "desc", "sugg", "why", "ethd", "regd"].forEach(function (k) { var el = document.getElementById("pd_" + k); if (el) o[k] = el.value.trim(); });
+      o.pcode = st.code; o.done = st.done; o.susp = st.susp; o.eth = st.eth; o.reg = st.reg; o.files = st.files; return o;
+    }
+    function save(status) {
+      var rec = grab(), cd = cOf(rec.pcode); rec.level = cd ? cd[3] : "minor";
+      if (r) Object.assign(r, rec); else { r = Object.assign({ id: nid(), si: v.si, major: 0, rec: "李娜", role: "CRA", ct: "2026-11-27 10:24:36", rv: "", rver: "", rvd: "", issue: pre && pre.issue, blind: blind }, rec); r.code = "PD-S" + S[v.si].no + "-" + String(r.id).padStart(3, "0"); ROWS.unshift(r); }
+      if (status != null) r.st = status; return r;
+    }
+    var foot = view ? '<button type="button" class="btn primary" data-x>关闭</button>' : '<button type="button" class="btn" data-x>取消</button><button type="button" class="btn" data-pd-draft>暂存</button>' + (full ? '<button type="button" class="btn primary" data-pd-next>下一步' + I("arrow-right", 15) + "</button>" : "");
+    var api = K.dialog({ title: (view ? "查看" : r ? "编辑" : "新增") + "PD", desc: r ? r.code + " · " + PST[r.st][1] : sOf(v.si), icon: "file-warning", size: "lg", body: body(), footer: foot });
+    function redraw() { Object.assign(v, grab()); var bd = api.el.querySelector(".dlg-bd"), sc = bd.scrollTop; bd.innerHTML = body(); K.R(bd); bd.scrollTop = sc; }
+    if (view) return;
+    api.el.addEventListener("change", function (e) {
+      var t = e.target;
+      if (t.id === "pd_code" && e.detail) { st.code = e.detail.value; if (!st.suspTouched) st.susp = cOf(st.code)[3] === "major" ? 1 : 0; redraw(); }
+      else if (t.name === "pd_done") { st.done = +t.value; redraw(); }
+      else if (t.name === "pd_eth") { st.eth = +t.value; redraw(); }
+      else if (t.name === "pd_reg") { st.reg = +t.value; redraw(); }
+      else if (t.name === "pd_susp") { st.susp = +t.value; st.suspTouched = true; }
+    });
+    api.el.addEventListener("click", function (e) {
+      var u = e.target.closest("[data-pdf]");
+      if (u) { var rm = e.target.closest('button[aria-label="移除"]'); if (rm) st.files.splice(Array.prototype.indexOf.call(u.querySelectorAll(".file-row"), rm.closest(".file-row")), 1); else if (e.target.closest(".dropzone")) st.files.push({ n: "PD附件-" + (st.files.length + 1) + ".pdf", m: "240 KB" }); else return; u.innerHTML = F.control({ field_type: "file", files: st.files, accept: "单个文件不超过 50 MB" }, "pd_files"); K.R(u); return; }
+      var d = e.target.closest("[data-pd-draft]");
+      if (d) { if (!st.done && !(document.getElementById("pd_why") || {}).value) { F.validate(api.el.querySelector(".dlg-bd")); window.toast({ type: "danger", title: "未完成原因为必填项" }); return; } K.busy(d, 600).then(function () { var isNew = !r; var x = save(isNew ? 15 : (full ? ({ 2: 16, 11: 17, 12: 17, 7: 18 }[r.st] || r.st) : r.st)); api.close(); render(x.id); window.toast({ type: "success", title: "已暂存", desc: x.code + " · " + PST[x.st][1] }); }); return; }
+      if (e.target.closest("[data-pd-next]")) {
+        if (F.validate(api.el.querySelector(".dlg-bd"))) return;
+        if (!st.code) { window.toast({ type: "danger", title: "请选择方案偏离类型代码" }); return; }
+        var editFlow = r && r.st === 7 || r && r.st === 18;
+        A.submit({ title: editFlow ? "发起PD编辑审批" : "发起PD审批", desc: r ? r.code : "新增 PD", workflows: st.susp ? WF.pd : [WF.pd[0]],
+          onOk: function () { var x = save(0); api.close(); render(x.id); } });
+      }
+    });
+  }
+  /* ---------------- 申办者审阅处理 ---------------- */
+  function reviewDlg(r) {
+    var fullEdit = false, can = [1, 4, 6, 10, 13].indexOf(r.st) > -1;
+    function body() {
+      return (r.rv && !fullEdit ? '<div class="row between" style="margin-bottom:6px"><b style="font-weight:600;font-size:13px">已有申办者审阅意见</b><button type="button" class="btn ghost sm" data-full>' + I("pencil", 13) + '编辑全部</button></div><div class="pd-review">' + esc(r.rv) + '<div class="subtle" style="font-size:12px;margin-top:4px">' + esc(r.rver) + " · " + r.rvd + "</div></div>" : "") +
+        F.group([{ field_name: "c", field_label: fullEdit ? "完整申办者审阅意见" : "本次追加申办者审阅意见", field_type: "textarea", rows: 4, value: fullEdit ? r.rv : "" }, { field_name: "who", field_label: "申办者审阅人", field_type: "text", value: r.rver || "" }, { field_name: "d", field_label: "申办者审阅日期", field_type: "date", value: "2026-11-27" }], { cols: 2, prefix: "rv" }) +
+        '<div class="row" style="gap:10px;margin-top:14px"><button type="button" id="rv_re" class="switch"' + (can ? "" : " disabled") + ' aria-pressed="false"></button><span>需要重新编辑</span></div><div class="hint" style="margin-top:4px">' + (can ? "开启后会同时将该PD修改为可编辑，并通知PD创建人。" : "当前PD状态不支持直接修改为可编辑。") + "</div>";
+    }
+    var api = K.dialog({ title: "处理申办者审阅结果", desc: r.code, icon: "file-check", size: "lg", body: body(), okText: "处理", validate: false,
+      onOk: function () {
+        var c = document.getElementById("rv_c").value.trim(), re = api.el.querySelector("#rv_re").classList.contains("on");
+        r.rv = fullEdit ? c : (r.rv ? r.rv + "\n" : "") + c; r.rver = document.getElementById("rv_who").value.trim(); r.rvd = document.getElementById("rv_d").value;
+        if (re) r.st = 7; render(r.id); window.toast({ type: "success", title: "处理完成", desc: r.code + (re ? " · 已改为可编辑并通知创建人" : "") });
+      } });
+    api.el.addEventListener("click", function (e) { if (e.target.closest("[data-full]")) K.confirm({ title: "编辑全部审阅意见", desc: "确认后会切换为完整编辑模式，本次保存会覆盖当前已有申办者审阅意见，不会按追加方式拼接。", okText: "确认编辑", onOk: function () { fullEdit = true; var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); } }); });
+  }
+  /* ---------------- AI 处理申办者审阅意见 ---------------- */
+  function aiDlg() {
+    var files = [];
+    function body() { return '<p style="margin:0 0 12px;font-size:13px;color:var(--muted-foreground)">上传申办者审阅意见文件，AI 将提取 PD 编号和审阅意见，并在右侧对话框展示待确认的处理面板。</p><div class="pd-drop" data-up role="button" tabindex="0">' + I("cloud-upload", 22) + "<b>拖拽或点击上传申办者审阅意见文件</b><span style=\"font-size:12px\">支持上传 Excel、PDF、Word、图片等资料</span></div>" + files.map(function (f, i) { return '<div class="file-row" style="margin-top:8px"><span class="file-ic xls">XLS</span><div class="fr-main"><span class="fr-name">' + esc(f) + '</span><span class="fr-meta">已上传</span></div><button type="button" class="btn ghost icon sm" data-rmf="' + i + '" aria-label="移除">' + I("x", 14) + "</button></div>"; }).join("") + '<div style="margin-top:12px">' + F.group([{ field_name: "p", field_label: "补充要求", field_type: "textarea", rows: 3, placeholder: "可输入补充要求，例如只处理某个中心、重点识别需要重新编辑的意见、指定文件中的列名等" }], { cols: 1, prefix: "ai" }) + "</div>"; }
+    var api = K.dialog({ title: "AI处理申办者审阅意见", icon: "sparkles", okText: "确认处理", validate: false, body: body(),
+      onOk: function () { window.toast({ type: "success", title: "已提交 AI 处理申办者审阅意见", desc: "处理面板已在右侧 AI 助手中打开" }); var t = document.querySelector(".ai-trigger"); if (t) t.click(); } });
+    var ok = api.el.querySelector("[data-ok]"); ok.disabled = true;
+    api.el.addEventListener("click", function (e) {
+      var t; if (e.target.closest("[data-up]")) files.push("申办者审阅意见_" + (files.length ? "补充" : "2026-11") + ".xlsx"); else if ((t = e.target.closest("[data-rmf]"))) files.splice(+t.getAttribute("data-rmf"), 1); else return;
+      var bd = api.el.querySelector(".dlg-bd"); bd.innerHTML = body(); K.R(bd); ok.disabled = !files.length;
+    });
+  }
+  /* ---------------- 审批 / 重要 PD 确认（单条与批量）---------------- */
+  function approve(list, batch) {
+    var s0 = list[0].st;
+    if (s0 === 3) return majorDlg(list);
+    A.approve({ title: batch ? "批量审批（" + list.length + "条）" : "审批", desc: batch ? "已选择 " + list.length + " 条待审批" : list[0].code + " · " + PST[s0][1], need: "both", batch: batch, sign: list.some(function (r) { return r.susp; }) && s0 === 0, files: s0 === 0 ? ["PD审批文件"] : [],
+      onDone: function (act) {
+        list.forEach(function (r) {
+          if (r.st === 0) r.st = act === "approve" ? (r.susp ? 3 : 1) : 2;
+          else if (r.st === 5) r.st = act === "approve" ? 7 : 6;
+          else if (r.st === 8) r.st = act === "approve" ? 10 : 9;
+        });
+        render();
+      } });
+  }
+  function majorDlg(list) {
+    var api = K.dialog({ title: list.length > 1 ? "批量重大PD确认（" + list.length + "条）" : "确认重要PD", desc: list.length > 1 ? "已选择 " + list.length + " 条重要PD待确认" : list[0].code, icon: "check-check", okText: "提交",
+      body: F.group([{ field_name: "y", field_label: "确认重要PD", field_type: "radio", field_required: 1, value: "1", field_options: [{ label: "是", value: "1" }, { label: "否", value: "0" }], hint: "选择「是」确认为重要 PD；选择「否」按一般 PD 处理" }, { field_name: "c", field_label: "备注", field_type: "textarea", field_required: 1, rows: 3 }], { cols: 1, prefix: "mj" }),
+      onOk: function () { var y = +api.el.querySelector('input[name="mj_y"]:checked').value; list.forEach(function (r) { r.st = y ? 4 : 1; r.major = y; }); render(); window.toast({ type: "success", title: list.length > 1 ? "批量确认成功" : "确认成功", desc: list.length + " 条 · " + (y ? "确认为重要PD" : "按一般PD处理") }); } });
+  }
+  /* 批量提交审批：按状态决定审批类型 */
+  function batchType(rows) {
+    if (!rows.length) return { err: "请选择记录" };
+    if (rows.length > 50) return { err: "最多选择50条" };
+    var sts = rows.map(function (r) { return r.st; }), same = sts.every(function (s) { return s === sts[0]; });
+    if (sts.every(function (s) { return [2, 7, 11, 12, 15, 16, 17, 18].indexOf(s) > -1; })) return { type: "pd", title: "PD审批", to: 0 };
+    if (!same) return { err: "请选择相同状态的PD" };
+    if ([6, 13, 10].indexOf(sts[0]) > -1) return { type: "edit", title: "编辑审批", to: 5 };
+    if ([9, 14].indexOf(sts[0]) > -1) return { type: "sponsor", title: "申办方审批", to: 8 };
+    if ([1, 4].indexOf(sts[0]) > -1) return { type: "choose", title: "选择审批类型" };
+    return { err: "当前状态不支持批量提交" };
+  }
+  function batchSubmit(rows) {
+    var t = batchType(rows);
+    if (t.err) { window.toast({ type: "warning", title: t.err }); return; }
+    var go = function (k, title, to) { A.submit({ title: "批量提交审批（" + rows.length + "条）· " + title, desc: "已选择 " + rows.length + " 条记录，即将发起审批", count: rows.length, workflows: WF[k], onOk: function () { rows.forEach(function (r) { r.st = to; }); render(); } }); };
+    if (t.type !== "choose") return go(t.type, t.title, t.to);
+    var api = K.dialog({ title: "选择审批类型", desc: "已选择 " + rows.length + " 条「" + PST[rows[0].st][1] + "」的 PD", icon: "list-checks", footer: '<button type="button" class="btn" data-x>取消</button>',
+      body: '<div class="pd-type"><button type="button" data-ty="edit">' + I("file-pen-line", 18) + '<span><b>发起编辑审批</b><small>对PD内容进行编辑修改</small></span></button><button type="button" data-ty="sponsor">' + I("building-2", 18) + "<span><b>发起申办方审批</b><small>提交给申办方进行审批确认</small></span></button></div>" });
+    api.el.addEventListener("click", function (e) { var b = e.target.closest("[data-ty]"); if (!b) return; api.close(); if (b.getAttribute("data-ty") === "edit") go("edit", "编辑审批", 5); else go("sponsor", "申办方审批", 8); });
+  }
+
+  /* ---------------- 列表 ---------------- */
+  function rowActions(r) {
+    var s = r.st, A1 = function (k, label, icon, run, hidden, inline) { return { key: k, label: label, icon: icon, inline: !!inline, iconOnly: true, hidden: !!hidden, run: run }; };
+    if (tab === "pending") return [
+      A1("view", "查看", "eye", function () { pdDlg(r, "view"); }, false, true),
+      { key: "appr", label: "审批", icon: "file-search", inline: true, tone: "primary", hidden: [0, 5, 8].indexOf(s) < 0, run: function () { approve([r], false); } },
+      { key: "major", label: "重大确认", icon: "circle-check", inline: true, tone: "primary", hidden: s !== 3, run: function () { majorDlg([r]); } },
+      A1("hist", "审批历史", "history", function () { A.history(r.code, logs(r)); })
+    ];
+    var proj = !CENTER;
+    return [
+      A1("view", "查看", "eye", function () { pdDlg(r, "view"); }, false, true),
+      A1("edit", "编辑", "pencil", function () { pdDlg(r, "edit"); }, proj, true),
+      A1("eapp", "编辑申请", "file-pen-line", function () { A.submit({ title: "发起PD编辑审批", desc: r.code, workflows: WF.edit, onOk: function () { r.st = 5; render(r.id); } }); }, proj || [1, 4, 6, 10, 13].indexOf(s) < 0, true),
+      A1("withdraw", "撤销审批", "undo-2", function () { A.withdraw(r.code, function () { r.st = { 0: 11, 3: 12, 5: 13, 8: 14 }[s]; render(r.id); }); }, PENDING.indexOf(s) < 0, true),
+      A1("sponsor", "申办方审批", "building-2", function () { A.submit({ title: "发起PD申办方审批", desc: r.code, workflows: WF.sponsor, onOk: function () { r.st = 8; render(r.id); } }); }, proj || [1, 4, 9, 14].indexOf(s) < 0),
+      A1("review", "申办者审阅处理", "file-check", function () { reviewDlg(r); }),
+      A1("hist", "审批历史", "history", function () { A.history(r.code, logs(r)); }),
+      A1("files", "附件", "paperclip", function () { K.dialog({ title: "附件列表", desc: r.code, icon: "paperclip", footer: '<button type="button" class="btn primary" data-x>关闭</button>', body: r.files.length ? r.files.map(function (f) { return '<div class="file-row"><span class="file-ic pdf">PDF</span><div class="fr-main"><span class="fr-name">' + esc(f.n) + '</span><span class="fr-meta num">' + f.m + '</span></div><button type="button" class="btn ghost sm">' + I("eye", 13) + '预览</button><button type="button" class="btn ghost sm">' + I("download", 13) + "下载</button></div>"; }).join("") : '<div class="empty" style="padding:24px 0"><span class="e-art">' + I("paperclip", 20) + "</span><h4>暂无附件</h4></div>" }); }, proj),
+      { key: "del", label: "删除", icon: "trash-2", danger: true, sep: true, hidden: proj || [2, 11, 12, 15, 16, 17].indexOf(s) < 0, run: function () { K.confirm({ title: "删除PD", danger: true, okText: "删除", desc: "确定要删除这个PD吗？此操作无法撤销。<br><span class=\"subtle\">" + r.code + "</span>", onOk: function () { ROWS.splice(ROWS.indexOf(r), 1); render(); window.toast({ type: "success", title: "删除成功", desc: r.code }); } }); } }
+    ];
+  }
+  function render(hl) {
+    var si = C.siteIndex(), base = ROWS.filter(function (r) { return (!CENTER || r.si === si) && (IS_OPEN || r.blind === blind); });
+    var pend = base.filter(function (r) { return PENDING.indexOf(r.st) > -1; }), rows = tab === "pending" ? pend : base;
+    host.innerHTML = K.header({ title: "PD 列表", desc: (CENTER ? '<span class="badge sq info num">' + S[si].no + "</span> " + esc(S[si].name) + " · " : "XG102-301 全部中心 · ") + "方案偏离需经 PD 审批；疑似重要 PD 还需医学确认，可再发起编辑申请或申办方审批。", actions: CENTER && tab === "all" ? '<button type="button" class="btn primary" data-new>' + I("plus", 15) + "新增</button>" : "" }) +
+      '<div class="pd-top"><div class="seg" role="tablist">' + [["all", "全部列表", base.length], ["pending", "待审批", pend.length]].map(function (x) { return '<button type="button" class="' + (tab === x[0] ? "on" : "") + '" data-ptab="' + x[0] + '">' + x[1] + ' <span class="tag-count">' + x[2] + "</span></button>"; }).join("") + "</div>" +
+      (IS_OPEN ? "" : '<div class="seg" role="tablist" aria-label="盲态">' + ["非盲态", "盲态"].map(function (t, i) { return '<button type="button" class="' + (i === blind ? "on" : "") + '" data-blind="' + i + '">' + I(i ? "eye-off" : "eye", 13) + t + "</button>"; }).join("") + "</div>") + "</div><div data-lst></div>";
+    var cols = [{ label: "PD编号", render: function (r) { return '<span class="num" style="font-weight:500">' + r.code + "</span>"; } }]
+      .concat(CENTER ? [] : [{ label: "PD中心", w: 150, render: function (r) { return '<span class="num subtle">' + S[r.si].no + "</span> " + esc(S[r.si].name); } }]).concat([
+      { label: "状态", w: 120, render: function (r) { return K.status(PST, r.st); } },
+      { label: "访视名称", render: function (r) { return esc(r.node || "-"); } }, { label: "受试者编号", render: function (r) { return '<span class="num">' + esc(r.subj || "-") + "</span>"; } },
+      { label: "方案偏离发生日期", render: function (r) { return cn(r.pdt); } },
+      { label: "方案偏离描述", w: 260, wrap: true, render: function (r) { return clamp(r.desc); } },
+      { label: "方案偏离类型代码", render: function (r) { return r.pcode ? '<span class="pd-code">' + r.pcode + "</span>" : '<span class="subtle">-</span>'; } },
+      { label: "PD级别", render: function (r) { return r.level === "major" ? '<span class="badge danger">重要</span>' : '<span class="badge">轻微</span>'; } },
+      { label: "是否疑似重要PD", align: "c", render: function (r) { return yn(r.susp); } }, { label: "是否为重要PD", align: "c", render: function (r) { return yn(r.major, "yy"); } },
+      { label: "方案偏离发现日期", render: function (r) { return cn(r.dt); } }, { label: "方案偏离发现人", render: function (r) { return esc(r.who || "-"); } }, { label: "研究者获知日期", render: function (r) { return cn(r.inv); } },
+      { label: "措施计划", w: 200, wrap: true, render: function (r) { return clamp(r.sugg); } }, { label: "措施执行是否完成", align: "c", render: function (r) { return r.done ? '<span class="pd-yn">是</span>' : '<span class="pd-yn y">否</span>'; } },
+      { label: "未完成原因", w: 160, wrap: true, render: function (r) { return clamp(r.why); } },
+      { label: "是否需要递交伦理委员会", align: "c", render: function (r) { return yn(r.eth); } }, { label: "伦理获知日期", render: function (r) { return cn(r.ethd); } },
+      { label: "是否需要递交药政管理部门", align: "c", render: function (r) { return yn(r.reg); } }, { label: "药政管理当局获知日期", render: function (r) { return cn(r.regd); } },
+      { label: "申办者审阅意见", w: 200, wrap: true, render: function (r) { return clamp(r.rv); } }, { label: "申办者审阅人", render: function (r) { return esc(r.rver || "-"); } }, { label: "申办者审阅日期", render: function (r) { return cn(r.rvd); } },
+      { label: "记录人", render: function (r) { return K.avatar(r.rec); } }, { label: "角色", render: function (r) { return r.role; } }, { label: "录入时间", render: function (r) { return '<span class="num">' + r.ct + "</span>"; } }
+    ]);
+    var L = K.list(host.querySelector("[data-lst]"), {
+      title: "PD 列表", key: "id", rows: rows, select: true, searchPh: "搜索 PD 编号、受试者、描述", searchKeys: ["code", "subj", "desc", "node"],
+      filters: tab === "all" ? [{ name: "level", label: "PD级别", w: 110, options: [{ label: "重要", value: "major" }, { label: "轻微", value: "minor" }] }, { name: "st", label: "状态", w: 150, options: Object.keys(PST).map(function (k) { return { label: PST[k][1], value: +k }; }) }] : [],
+      tools: '<button type="button" class="btn ai" data-pd-ai>' + I("sparkles", 15) + '<span>AI审阅处理</span></button><button type="button" class="btn" data-export>' + I("download", 15) + "导出</button>",
+      cols: cols, actions: rowActions, onRow: function (r) { pdDlg(r, "view"); },
+      bulk: tab === "all" ? [{ key: "submit", label: "批量提交审批", icon: "send", run: function (sel) { batchSubmit(sel); } }] : [{ key: "appr", label: "批量审批", icon: "list-checks", run: function (sel) {
+        if (sel.length > 50) { window.toast({ type: "warning", title: "最多选择50条" }); return; }
+        var sts = sel.map(function (r) { return r.st; }); if (!sts.every(function (s) { return s === sts[0]; })) { window.toast({ type: "warning", title: "请选择相同状态的PD" }); return; }
+        approve(sel, true);
+      } }],
+      bulkExtra: function (sel) {
+        if (tab === "all") { var t = batchType(sel); return t.err ? '<span style="color:var(--danger-text)">' + t.err + "</span>" : t.type === "choose" ? "将先选择审批类型（编辑审批 / 申办方审批）" : "将发起「" + t.title + "」"; }
+        var sts = sel.map(function (r) { return r.st; }); return sts.every(function (s) { return s === sts[0]; }) ? (sts[0] === 3 ? "将进行重大PD确认" : "备注必填，结果应用到全部所选") : '<span style="color:var(--danger-text)">请选择相同状态的PD</span>';
+      },
+      emptyIcon: tab === "pending" ? "circle-check" : "file-warning", emptyTitle: tab === "pending" ? "暂无待审批的PD" : "暂无PD", emptyDesc: CENTER ? "点击「新增」登记方案偏离，或在问题列表中由问题新增 PD。" : "各中心登记的 PD 会汇总在这里。"
+    });
+    if (hl) { var tr = host.querySelector('tr[data-id="' + hl + '"]'); if (tr) tr.classList.add("row-new"); }
+    K.R(host);
+    return L;
+  }
+  host.addEventListener("click", function (e) {
+    var t;
+    if ((t = e.target.closest("[data-ptab]"))) { tab = t.getAttribute("data-ptab"); render(); }
+    else if ((t = e.target.closest("[data-blind]"))) { blind = +t.getAttribute("data-blind"); render(); }
+    else if (e.target.closest("[data-new]")) pdDlg(null, "new");
+    else if (e.target.closest("[data-pd-ai]")) aiDlg();
+    else if (e.target.closest("[data-export]")) window.toast({ type: "success", title: "已开始导出", desc: "PD列表_" + (tab === "all" ? "全部" : "待审批") + ".xlsx" });
+  });
+  if (CENTER) document.addEventListener("site:change", function () { render(); });
+  render();
+  /* 由问题列表「新增PD」进入 */
+  var m = location.hash.match(/^#from-(\d+)$/);
+  if (m && CENTER) {
+    var ISSUES = { 12: ["C3D1", "S01003", "受试者 C3D1 访视超出方案规定时间窗 2 天"], 11: ["筛选期", "S01008", "知情同意书签署日期晚于首次研究程序 1 天"], 10: ["C2D1", "S01005", "实验室检查报告缺少研究者签字"], 5: ["C4D1", "S03002", "漏做 C4D1 心电图检查"] };
+    var iss = ISSUES[m[1]] || ["", "", ""];
+    setTimeout(function () { pdDlg(null, "new", { node: iss[0], subj: iss[1], desc: iss[2], issue: +m[1], dt: "2026-11-27", who: "李娜" }); }, 200);
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (er) { /* file:// */ }
+  }
+});
+</script>
+</body>
+</html>

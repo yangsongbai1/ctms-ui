@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTMS 出库管理</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/components.css">
+<script src="../assets/icons.js"></script>
+<script>
+/* 项目 › 物资设备管理 › 出库管理：出库申请列表（中心申请审批通过后生成出库单）· #out-<id> 出库处理子页 */
+window.PAGE = { ctx: "project", top: "project", active: "eq_out", crumbs: [["我的项目", "../04-project-list.html"], ["XG102-301", "../05-project-overview.html"], ["物资设备管理"], ["出库管理"]] };
+</script>
+<script src="../assets/fields.js"></script>
+<script src="../assets/kit.js"></script>
+<script src="../assets/shell.js" defer></script>
+<style>
+  .er-prog{display:flex;align-items:center;gap:8px;min-width:140px}
+  .er-prog .bar{flex:1;height:6px;border-radius:3px;background:var(--muted);overflow:hidden}
+  .er-prog .bar i{display:block;height:100%;border-radius:3px;background:var(--primary)}
+  .er-prog .bar.done i{background:var(--success)}
+  .er-prog span{font:500 12px var(--font-num);color:var(--muted-foreground);min-width:34px;text-align:right}
+  .er-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted-foreground)}
+  .er-meta b{color:var(--foreground);font-weight:500}
+  .er-items{display:flex;flex-direction:column;gap:var(--section-gap);margin-top:var(--section-gap)}
+  .er-item .card-hd{gap:10px}
+  .er-item .cnt{font:500 12px var(--font-num);color:var(--muted-foreground);margin-left:auto}
+  .er-item .cnt b{color:var(--foreground)}
+  .er-pick{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px}
+  .er-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+  .er-sn{position:relative;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);cursor:pointer;transition:border-color var(--dur-1),box-shadow var(--dur-1),background var(--dur-1)}
+  .er-sn:hover{border-color:var(--teal-300)}
+  .er-sn.on{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring);background:var(--primary-soft)}
+  .er-sn.off{cursor:not-allowed;opacity:.55;background:var(--sub-surface)}
+  .er-sn .check{margin-top:1px;pointer-events:none}
+  .er-sn b{display:block;font:500 13px var(--font-num)}
+  .er-sn small{display:block;font-size:12px;color:var(--muted-foreground);margin:2px 0 6px}
+  .er-foot{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:8px;margin-top:var(--section-gap);padding:10px var(--card-pad);border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md)}
+  .er-foot .sp{flex:1}
+</style>
+</head>
+<body>
+<div id="content" style="display:none" class="page page-enter">
+  <div data-crumbs></div>
+  <div id="view"></div>
+</div>
+<template id="ai-tpl">
+  <div class="msg bot"><div class="who"><span class="ai-logo"><i data-i="sparkles" data-s="11"></i></span>CTMS 助手</div>
+    <div class="content"><p>出库时我会优先推荐校准有效期最长的设备，并提示即将到期或不合格的设备不可出库。也可以帮你汇总待出库的申请。</p></div></div>
+  <div class="ai-suggest">
+    <button><i data-i="package-check" data-s="15"></i>汇总所有待出库申请</button>
+    <button><i data-i="gauge" data-s="15"></i>为当前出库推荐设备</button>
+  </div>
+</template>
+<script>
+document.addEventListener("shell:ready", function () {
+  var K = window.K, F = window.F, C = window.CTMS, I = C.I, esc = C.esc;
+  var host = document.getElementById("view"), TODAY = "2026-11-27", ME = "李娜";
+  var OST = { 1: ["warning", "待出库"], 2: ["success", "已出库"], 3: ["info", "部分出库"], 4: ["warning", "作废审批中", "outline"], 5: ["", "已作废", "dashed"] };
+  var TYPE = { 1: "设备", 2: "物资", 3: "低值易耗品", 4: "重复使用物资" };
+  var CALT = { ok: ["success", "校准合格"], bad: ["danger", "校准不合格"], exp: ["danger", "校准过期", "outline"], soon: ["warning", "即将过期"], none: ["", "无校准记录", "dashed"] };
+  /* items: [名称, 规格, 应出库, 已出库, 单位, 需要校准] ; pool: 可选设备 [SN, 下次校准, 状态] */
+  var OUT = [
+    { id: 1201, si: 0, by: "李娜", dt: "2026-11-25", type: 1, st: 1, items: [["低温离心机", "Eppendorf 5427R", 1, 0, "台", 1], ["温度记录仪", "Elitech RC-5+", 2, 0, "个", 1]] },
+    { id: 1202, si: 1, by: "李娜", dt: "2026-11-22", type: 2, st: 3, items: [["研究方案", "版本: V3.1 / 版本日期: 2025-12-17", 6, 4, "份"], ["知情同意书", "版本: V2.0 / 版本日期: 2025-10-08", 40, 20, "份"]] },
+    { id: 1203, si: 3, by: "王芳", dt: "2026-11-15", type: 1, st: 2, items: [["十二导联心电图机", "光电 ECG-2350", 1, 1, "台", 1]] },
+    { id: 1204, si: 2, by: "王芳", dt: "2026-11-18", type: 3, st: 1, items: [["EDTA 采血管", "BD 2ml 紫帽", 10, 0, "盒"], ["标本袋", "生物安全 95kPa", 6, 0, "包"]] },
+    { id: 1205, si: 5, by: "李娜", dt: "2026-11-12", type: 1, st: 3, items: [["医用冷藏箱（2-8℃）", "海尔 HYC-310", 2, 1, "台", 1]] },
+    { id: 1206, si: 0, by: "李娜", dt: "2026-11-08", type: 4, st: 2, items: [["冷链运输箱", "12L EPS 保温箱", 4, 4, "个"]] },
+    { id: 1207, si: 4, by: "王芳", dt: "2026-11-06", type: 2, st: 4, items: [["受试者日记卡", "版本: V1.0 / 版本日期: 2025-08-12", 30, 0, "本"]] },
+    { id: 1208, si: 6, by: "王芳", dt: "2026-10-30", type: 1, st: 5, items: [["电子血压计", "欧姆龙 HBP-1320", 2, 0, "台", 0]] }
+  ];
+  var POOL = {
+    "低温离心机": [["5427R-24-0331", "2027-03-10", "ok"], ["5427R-24-0332", "2027-01-22", "ok"], ["5427R-24-0329", "2026-12-08", "soon"], ["5427R-24-0327", "2026-10-15", "exp"]],
+    "温度记录仪": [["RC5-2408-1201", "2027-05-18", "ok"], ["RC5-2408-1202", "2027-05-18", "ok"], ["RC5-2408-1203", "2027-04-02", "ok"], ["RC5-2408-1199", "2026-12-20", "soon"], ["RC5-2408-1188", "", "none"], ["RC5-2408-1190", "2026-09-30", "bad"]],
+    "医用冷藏箱（2-8℃）": [["HYC310-A0960", "2027-04-02", "ok"], ["HYC310-A0958", "2026-12-12", "soon"]]
+  };
+  var HIST = {
+    1202: [{ id: "REC-1202-01", dt: "2026-11-23", by: "李娜", n: 24, st: 1, lines: [["研究方案", "V3.1", 4, "份", "-"], ["知情同意书", "V2.0", 20, "份", "-"]] }],
+    1203: [{ id: "REC-1203-01", dt: "2026-11-16", by: "王芳", n: 1, st: 1, recv: 1, lines: [["十二导联心电图机", "光电 ECG-2350", 1, "台", "ECG-2350-24-0817"]] }],
+    1205: [{ id: "REC-1205-01", dt: "2026-11-13", by: "李娜", n: 1, st: 1, lines: [["医用冷藏箱（2-8℃）", "海尔 HYC-310", 1, "台", "HYC310-A0951"]] }, { id: "REC-1205-00", dt: "2026-11-12", by: "李娜", n: 1, st: 2, lines: [["医用冷藏箱（2-8℃）", "海尔 HYC-310", 1, "台", "HYC310-A0949"]] }],
+    1206: [{ id: "REC-1206-01", dt: "2026-11-09", by: "李娜", n: 4, st: 1, recv: 1, lines: [["冷链运输箱", "12L EPS 保温箱", 4, "个", "-"]] }]
+  };
+  var need = function (r) { return r.items.reduce(function (s, x) { return s + x[2]; }, 0); };
+  var done = function (r) { return r.items.reduce(function (s, x) { return s + x[3]; }, 0); };
+  var pct = function (r) { return Math.round(done(r) / need(r) * 100); };
+
+  /* ---------------- 出库历史 ---------------- */
+  function outHistory(r) {
+    var H = HIST[r.id] || [];
+    var api = K.dialog({ size: "lg", title: "出库历史", desc: "出库单 OUT-" + r.id + " · " + C.SITES[r.si].no + " " + esc(C.SITES[r.si].name), icon: "history", footer: '<button type="button" class="btn primary" data-x>关闭</button>',
+      body: H.length ? '<div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>出库日期</th><th class="r">出库数量</th><th>操作人</th><th>状态</th><th class="r">操作</th></tr></thead><tbody>' +
+        H.map(function (h, i) { return '<tr><td class="num">' + h.dt + '</td><td class="r num">' + h.n + "</td><td>" + K.avatar(h.by) + "</td><td>" + K.status({ 1: ["success", "有效"], 2: ["", "已撤销", "dashed"] }, h.st) + '</td><td class="r"><div class="acts"><button type="button" class="btn ghost icon sm" title="出库详情" data-hd="' + i + '">' + I("eye", 13) + '</button><button type="button" class="btn ghost icon sm" title="下载接收表" data-dl>' + I("download", 13) + "</button></div></td></tr>"; }).join("") + "</tbody></table></div>"
+        : '<div class="empty" style="padding:28px 0"><span class="e-art">' + I("package-check", 22) + "</span><h4>暂无出库记录</h4><p>完成出库处理后会显示在这里。</p></div>" });
+    api.el.addEventListener("click", function (e) {
+      var t;
+      if (e.target.closest("[data-dl]")) window.toast({ type: "success", title: "开始下载", desc: "中心接收表_OUT-" + r.id + ".pdf" });
+      else if ((t = e.target.closest("[data-hd]"))) histDetail(r, H[+t.getAttribute("data-hd")], api);
+    });
+  }
+  function histDetail(r, h, parent) {
+    var d = K.dialog({ size: "lg", title: "出库详情", desc: "出库单号：" + h.id + " · " + h.dt + " · " + h.by, icon: "file-text",
+      footer: '<button type="button" class="btn" data-x>关闭</button>' + (h.st === 1 ? '<button type="button" class="btn danger-outline" data-undo>' + I("undo-2", 15) + "撤销出库</button>" : ""),
+      body: (h.st === 2 ? '<div class="alert" style="margin-bottom:12px">' + I("info", 15) + "<span>该次出库已撤销，数量已回滚。</span></div>" : "") + '<div class="label" style="margin-bottom:8px">出库明细</div><div class="tbl-wrap" style="border:1px solid var(--border);border-radius:var(--radius)"><table class="tbl"><thead><tr><th>物品名称</th><th>规格型号</th><th class="r">数量</th><th>单位</th><th>序列号</th></tr></thead><tbody>' +
+        h.lines.map(function (l) { return "<tr><td>" + esc(l[0]) + '</td><td class="subtle">' + esc(l[1]) + '</td><td class="r num">' + l[2] + "</td><td>" + l[3] + '</td><td class="num">' + l[4] + "</td></tr>"; }).join("") + "</tbody></table></div>" });
+    d.el.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-undo]")) return;
+      if (h.recv) { window.toast({ type: "warning", title: "无法撤销", desc: "该次出库中心已接收，不能撤销" }); return; }
+      K.dialog({ size: "sm", title: "撤销出库", icon: "undo-2", tone: "warning", okText: "确认撤销", desc: "撤销后将回滚该次出库数量、库存占用和出库进度。已发生中心接收的出库不能撤销。",
+        body: F.group([{ field_name: "why", field_label: "撤销原因", field_type: "textarea", rows: 3, field_required: 1, placeholder: "请输入撤销原因" }], { cols: 1, prefix: "ud" }),
+        onOk: function () { h.st = 2; h.lines.forEach(function (l) { var it = r.items.filter(function (x) { return x[0] === l[0]; })[0]; if (it) it[3] = Math.max(0, it[3] - l[2]); }); r.st = done(r) ? 3 : 1; d.close(); parent.close(); render(); window.toast({ type: "success", title: "已撤销出库", desc: h.id + " · 出库进度已回滚" }); } });
+    });
+  }
+
+  /* ---------------- 出库处理子页 ---------------- */
+  function renderOut(r) {
+    var s = C.SITES[r.si], eq = r.type === 1, sel = {};
+    var h = K.header({ title: "出库处理", desc: '<span class="badge sq info">' + TYPE[r.type] + "</span> 出库单 OUT-" + r.id, back: "#list", backText: "出库申请列表" }) +
+      '<div class="card" style="margin-top:var(--section-gap);padding:12px var(--card-pad)"><div class="er-meta"><span>' + I("hospital", 14) + " <b>" + s.no + " " + esc(s.name) + "</b></span><span>申请人 <b>" + r.by + "</b></span><span>申请日期 <b class=\"num\">" + r.dt + "</b></span><span>出库进度 <b class=\"num\">" + done(r) + " / " + need(r) + "</b></span></div></div>";
+    if (eq) {
+      h += '<div class="er-items">' + r.items.map(function (x, i) {
+        var left = x[2] - x[3], pool = POOL[x[0]] || [];
+        var cards = pool.map(function (p) {
+          var off = x[5] && (p[2] === "bad" || p[2] === "exp" || p[2] === "none");
+          return '<div class="er-sn' + (off ? " off" : "") + '" data-sn="' + p[0] + '" data-i="' + i + '"' + (off ? ' title="需要校准的设备，' + CALT[p[2]][1] + '，不可出库"' : "") + '><label class="check"><input type="checkbox"' + (off ? " disabled" : "") + '><span class="box">' + I("check", 12) + "</span></label><div><b>" + p[0] + "</b><small>下次校准：" + (p[1] || "-") + "</small>" + K.status(CALT, p[2]) + "</div></div>";
+        }).join("");
+        return '<section class="card er-item"><div class="card-hd"><h3>' + esc(x[0]) + " - " + esc(x[1]) + "</h3>" + (x[5] ? '<span class="badge brand sq">' + I("gauge", 11) + "需要校准</span>" : '<span class="badge sq">不需要校准</span>') + '<span class="cnt">应出库: <b>' + x[2] + "</b> | 已出库: <b>" + x[3] + "</b> | 剩余: <b>" + left + "</b></span></div>" +
+          '<div class="card-bd">' + (left ? '<div class="er-pick"><span>选择出库设备 <span class="subtle">（已选择 <b class="num" data-cnt="' + i + '">0</b> / ' + left + "）</span></span>" + (x[5] ? '<span class="subtle" style="font-size:12px">' + I("info", 13) + " 校准不合格、已过期或无校准记录的设备不可出库</span>" : "") + '</div><div class="er-grid">' + cards + "</div>" : '<div class="alert success">' + I("circle-check", 15) + "<span>该设备已全部出库</span></div>") + "</div></section>";
+      }).join("") + "</div>";
+    } else {
+      h += '<section class="card flush" style="margin-top:var(--section-gap)"><div class="card-hd" style="padding:var(--card-pad)"><h3>出库物资</h3></div><div class="tbl-wrap"><table class="tbl bordered"><thead><tr><th>物资名称</th><th>物资信息</th><th class="r">应出库数量</th><th class="r">已出库数量</th><th class="r">剩余数量</th><th style="width:140px">本次出库数量</th><th>单位</th></tr></thead><tbody>' +
+        r.items.map(function (x, i) { var left = x[2] - x[3]; return "<tr><td>" + esc(x[0]) + '</td><td class="subtle">' + esc(x[1]) + '</td><td class="r num">' + x[2] + '</td><td class="r num">' + x[3] + '</td><td class="r num">' + left + '</td><td class="cell-edit"><div class="input sm cell"><input class="num" data-q="' + i + '" inputmode="numeric" value="' + left + '" data-max="' + left + '"' + (left ? "" : " disabled") + "></div></td><td>" + x[4] + "</td></tr>"; }).join("") + "</tbody></table></div></section>";
+    }
+    h += '<div class="er-foot"><span class="subtle" data-sum style="font-size:13px"></span><span class="sp"></span><button type="button" class="btn" data-back>取消</button><button type="button" class="btn primary" data-confirm>' + I("package-check", 15) + "确认出库</button></div>";
+    host.innerHTML = h; K.R(host);
+    function sum() {
+      var n = eq ? Object.keys(sel).filter(function (k) { return sel[k]; }).length : [].reduce.call(host.querySelectorAll("[data-q]"), function (s, q) { return s + (+q.value || 0); }, 0);
+      host.querySelector("[data-sum]").innerHTML = "本次出库 <b class=\"num\" style=\"color:var(--foreground)\">" + n + "</b> 件" + (eq ? "，出库后设备状态变为「使用中」，归属中心 " + s.no : "");
+      return n;
+    }
+    sum();
+    host.onclick = function (e) {
+      var c;
+      if (e.target.closest("[data-back]")) { go("list"); return; }
+      if ((c = e.target.closest(".er-sn")) && !c.classList.contains("off")) {
+        var i = +c.getAttribute("data-i"), sn = c.getAttribute("data-sn"), x = r.items[i], left = x[2] - x[3];
+        var cnt = host.querySelectorAll('.er-sn.on[data-i="' + i + '"]').length;
+        if (!c.classList.contains("on") && cnt >= left) { window.toast({ type: "warning", title: "已达到剩余可出库数量", desc: esc(x[0]) + " 剩余 " + left + " " + x[4] }); return; }
+        c.classList.toggle("on"); c.querySelector("input").checked = c.classList.contains("on"); sel[sn] = c.classList.contains("on");
+        host.querySelector('[data-cnt="' + i + '"]').textContent = host.querySelectorAll('.er-sn.on[data-i="' + i + '"]').length; sum(); return;
+      }
+      if (e.target.closest("[data-confirm]")) {
+        var bad = false; host.querySelectorAll("[data-q]").forEach(function (q) { var v = +q.value || 0; q.parentNode.classList.toggle("invalid", v > +q.getAttribute("data-max") || v < 0); if (v > +q.getAttribute("data-max")) bad = true; });
+        if (bad) { window.toast({ type: "danger", title: "本次出库数量不能超过剩余数量" }); return; }
+        var n = sum(); if (!n) { window.toast({ type: "danger", title: eq ? "请至少选择一个设备进行出库" : "请填写本次出库数量" }); return; }
+        K.busy(e.target.closest("[data-confirm]"), 700).then(function () {
+          var lines = [];
+          if (eq) r.items.forEach(function (x, i) { var picked = [].map.call(host.querySelectorAll('.er-sn.on[data-i="' + i + '"]'), function (c) { return c.getAttribute("data-sn"); }); x[3] += picked.length; POOL[x[0]] = (POOL[x[0]] || []).filter(function (p) { return picked.indexOf(p[0]) < 0; }); picked.forEach(function (p) { lines.push([x[0], x[1], 1, x[4], p]); }); });
+          else host.querySelectorAll("[data-q]").forEach(function (q) { var x = r.items[+q.getAttribute("data-q")], v = +q.value || 0; if (v) { x[3] += v; lines.push([x[0], x[1], v, x[4], "-"]); } });
+          r.st = done(r) >= need(r) ? 2 : 3;
+          (HIST[r.id] = HIST[r.id] || []).unshift({ id: "REC-" + r.id + "-0" + ((HIST[r.id] || []).length + 1), dt: TODAY, by: ME, n: n, st: 1, lines: lines });
+          window.toast({ type: "success", title: "出库操作成功", desc: "OUT-" + r.id + " · " + OST[r.st][1] });
+          go("list");
+        });
+      }
+    };
+    host.oninput = function (e) { if (e.target.closest("[data-q]")) sum(); };
+  }
+
+  /* ---------------- 列表 ---------------- */
+  var stTab = "all";
+  function renderList() {
+    var cnt = function (k) { return OUT.filter(function (r) { return r.st === k; }).length; };
+    host.innerHTML = K.header({ title: "出库申请列表", desc: "中心申请审批通过（库存管理为 DIP）后自动生成出库单；设备需逐台选择序列号出库" }) + '<div data-lst style="margin-top:var(--section-gap)"></div>';
+    K.list(host.querySelector("[data-lst]"), {
+      title: "出库申请", key: "id", rows: OUT, searchPh: "搜索中心、申请人", searchKeys: ["by", "id"], colsBtn: false,
+      tabs: [{ key: "all", label: "全部", count: OUT.length }].concat([1, 3, 2, 4, 5].map(function (k) { return { key: "s" + k, label: OST[k][1], count: cnt(k), match: function (r) { return r.st === k; } }; })),
+      filters: [{ name: "type", label: "类型", w: 140, options: [1, 2, 3, 4].map(function (k) { return { label: TYPE[k], value: k }; }) }],
+      cols: [
+        { label: "中心", render: function (r) { var s = C.SITES[r.si]; return '<div class="cell-2l"><b>' + esc(s.name) + "</b><small>" + s.no + " · OUT-" + r.id + "</small></div>"; } },
+        { label: "申请人", render: function (r) { return K.avatar(r.by); } },
+        { label: "申请日期", render: function (r) { return '<span class="num">' + r.dt + "</span>"; } },
+        { label: "类型", render: function (r) { return TYPE[r.type]; } },
+        { label: "物品数", align: "r", render: function (r) { return r.items.length + ' 项 <span class="subtle">/ ' + need(r) + " 件</span>"; } },
+        { label: "出库进度", render: function (r) { var p = pct(r); return '<div class="er-prog"><span class="bar' + (p >= 100 ? " done" : "") + '"><i style="width:' + p + '%"></i></span><span>' + p + "%</span></div>"; } },
+        { label: "状态", render: function (r) { return K.status(OST, r.st); } }
+      ],
+      actions: function (r) { return [
+        { key: "out", label: "处理出库", icon: "package-check", inline: true, tone: "soft", hidden: r.st !== 1 && r.st !== 3, run: function () { go("out", r.id); } },
+        { key: "hist", label: "出库历史", icon: "history", inline: true, iconOnly: true, run: function () { outHistory(r); } }
+      ]; },
+      emptyIcon: "package-check", emptyTitle: "暂无出库申请", emptyDesc: "中心申请审批通过后会自动生成出库单。"
+    });
+    var lst = host.querySelector("[data-lst]");
+    if (stTab !== "all") { var b = lst.querySelector('[data-tab="' + stTab + '"]'); if (b) b.click(); }
+    lst.addEventListener("click", function (e) { var t = e.target.closest("[data-tab]"); if (t) stTab = t.getAttribute("data-tab"); });
+    K.R(host);
+  }
+
+  /* ---------------- 路由 ---------------- */
+  var cur = null;
+  function render() { if (cur) renderOut(cur); else { host.onclick = host.oninput = null; renderList(); } }
+  function go(v, id) {
+    cur = v === "out" ? OUT.filter(function (r) { return r.id === id; })[0] || null : null;
+    try { window.history.replaceState(null, "", location.pathname + location.search + (cur ? "#out-" + cur.id : "")); } catch (e) { /* file:// */ }
+    render(); window.scrollTo(0, 0);
+  }
+  function fromHash() { var m = location.hash.match(/^#out-(\d+)/); var r = m && OUT.filter(function (x) { return x.id === +m[1]; })[0]; cur = r && (r.st === 1 || r.st === 3) ? r : null; render(); }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+});
+</script>
+</body>
+</html>
